@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-Az+VWw9DIDL9NSnc0jVf4FjPxQ6SQZEwxJNAjh27CeI=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-9gx//8hNue4FVOT/TSMWpkcR88cplehcfekEKUcSOaA=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Booklet</title>
@@ -655,6 +655,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .sensepanel h4{margin:0 0 .1rem;font-family:var(--sans);font-size:.95rem;font-weight:800;color:var(--accent)}
   .senseset{margin:.7rem 0 0}
   .sensewrap{display:flex;gap:.35rem;flex-wrap:wrap}
+  .q-earlier{margin:.7rem 0 0} .q-earlier-words{display:flex;gap:.35rem;flex-wrap:wrap} .q-earlier .again{max-width:100%;overflow-wrap:anywhere;text-align:left}
   .sense{border:var(--bw) solid var(--rule);background:var(--paper);border-radius:999px;padding:.3rem .75rem;font-size:.9rem;font-weight:600;line-height:1.2}
   .sense:hover{border-color:var(--accent)}
   .sense[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
@@ -1772,6 +1773,7 @@ const STRINGS_SRC={
     },
     question: {
       addOwn: "Add your own",
+      earlierWords: "Earlier words",
       addBtn: "Add",
       ownRemove: x=>`Remove “${x}”`,
       check: "Check",
@@ -2229,6 +2231,7 @@ const STRINGS_SRC={
     },
     question: {
       addOwn: "Ajoutez votre propre option",
+      earlierWords: "Earlier words",
       addBtn: "Ajouter",
       ownRemove: x=>`Retirer « ${x} »`,
       check: "Vérifier",
@@ -2683,6 +2686,7 @@ const STRINGS_SRC={
     },
     question: {
       addOwn: "Agrega tu propia opción",
+      earlierWords: "Earlier words",
       addBtn: "Agregar",
       ownRemove: x=>`Quitar “${x}”`,
       check: "Comprobar",
@@ -6706,7 +6710,7 @@ function svgRegions(e,W,keys,opts){opts=opts||{};const key=keys[0];
         holdIn(dest&&panel.querySelectorAll&&panel.querySelectorAll("button.sense"),dest,b=>{const w=b.getAttribute("data-w");return codes.includes(w)&&!(was||[]).map(labelToSense).includes(w);});
         if(codes.length){if(!r){r={id:active,s:[]};e[key]=[...rows(),r];}r.s=codes;}
         else if(r) e[key]=rows().filter(x=>x!==r);
-        markDirty();drawChips();drawSummary();paintSenses();},
+        markDirty();drawChips();drawSummary();paintSenses();paintEarlier();},
       placeholder:u.tagPh||"",hint:u.tagHint||""}).el);
     (W.senses||[]).forEach(g=>{
       const set=el("div",{class:"senseset"},el("div",{class:"lbl2"},tx(g.label,g.id)));
@@ -6722,10 +6726,18 @@ function svgRegions(e,W,keys,opts){opts=opts||{};const key=keys[0];
           markDirty();drawAll();}},tx(w.label,w.id));
         ws.append(sb);});
       set.append(ws);panel.append(set);});
+    /* the words written before, for any place, after the widget's words: a tap adds one to this place's row as the same words typed and added would be */
+    earlierBox=opts.earlier?earlierGroup("sense",w=>{let r=rowFor(active);
+      if(!r){r={id:active,s:[]};e[key]=[...rows(),r];}
+      if(!r.s.includes(w)) r.s=[...r.s,w];
+      markDirty();drawAll();}):null;
+    if(earlierBox){panel.append(earlierBox);paintEarlier();}
     const row=rowFor(active);
     if(row) panel.append(el("p",{style:"margin:.7rem 0 0"},
       el("button",{type:"button",class:"small",onclick:()=>{e[key]=rows().filter(x=>x!==row);markDirty();drawAll();}},C.clear||"")));};
   /* the words panel's sense buttons, brought up to date with the answer (typing a sense word's label presses it) */
+  let earlierBox=null;
+  const paintEarlier=()=>{if(earlierBox&&active) earlierBox.paint(opts.earlier(active));};
   const paintSenses=()=>{const row=rowFor(active);
     panel.querySelectorAll("button.sense").forEach(b=>b.setAttribute("aria-pressed",String(!!row&&row.s.includes(b.getAttribute("data-w")))));};
   const drawSummary=()=>syncKids(summary,rows(),r=>r.id,r=>el("div",{class:"bodyrow"},
@@ -6934,7 +6946,8 @@ function drawWidget(b,draft,activityId){const W=widgetOf(b.widget,b.module);
   const head=tx(b.label,C.h);if(nonEmpty(head)) box.append(el("h3",{},...(typeof b.label==="string"?words(head):[head])));
   const lead=tx(b.help,C.p);if(nonEmpty(lead)) box.append(el("p",{class:"aside"},...(typeof b.help==="string"?words(lead):[lead])));
   [C.stance,C.invite].filter(nonEmpty).forEach(x=>box.append(el("p",{class:"hint"},x)));
-  box.append(eng.draw(draft,W,keysOf(b),engOpts(b)));
+  /* a body widget offers the words the reader wrote for a place before (SPEC.md section 5, "Words the reader wrote before") */
+  box.append(eng.draw(draft,W,keysOf(b),{...engOpts(b),...(W.engine==="svg-regions"&&!b.readonly?{earlier:placeId=>regionEarlier(activityId,keysOf(b)[0],b,W,draft[keysOf(b)[0]],placeId)}:{})}));
   return box;}
 /* the question kinds of SPEC.md section 5: declared on the line, answered as
    a position or a string, never invented syntax */
@@ -6947,13 +6960,18 @@ function drawLines(b,draft,activityId){const box=el("div",{});const K=keysOf(b)[
   const tl=el("div",{});
   /* the lines typed so far, else one to type in (the draft holds them from the first keystroke, not the draw) */
   const lines=()=>Array.isArray(draft[K])&&draft[K].length?draft[K].map(x=>isStr(x)?x:""):[""];
+  /* earlier lines (SPEC.md section 5), when the line sets `earlier:<n>`: a tap fills the empty line at the end, or adds one, and leaves an empty line to type in */
+  const earlier=b.earlier>0?earlierGroup("pill-btn",w=>{const l=lines();
+    if(l.length&&!nonEmpty(l[l.length-1])) l[l.length-1]=w;else l.push(w);
+    l.push("");draft[K]=l;markDirty();draw();}):null;
+  const paint=()=>{if(earlier) earlier.paint(linesEarlier(activityId,K,lines().filter(nonEmpty),b));};
   const draw=()=>{tl.innerHTML="";lines().forEach((v,i)=>{
       const inp=el("input",{type:"text","aria-label":head});inp.value=v;
-      inp.addEventListener("input",()=>{const l=lines();l[i]=inp.value;draft[K]=l;markDirty();
+      inp.addEventListener("input",()=>{const l=lines();l[i]=inp.value;draft[K]=l;markDirty();paint();
         if(i===l.length-1&&nonEmpty(inp.value)){l.push("");draw();tl.querySelectorAll("input")[i].focus();}});
       inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const nx=tl.querySelectorAll("input")[i+1];if(nx) nx.focus();}});
-      tl.append(el("div",{class:"oneline"},inp));});};
-  draw();box.append(tl);return box;}
+      tl.append(el("div",{class:"oneline"},inp));});paint();};
+  draw();box.append(tl);if(earlier) box.append(earlier);return box;}
 /* ---- choice and multi. An answer is the position of a listed option (from 1) or, for the reader's own option
    (`open`), their own words as a string: a choice holds one of them, a multi a list of them. Nothing of the
    reader's is written into the file's option list. `[x]` options (b.answer, positions) are shown as right or wrong
@@ -6968,18 +6986,53 @@ const picksOf=v=>Array.isArray(v)?v:(v===null||v===undefined||v===""?[]:[v]);
 const tsTime=t=>{const n=Date.parse(t);return Number.isFinite(n)?n:null;};
 /* newest first, over [time, entry] pairs, each `ts` parsed once (tsTime): by time when both parse and differ, else by `ts` as text */
 const newestFirst=([p,a],[q,x])=>p!==null&&q!==null&&p!==q?q-p:String(x.ts).localeCompare(String(a.ts));
+/* the answers earlier words are read from, newest first, each a list of the answer values it holds (SPEC.md section 5, "Words the reader wrote before"):
+   the kept entries' answers to question `b` (under key K) by the time in their `ts`, a daily activity's entry for today (which the draft will replace)
+   and an answer not in its kind's shape left out. `cur` (optional) is the answer being written, which comes first; a copy of a question asked for each pick
+   (`pp`: the question as written, the record being written, the picks held there) reads the words of its other copies in that record first, then
+   those of the kept entries' pairs whose pick the entry's source holds */
+function earlierAnswers(activityId,K,b,cur){
+  const daily=activityOf(activityId).upsert==="day",pp=b&&b.perPick;
+  const kept=[...(((STATE.entries||{})[activityId])||[])].filter(e=>!(daily&&dayKey(e.ts)===todayDate())&&!(b&&!pp&&wrongShape(b,e[K],widgetFor(b)))).map(e=>[tsTime(e.ts),e]).sort(newestFirst).map(p=>p[1]);
+  return pp?[pairsOf(pp.rec[K]).filter(x=>!pp.held||pp.held.has(pickKey(x.pick))).map(x=>x.a),...kept.map(e=>wrongShape(pp.q,e[K],pp.W)?[]:heldPairs(pp.q,e).map(x=>x.a))]
+    :[...(cur!==undefined?[[cur]]:[]),...kept.map(e=>[e[K]])];}
 function ownEarlier(activityId,K,listed,now,b){const out=[],most=b&&b.earlier!==undefined?b.earlier:EARLIER_DEFAULT;
   if(!(most>0)) return out;
-  const daily=activityOf(activityId).upsert==="day",pp=b&&b.perPick;
-  /* a copy of a question asked for each pick (`pp`: the question as written, the record being written, the picks held there) is offered the
-     words of its other copies in that record first, then those of the kept entries' pairs whose pick the entry's source holds */
-  const kept=[...(((STATE.entries||{})[activityId])||[])].filter(e=>!(daily&&dayKey(e.ts)===todayDate())&&!(b&&!pp&&wrongShape(b,e[K],null))).map(e=>[tsTime(e.ts),e]).sort(newestFirst).map(p=>p[1]);
-  const answers=pp?[pairsOf(pp.rec[K]).filter(x=>!pp.held||pp.held.has(pickKey(x.pick))).map(x=>x.a),...kept.map(e=>wrongShape(pp.q,e[K],pp.W)?[]:heldPairs(pp.q,e).map(x=>x.a))]
-    :kept.map(e=>[e[K]]);
-  for(const a of answers) for(const v of a) for(const x of picksOf(v)){if(typeof x!=="string") continue;const t=x.trim();
+  for(const a of earlierAnswers(activityId,K,b)) for(const v of a) for(const x of picksOf(v)){if(typeof x!=="string") continue;const t=x.trim();
     if(!t||listed.some(o=>sameWords(plainText(o),t))||now.some(o=>typeof o==="string"&&sameWords(o,t))||out.some(o=>sameWords(o,t))) continue;
     out.push(t);if(out.length>=most) return out;}
   return out;}
+/* the earlier lines of a `lines` question, offered only when its line sets `earlier:<n>` (SPEC.md section 5): the lines of its earlier answers that
+   hold something, none of them in the lines now (`now`), each once, newest first, at most n */
+const linesEarlier=(activityId,K,now,b)=>b&&b.earlier>0?ownEarlier(activityId,K,[],now,b):[];
+/* the places of an `svg-regions` widget in its own order: the regions it lists, then the places its figures draw */
+const regionOrder=W=>{const ids=[];[...(W.regions||[]).map(r=>r&&r.id),...(W.figures||[]).flatMap(f=>f.regions||[])].forEach(id=>{if(isStr(id)&&!ids.includes(id)) ids.push(id);});return ids;};
+/* a word the reader wrote for a place (SPEC.md section 5): a string in a row's `s` that is not one of the widget's word ids and does not start with one of its
+   group ids and a colon */
+const regionOwnWord=(W,s)=>typeof s==="string"&&!(W.senses||[]).some(g=>(g.words||[]).some(w=>w.id===s)||s.startsWith(String(g.id)+":"));
+/* the words offered again at place `placeId` of body widget `b` (under key K, in widget W): the words written for any place, a widget's words belonging to the
+   whole widget, newest first (the answer being written, `cur`, then the kept entries), within one answer in the widget's order of places (a place it no longer
+   lists after the rest) and within one place as written; none that the widget lists, that is in the answer at this place or that holds a comma (its field
+   splits words at commas); each once (compared as SPEC.md section 7 compares words); at most 12 or the number `earlier:` sets */
+function regionEarlier(activityId,K,b,W,cur,placeId){const out=[],most=b&&b.earlier!==undefined?b.earlier:EARLIER_DEFAULT;
+  if(!(most>0)) return out;
+  const order=regionOrder(W),at=id=>{const i=order.indexOf(id);return i<0?order.length:i;};
+  const listed=new Set((W.senses||[]).flatMap(g=>(g.words||[]).map(w=>norm(tx(w.label,w.id))))),
+    here=new Set(((Array.isArray(cur)?cur:[]).find(r=>isRegionRow(r)&&r.id===placeId)||{s:[]}).s.map(c=>norm(senseLabel(W,c))));
+  for(const a of earlierAnswers(activityId,K,b,cur)) for(const v of a){
+    const rows=(Array.isArray(v)?v.filter(isRegionRow):[]).map((r,i)=>[at(r.id),i,r]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]).map(p=>p[2]);
+    for(const r of rows) for(const x of r.s){if(!regionOwnWord(W,x)) continue;const t=x.trim(),n=norm(t);
+      if(!t||t.includes(",")||listed.has(n)||here.has(n)||out.some(o=>norm(o)===n)) continue;
+      out.push(t);if(out.length>=most) return out;}}
+  return out;}
+/* earlier words drawn as a group of their own, named in the renderer's words, each an unpressed button that calls `take(word)`; `cls` is the button's class.
+   A long word is shortened by the stylesheet, its full words kept as the button's name. The group is kept up to date by syncKids (a button that stays
+   is not replaced), so it can follow the words typed beside it. */
+function earlierGroup(cls,take){const Q=strings("question"),wrap=el("div",{class:"q-earlier-words"}),box=el("div",{class:"q-earlier",role:"group","aria-label":Q.earlierWords,hidden:true},
+    el("div",{class:"lbl2"},Q.earlierWords),wrap);
+  box.paint=words=>{box.hidden=!words.length;
+    syncKids(wrap,words,w=>w,w=>el("button",{type:"button",class:cls+" again","aria-pressed":"false",title:w,onclick:()=>take(w)},w));};
+  return box;}
 /* Options short enough (at most four, each at most 24 characters) sit as pills beside their question when there is room,
    under it when there is not; any longer list stands under the question as before. */
 const shortOptions=l=>Array.isArray(l)&&l.length>0&&l.length<=4&&l.every(o=>typeof o==="string"&&o.length<=24);
@@ -9817,7 +9870,8 @@ function printWhole(){
   if(PRINT_COPY) printWholeEnd();
   if(typeof document==="undefined") return;
   const main=document.getElementById("main");
-  if(!main||!currentId||hasOwn(SCREENS,screen)||isModuleScreen(screen)) return;
+  if(!main||!currentId||hasOwn(SCREENS,screen)) return;
+  if(isModuleScreen(screen)) return printModuleWhole(main);
   const id=screen,m=activityOf(id),ts=tabsIn(m);
   if(!Array.isArray(m.pages)||(!(ts&&ts.length>1)&&m.pages.length<2)) return;
   const was=main.querySelector(ts&&ts.length>1?".tabpanel":".ap-body");if(!was||!was.parentNode) return;
@@ -9833,9 +9887,34 @@ function printWhole(){
   if(notes) copy.append(notes);
   copy.querySelectorAll("[id]").forEach(n=>n.removeAttribute("id"));
   was.classList.add("pr-skip");was.parentNode.insertBefore(copy,was.nextSibling);
-  PRINT_COPY={copy,was,x:window.scrollX||0,y:window.scrollY||0};}
+  PRINT_COPY={copy,skip:[was],x:window.scrollX||0,y:window.scrollY||0};}
+/* A module's own screen printed whole (SPEC.md section 7, "Printing"; a module's tabs, section 3): the screen draws the tab on show,
+   with what follows its line in the opening above that tab's activities; paper gets every tab, each under its name, with its
+   prose and its activities in the order the module lists them. The head and the opening, drawn above the tabs, print once as the
+   screen has them. The notes of all of it close the copy, numbered as the marks are (the screen's scope numbers the opening and then
+   every tab's prose), and the screen's own tab and its own notes are left out of the print. A module with one tab, or none, is
+   printed as the screen has it. */
+function printModuleWhole(main){
+  const mod=moduleForScreen(screen),mts=mod&&tabsIn(mod);
+  if(!mts||mts.length<2) return;
+  const was=main.querySelector(".tabpanel");if(!was||!was.parentNode) return;
+  const dc=newDraw();dc.cite=citeDraw(screen);dc.folds={open:true,n:0};
+  const acts=activitiesShown(mod),first=(mod.activities[0]||{}).id,copy=el("div",{class:"print-whole"});
+  mts.forEach(t=>{
+    const prose=Array.isArray(t.blocks)?t.blocks:[],grid=el("ol",{class:"modes",role:"list"});
+    acts.forEach((a,i)=>{if(moduleTabOf(mod,a)===t.id) grid.append(activityCard(a.id,activityName(a),tx(a.blurb,tx(a.lede,"")),activityStatus(a),i,a.icon));});
+    copy.append(el("section",{class:"pr-tab"},el("h3",{class:"pr-tabname"},...words(tx(t.title,t.id),true)),
+      prose.length?renderBlocks(prose,nullMap(),first||"",dc):null,
+      grid.children.length?grid:el("p",{class:"hint col"},strings("moduleView").noneShown)));});
+  const opening=Array.isArray(mod.opening)?mod.opening:[],notes=endnotesFor(first,[...opening,...mts.flatMap(t=>Array.isArray(t.blocks)?t.blocks:[])],dc);
+  if(notes) copy.append(notes);
+  copy.querySelectorAll("[id]").forEach(n=>n.removeAttribute("id"));
+  /* the screen's own notes (the opening's and the tab on show's) are the screen's part of the print too */
+  const skip=[was,...Array.from(main.children).filter(n=>n.querySelector&&n.querySelector(".rd-notes"))];
+  skip.forEach(n=>n.classList.add("pr-skip"));was.parentNode.insertBefore(copy,was.nextSibling);
+  PRINT_COPY={copy,skip,x:window.scrollX||0,y:window.scrollY||0};}
 function printWholeEnd(){if(!PRINT_COPY) return;
-  const {copy,was,x,y}=PRINT_COPY;PRINT_COPY=null;was.classList.remove("pr-skip");if(copy.parentNode) copy.parentNode.removeChild(copy);
+  const {copy,skip,x,y}=PRINT_COPY;PRINT_COPY=null;skip.forEach(n=>n.classList.remove("pr-skip"));if(copy.parentNode) copy.parentNode.removeChild(copy);
   /* the page is where it was: printing laid it out differently, and the browser moved the scroll with it */
   const back=()=>{if(typeof window.scrollTo==="function"&&(window.scrollX!==x||window.scrollY!==y)) window.scrollTo(x,y);};
   /* now, and again once the browser has laid the screen out again (it does that after the event, and moves the scroll as it does) */

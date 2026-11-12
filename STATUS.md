@@ -146,8 +146,7 @@ The lanes below were merged into main one by one with the marker still at `"0.15
 
 **Known, and left as it is in 0.16** (each its own change, elsewhere or later):
 
-- **Not done yet by the reference renderer** (SPEC section 13): it does not draw summaries or questions asked for each pick (it says so in their place, and keeps a follow-up's pairs as written), and does not offer a body widget's earlier words or a `lines` question's earlier lines.
-- **Printing a module's own screen with tabs** prints only the tab on show (`printWhole` draws a copy for an activity's screen only).
+- **Not done yet by the reference renderer** (SPEC section 13): it does not draw summaries or questions asked for each pick (it says so in their place, and keeps a follow-up's pairs as written).
 - **"Read the newer file" with no host script** keeps a renamed module's work under its old id (as records, so nothing is lost), and the renamed module shows none of it. With a host script the work follows the move (`followMoves`), which has an older hazard left alone: a removed module's work can move into another module that has an activity with the removed module's id.
 - **A booklet with no module is never sent to a host** (`hookFire`, so that a blank copy is never saved over a file and its records), also when it holds records kept as written for a module a newer file dropped. The copy keeps them in this browser (the save status said Unsaved in the case checked), and the store does not get them until a newer file brings a module back. Nothing is lost; left as it is in 0.16.1.
 - **A copy kept as a design rather than a text** (`TPL`, as releases before 0.13.1 kept every booklet) of a booklet whose design ends inside an unclosed fence, holding records it kept as written: those records are written after the design, as 0.16.0 wrote them, so the design read from that copy shows them inside the code block; nothing is lost. Left as it is in 0.16.1.

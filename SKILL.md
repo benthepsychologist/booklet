@@ -839,7 +839,7 @@ itself is never shown.
   (`repeat`), a `choice` or `multi` with `open` offers the reader's own options
   from earlier entries again. `earlier:<n>` after the id sets how many, written
   in digits (`earlier:0` offers none). On a `lines` question, `earlier:<n>`
-  offers earlier lines; the reference renderer does not do this yet. A
+  offers earlier lines, and a body widget offers words written for any place. A
   `grid-select` cell's words and a `text` answer never come back.
 
 ---

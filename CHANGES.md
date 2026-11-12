@@ -2,6 +2,13 @@
 
 What changed in each version of the format, newest first. `SPEC.md` states the rules as they are now and carries no history; this file keeps it. Section numbers are those of `SPEC.md`. A version marked "wording only", "drawing only", "the reference renderer only" or "wording and the reference renderer" changed no file: the marker stayed as it was.
 
+## Unreleased (renderer, small gaps)
+
+Nothing a file may say has changed: the format stays 0.21. The reference renderer draws two more things `SPEC.md` already described, and their lines are gone from section 13.
+
+- **Printing every tab of a module's own screen** (section 7, "Printing"; section 3, "A module's tabs"). A module with two or more tabs now prints every tab under its name, each with its prose and its activities as the screen lists them, in place of the tab on show alone. The module's heading and opening print once, the notes of the opening and of every tab's prose close the print in one list numbered as the marks are, the screen's own tab and notes are left out, and the screen is as it was afterwards. A module with one tab or none prints as the screen shows it.
+- **A body widget's earlier words and a `lines` question's earlier lines** (section 5, "Words the reader wrote before"). A `lines` question that sets `earlier:<n>` offers, under its lines, the lines of its earlier answers as unpressed buttons in a group named "Earlier words": newest first, each once, none that is blank or already in the lines, at most n; a tap fills the empty line at the end or adds one. An `svg-regions` widget offers, after its own words and under every place, the words written for any place (never one it lists, one with a comma or one already at that place), 12 at most or the number its `earlier:` sets; a tap adds the word to that place's row as the same word typed would be. Both also work in a question asked for each pick. The new interface string is `question.earlierWords`; the Spanish and French tables carry the English text until they are translated.
+
 ## Changes from v0.20
 
 The format becomes 0.21 and the reference renderer 0.21.0. The Obsidian plugin, the module registry and the site are re-marked and released separately. Format 0.21 has one change: **a booklet may name a submit endpoint**, in a new front matter key, `submit`. The submit build (`submit/`), which is never the published renderer, reads it.
