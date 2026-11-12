@@ -1,0 +1,143 @@
+{
+ "skill": "localize",
+ "run": "2026-11-12",
+ "langs": [
+  "es",
+  "fr"
+ ],
+ "note": "renderer feat/web-sources-and-promise; the en hash is sha256 of the string or function source, first 16 hex; esAR not yet overlaid (tú forms in noteKnown, warnUnknown, waiting, review, readyMedia, readyEmbed, pickAsk)",
+ "keys": {
+  "source.region": {
+   "en": "80b815e325b4b59c",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.noteKnown": {
+   "en": "58c16a2e62882744",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.warnUnknown": {
+   "en": "026f26961569aade",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.frameLine": {
+   "en": "e8e8b9665a927d8e",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.allow": {
+   "en": "e213c161d5cefa52",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.notNow": {
+   "en": "a0e63d7c7125d29a",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.what.image": {
+   "en": "be13752c53b76ea5",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.what.audio": {
+   "en": "e48dc5897c7ff921",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.what.video": {
+   "en": "c14dae2cd4f299f6",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.what.embed": {
+   "en": "e36abacd2aa0184e",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.joinWhat": {
+   "en": "1d33ca733fe4a120",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.waiting": {
+   "en": "2bf6d02d20eba816",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.review": {
+   "en": "4e7b62ac00beb1df",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.readyMedia": {
+   "en": "3590ac58bf0376e4",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.readyEmbed": {
+   "en": "7d8c58a7a439f8b3",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.playAudio": {
+   "en": "bf2fc6d13426275f",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.playVideo": {
+   "en": "ceb2d466bdd1029a",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.loadPlayer": {
+   "en": "8b58d4b1aa7d5c30",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.playFailed": {
+   "en": "7bd0d5dba6fcf1e8",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.pickButton": {
+   "en": "6e6b3877a59776b2",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.pickAsk": {
+   "en": "9c23460c933291c8",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  },
+  "source.pickNone": {
+   "en": "ab8129a87cd123f6",
+   "es": "checked",
+   "fr": "checked",
+   "esAR": "pending-voseo-overlay"
+  }
+ }
+}

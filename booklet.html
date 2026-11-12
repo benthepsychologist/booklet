@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-rCj5iW1BTEr94QtCSTnQxkbQ4COoNfJt/T7qlmkgfKI=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob: https:; media-src blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-4f7d+6Eyj3C0JeaodYXqU6pnFpbtVhu0XRBtgMsY93o=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob: https:; media-src blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <!-- No request this page makes says where it came from. An image's or a frame's own referrerpolicy attribute covers that element, but a
      sound or a video ignores the attribute (observed in Chromium 153), so the page's own policy is none, here, before anything else
@@ -2576,30 +2576,30 @@ const STRINGS_SRC={
       notes: "Notes"
     },
     source: {
-      region: "Sites this booklet wants to load from",
-      noteKnown: (what,site)=>`Note: This booklet loads ${what} from ${site}, which is on our list of reliable sources. Do you want to allow them? ${site} will see when you open this booklet and from where.`,
-      warnUnknown: (what,site)=>`WARNING: This booklet loads ${what} from ${site}, and we don't know enough about ${site} to say if it's safe. Do you want to allow them? ${site} will see when you open this booklet and from where.`,
-      frameLine: "The player runs inside a frame on this page.",
-      allow: "Allow",
-      notNow: "Not now",
+      region: "Sites que ce carnet veut charger",
+      noteKnown: (what,site)=>`Remarque : ce carnet charge ${what} depuis ${site}, qui figure sur notre liste de sources fiables. Voulez-vous les autoriser ? ${site} verra quand vous ouvrez ce carnet et d’où.`,
+      warnUnknown: (what,site)=>`ATTENTION : ce carnet charge ${what} depuis ${site}, et nous n’en savons pas assez sur ${site} pour dire s’il est sûr. Voulez-vous les autoriser ? ${site} verra quand vous ouvrez ce carnet et d’où.`,
+      frameLine: "Le lecteur vidéo fonctionne dans un cadre sur cette page.",
+      allow: "Autoriser",
+      notNow: "Pas maintenant",
       what: {
         image: n=>n===1?"1 image":`${n} images`,
-        audio: n=>n===1?"1 audio file":`${n} audio files`,
-        video: n=>n===1?"1 video":`${n} videos`,
-        embed: n=>n===1?"1 video player":`${n} video players`
+        audio: n=>n===1?"1 fichier audio":`${n} fichiers audio`,
+        video: n=>n===1?"1 vidéo":`${n} vidéos`,
+        embed: n=>n===1?"1 lecteur vidéo":`${n} lecteurs vidéo`
       },
-      joinWhat: a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1],
-      waiting: site=>`Not shown yet: you have not allowed ${site}.`,
-      review: site=>`Ask me about ${site} again`,
-      readyMedia: site=>`Ready from ${site}. Nothing is loaded until you press play.`,
-      readyEmbed: site=>`Ready from ${site}. The player is loaded when you press the button.`,
-      playAudio: "Play the audio",
-      playVideo: "Play the video",
-      loadPlayer: "Load the player",
-      playFailed: "It could not be played.",
-      pickButton: "Choose the booklet's folder",
-      pickAsk: "Image not shown: it is beside the booklet. Choose the folder the booklet is in to show it.",
-      pickNone: "Image not shown: this browser cannot give a page a folder to read."
+      joinWhat: a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" et "+a[a.length-1],
+      waiting: site=>`Pas encore affiché : vous n’avez pas autorisé ${site}.`,
+      review: site=>`Reposer la question pour ${site}`,
+      readyMedia: site=>`Prêt depuis ${site}. Rien n’est chargé avant que vous lanciez la lecture.`,
+      readyEmbed: site=>`Prêt depuis ${site}. Le lecteur est chargé quand vous appuyez sur le bouton.`,
+      playAudio: "Lire l’audio",
+      playVideo: "Lire la vidéo",
+      loadPlayer: "Charger le lecteur",
+      playFailed: "La lecture a échoué.",
+      pickButton: "Choisir le dossier du carnet",
+      pickAsk: "Image non affichée : elle se trouve à côté du carnet. Choisissez le dossier où se trouve le carnet pour l’afficher.",
+      pickNone: "Image non affichée : ce navigateur ne permet pas à une page de lire un dossier."
     }
   },
   es: {
@@ -3056,30 +3056,30 @@ const STRINGS_SRC={
       notes: "Notas"
     },
     source: {
-      region: "Sites this booklet wants to load from",
-      noteKnown: (what,site)=>`Note: This booklet loads ${what} from ${site}, which is on our list of reliable sources. Do you want to allow them? ${site} will see when you open this booklet and from where.`,
-      warnUnknown: (what,site)=>`WARNING: This booklet loads ${what} from ${site}, and we don't know enough about ${site} to say if it's safe. Do you want to allow them? ${site} will see when you open this booklet and from where.`,
-      frameLine: "The player runs inside a frame on this page.",
-      allow: "Allow",
-      notNow: "Not now",
+      region: "Sitios desde los que este cuadernillo quiere cargar contenido",
+      noteKnown: (what,site)=>`Nota: este cuadernillo carga ${what} desde ${site}, que está en nuestra lista de fuentes confiables. ¿Quieres permitirlo? ${site} verá cuándo abres este cuadernillo y desde dónde.`,
+      warnUnknown: (what,site)=>`ADVERTENCIA: este cuadernillo carga ${what} desde ${site}, y no sabemos lo suficiente sobre ${site} para saber si es seguro. ¿Quieres permitirlo? ${site} verá cuándo abres este cuadernillo y desde dónde.`,
+      frameLine: "El reproductor se ejecuta dentro de un marco en esta página.",
+      allow: "Permitir",
+      notNow: "Ahora no",
       what: {
-        image: n=>n===1?"1 image":`${n} images`,
-        audio: n=>n===1?"1 audio file":`${n} audio files`,
+        image: n=>n===1?"1 imagen":`${n} imágenes`,
+        audio: n=>n===1?"1 archivo de audio":`${n} archivos de audio`,
         video: n=>n===1?"1 video":`${n} videos`,
-        embed: n=>n===1?"1 video player":`${n} video players`
+        embed: n=>n===1?"1 reproductor de video":`${n} reproductores de video`
       },
-      joinWhat: a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1],
-      waiting: site=>`Not shown yet: you have not allowed ${site}.`,
-      review: site=>`Ask me about ${site} again`,
-      readyMedia: site=>`Ready from ${site}. Nothing is loaded until you press play.`,
-      readyEmbed: site=>`Ready from ${site}. The player is loaded when you press the button.`,
-      playAudio: "Play the audio",
-      playVideo: "Play the video",
-      loadPlayer: "Load the player",
-      playFailed: "It could not be played.",
-      pickButton: "Choose the booklet's folder",
-      pickAsk: "Image not shown: it is beside the booklet. Choose the folder the booklet is in to show it.",
-      pickNone: "Image not shown: this browser cannot give a page a folder to read."
+      joinWhat: a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" y "+a[a.length-1],
+      waiting: site=>`Aún no se muestra: no has permitido ${site}.`,
+      review: site=>`Volver a preguntarme sobre ${site}`,
+      readyMedia: site=>`Listo desde ${site}. No se carga nada hasta que presiones reproducir.`,
+      readyEmbed: site=>`Listo desde ${site}. El reproductor se carga cuando presiones el botón.`,
+      playAudio: "Reproducir el audio",
+      playVideo: "Reproducir el video",
+      loadPlayer: "Cargar el reproductor",
+      playFailed: "No se pudo reproducir.",
+      pickButton: "Elegir la carpeta del cuadernillo",
+      pickAsk: "Imagen no mostrada: está junto al cuadernillo. Elige la carpeta donde está el cuadernillo para mostrarla.",
+      pickNone: "Imagen no mostrada: este navegador no permite que una página lea una carpeta."
     }
   },
   "es-AR": {
