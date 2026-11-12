@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-msykxfYunu8kw/Dw5L5OoGbZilUtUpx0nGytMNyvnh8=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob: https:; media-src blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-rCj5iW1BTEr94QtCSTnQxkbQ4COoNfJt/T7qlmkgfKI=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob: https:; media-src blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <!-- No request this page makes says where it came from. An image's or a frame's own referrerpolicy attribute covers that element, but a
      sound or a video ignores the attribute (observed in Chromium 153), so the page's own policy is none, here, before anything else
@@ -10739,10 +10739,7 @@ function remoteSource(raw){
 const VETTED_SOURCES=[
   {site:"upload.wikimedia.org",kinds:["image","audio","video"],why:"Wikimedia Commons files",
    sample:["https://upload.wikimedia.org/wikipedia/commons/4/47/PNG_transparency_demonstration_1.png","https://upload.wikimedia.org/wikipedia/commons/c/c8/Example.ogg","https://upload.wikimedia.org/wikipedia/commons/c/c0/Big_Buck_Bunny_4K.webm"]},
-  {site:"archive.org",kinds:["audio","video","image"],why:"Internet Archive items",
-   sample:["https://archive.org/download/testmp3testfile/mpthreetest.mp3","https://archive.org/download/Popeye_forPresident/Popeye_forPresident_512kb.mp4","https://archive.org/download/testmp3testfile/__ia_thumb.jpg"]},
   {site:"i.imgur.com",kinds:["image"],why:"Imgur images",sample:["https://i.imgur.com/removed.png"]},
-  {site:"images.unsplash.com",kinds:["image"],why:"free photo host",sample:["https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=64&fm=jpg"]},
   {site:"www.youtube-nocookie.com",kinds:["embed"],why:"YouTube's player without tracking cookies",sample:["https://www.youtube-nocookie.com/embed/jNQXAC9IVRw"]},
   {site:"www.youtube.com",kinds:["embed"],why:"YouTube's player",sample:["https://www.youtube.com/embed/jNQXAC9IVRw"]},
   {site:"player.vimeo.com",kinds:["embed"],why:"Vimeo's player",sample:["https://player.vimeo.com/video/76979871"]}];

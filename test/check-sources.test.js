@@ -9,10 +9,10 @@ let fails=0;const chk=(n,ok,d)=>{if(!ok)fails++;console.log((ok?"  ok    ":"  FA
 const FILE=path.join(__dirname,"..","booklet.html"),TOOL=path.join(__dirname,"..","tools","check-sources.js");
 /* the list, as the renderer carries it */
 const list=C.readList(FILE);
-chk("the list is read out of booklet.html: the seven entries the design note names, each with a site, kinds, a reason and a sample",list.length===7&&list.every(e=>e.site&&Array.isArray(e.kinds)&&e.why&&[].concat(e.sample).length>0),JSON.stringify(list.map(e=>e.site)));
-chk("it starts with the note's four file hosts and the three player hosts",["upload.wikimedia.org","archive.org","i.imgur.com","images.unsplash.com","www.youtube-nocookie.com","www.youtube.com","player.vimeo.com"].every(s=>list.some(e=>e.site===s)));
+chk("the list is read out of booklet.html: the five entries Ben settled on (2026-11-12), each with a site, kinds, a reason and a sample",list.length===5&&list.every(e=>e.site&&Array.isArray(e.kinds)&&e.why&&[].concat(e.sample).length>0),JSON.stringify(list.map(e=>e.site)));
+chk("it names the two file hosts and the three player hosts, and not archive.org or Unsplash (dropped 2026-11-12: the checker found their addresses unusable)",["upload.wikimedia.org","i.imgur.com","www.youtube-nocookie.com","www.youtube.com","player.vimeo.com"].every(s=>list.some(e=>e.site===s))&&!list.some(e=>e.site==="archive.org"||e.site==="images.unsplash.com"));
 chk("every address in it is https and on its entry's own host",list.every(e=>[].concat(e.sample).every(s=>{const u=new URL(typeof s==="string"?s:s.url);return u.protocol==="https:"&&u.hostname===e.site;})));
-chk("every kind an entry names has a sample of that kind that the checker can place (the real list is not fetched here)",list.every(e=>e.kinds.every(k=>[].concat(e.sample).some(s=>(typeof s==="string"?C.kindOf(s):s.kind)===k))||e.site==="images.unsplash.com"),"unsplash's addresses carry no extension: the checker reports that when it is run");
+chk("every kind an entry names has a sample of that kind that the checker can place (the real list is not fetched here)",list.every(e=>e.kinds.every(k=>[].concat(e.sample).some(s=>(typeof s==="string"?C.kindOf(s):s.kind)===k))),"the real list is not fetched here");
 chk("the checker never ships in the renderer: booklet.html does not mention it, and holds no fetch of its own for the list",!/check-sources/.test(fs.readFileSync(FILE,"utf8").replace(/\/\*[\s\S]*?\*\//g,"")));
 (async()=>{
   const srv=http.createServer((q,r)=>{
