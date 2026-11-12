@@ -2,8 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-iRBWtTHWoUgnXQQ49TusHqWHHFWaapkbybSZihdd6X8=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-msykxfYunu8kw/Dw5L5OoGbZilUtUpx0nGytMNyvnh8=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob: https:; media-src blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
+<!-- No request this page makes says where it came from. An image's or a frame's own referrerpolicy attribute covers that element, but a
+     sound or a video ignores the attribute (observed in Chromium 153), so the page's own policy is none, here, before anything else
+     is parsed. (A frame names its own, which wins: see EMBED_PLAYERS.) -->
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Booklet</title>
 <!-- The renderer's only setting: where "Add a module" looks for modules. A site
@@ -856,6 +860,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .md .imgbox .imgalt{color:var(--ink)}
   .md .imgbox .imgnote{font-size:.78rem;font-style:italic}
   .md .imgbox .imgsrc{font-size:.78rem;overflow-wrap:anywhere;word-break:break-all;background:none;padding:0}
+  .md .imgbox .small{align-self:flex-start;margin-top:.25rem}
+  /* a remote sound, video or player, drawn only after the reader's yes and a press */
+  .md audio.mdmedia{display:block;width:100%;max-width:32rem}
+  .md video.mdmedia,.md iframe.mdframe{display:block;width:100%;max-width:100%;aspect-ratio:16/9;border:0;background:var(--surface)}
+  /* the card that asks about one site: the strong one, for a site we know nothing about, has a solid frame and the warning colour */
+  .allowcards{display:flex;flex-direction:column;gap:.6rem;margin-bottom:1rem}
+  .allowcards:empty{display:none}
+  @media print{.allowcards{display:none}}
+  .allowcards .allowbox{margin:0;color:var(--ink)}
+  .allowbox.strong{border-style:solid;border-color:var(--warn);background:var(--warn-soft)}
+  .allowbox button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
   /* tables in prose: a rule under the header and between rows, text to the left,
      numbers to the right; a wide one scrolls inside its own wrapper */
   .md-table{margin:1.1rem 0;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -2079,6 +2094,32 @@ const STRINGS_SRC={
       how: "Method",
       quoted: s=>`“${s}”`,
       notes: "Notes"
+    },
+    source: {
+      region: "Sites this booklet wants to load from",
+      noteKnown: (what,site)=>`Note: This booklet loads ${what} from ${site}, which is on our list of reliable sources. Do you want to allow them? ${site} will see when you open this booklet and from where.`,
+      warnUnknown: (what,site)=>`WARNING: This booklet loads ${what} from ${site}, and we don't know enough about ${site} to say if it's safe. Do you want to allow them? ${site} will see when you open this booklet and from where.`,
+      frameLine: "The player runs inside a frame on this page.",
+      allow: "Allow",
+      notNow: "Not now",
+      what: {
+        image: n=>n===1?"1 image":`${n} images`,
+        audio: n=>n===1?"1 audio file":`${n} audio files`,
+        video: n=>n===1?"1 video":`${n} videos`,
+        embed: n=>n===1?"1 video player":`${n} video players`
+      },
+      joinWhat: a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1],
+      waiting: site=>`Not shown yet: you have not allowed ${site}.`,
+      review: site=>`Ask me about ${site} again`,
+      readyMedia: site=>`Ready from ${site}. Nothing is loaded until you press play.`,
+      readyEmbed: site=>`Ready from ${site}. The player is loaded when you press the button.`,
+      playAudio: "Play the audio",
+      playVideo: "Play the video",
+      loadPlayer: "Load the player",
+      playFailed: "It could not be played.",
+      pickButton: "Choose the booklet's folder",
+      pickAsk: "Image not shown: it is beside the booklet. Choose the folder the booklet is in to show it.",
+      pickNone: "Image not shown: this browser cannot give a page a folder to read."
     }
   },
   fr: {
@@ -2533,6 +2574,32 @@ const STRINGS_SRC={
       how: "Méthode",
       quoted: s=>`« ${s} »`,
       notes: "Notes"
+    },
+    source: {
+      region: "Sites this booklet wants to load from",
+      noteKnown: (what,site)=>`Note: This booklet loads ${what} from ${site}, which is on our list of reliable sources. Do you want to allow them? ${site} will see when you open this booklet and from where.`,
+      warnUnknown: (what,site)=>`WARNING: This booklet loads ${what} from ${site}, and we don't know enough about ${site} to say if it's safe. Do you want to allow them? ${site} will see when you open this booklet and from where.`,
+      frameLine: "The player runs inside a frame on this page.",
+      allow: "Allow",
+      notNow: "Not now",
+      what: {
+        image: n=>n===1?"1 image":`${n} images`,
+        audio: n=>n===1?"1 audio file":`${n} audio files`,
+        video: n=>n===1?"1 video":`${n} videos`,
+        embed: n=>n===1?"1 video player":`${n} video players`
+      },
+      joinWhat: a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1],
+      waiting: site=>`Not shown yet: you have not allowed ${site}.`,
+      review: site=>`Ask me about ${site} again`,
+      readyMedia: site=>`Ready from ${site}. Nothing is loaded until you press play.`,
+      readyEmbed: site=>`Ready from ${site}. The player is loaded when you press the button.`,
+      playAudio: "Play the audio",
+      playVideo: "Play the video",
+      loadPlayer: "Load the player",
+      playFailed: "It could not be played.",
+      pickButton: "Choose the booklet's folder",
+      pickAsk: "Image not shown: it is beside the booklet. Choose the folder the booklet is in to show it.",
+      pickNone: "Image not shown: this browser cannot give a page a folder to read."
     }
   },
   es: {
@@ -2987,6 +3054,32 @@ const STRINGS_SRC={
       how: "Método",
       quoted: s=>`“${s}”`,
       notes: "Notas"
+    },
+    source: {
+      region: "Sites this booklet wants to load from",
+      noteKnown: (what,site)=>`Note: This booklet loads ${what} from ${site}, which is on our list of reliable sources. Do you want to allow them? ${site} will see when you open this booklet and from where.`,
+      warnUnknown: (what,site)=>`WARNING: This booklet loads ${what} from ${site}, and we don't know enough about ${site} to say if it's safe. Do you want to allow them? ${site} will see when you open this booklet and from where.`,
+      frameLine: "The player runs inside a frame on this page.",
+      allow: "Allow",
+      notNow: "Not now",
+      what: {
+        image: n=>n===1?"1 image":`${n} images`,
+        audio: n=>n===1?"1 audio file":`${n} audio files`,
+        video: n=>n===1?"1 video":`${n} videos`,
+        embed: n=>n===1?"1 video player":`${n} video players`
+      },
+      joinWhat: a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1],
+      waiting: site=>`Not shown yet: you have not allowed ${site}.`,
+      review: site=>`Ask me about ${site} again`,
+      readyMedia: site=>`Ready from ${site}. Nothing is loaded until you press play.`,
+      readyEmbed: site=>`Ready from ${site}. The player is loaded when you press the button.`,
+      playAudio: "Play the audio",
+      playVideo: "Play the video",
+      loadPlayer: "Load the player",
+      playFailed: "It could not be played.",
+      pickButton: "Choose the booklet's folder",
+      pickAsk: "Image not shown: it is beside the booklet. Choose the folder the booklet is in to show it.",
+      pickNone: "Image not shown: this browser cannot give a page a folder to read."
     }
   },
   "es-AR": {
@@ -4101,7 +4194,7 @@ function resetBookletState(){
   STATE=emptyState();DRAFTS=emptyDrafts();BOOK=EMPTY_BOOKLET;BASE=null;
   screen=HOME_SCREEN;dirty=false;unsavedEntries=0;WB=null;wbHide();
   viewReset(null);FILE_NOTES=null;OLD_DESIGN=false;CUSTOMIZED=false;PROVENANCE=null;LINK_NEWER=null;
-  imagesRelease();
+  imagesRelease();remoteRelease();
   clearTimeout(saveTimer);saveTimer=null;
   VEIL_IDS.forEach(id=>{const v=document.getElementById(id);if(v) v.removeAttribute("open");});}
 /* Open one entry: whatever the last booklet had pending is written to it,
@@ -5870,11 +5963,14 @@ const mkLink=(label,url,title,ctx)=>{const kids=typeof label==="string"?renderIn
   if(scheme==="http"||scheme==="https"){attrs.target="_blank";attrs.rel="noopener noreferrer";}
   return E("a",attrs,...kids);};
 /* An image is fetched only from the host's declared store, or the default folder beside the renderer on a page that
-   declares none, and only for a booklet opened from it (SPEC.md section 6; storeImage, region 12). Every other image, and
-   one that cannot be drawn, is drawn as the alt text in a quiet framed box that says the image is not shown, with the
-   address as plain text beneath, so a reader can see what was meant. Nothing is requested for any other address, and a
-   typed or file-written address of any kind (remote, //host, data:, or a relative path in a booklet not opened from the
-   store or the folder) is treated alike. The address is shown, never used. */
+   declares none, and only for a booklet opened from it (SPEC.md section 6; storeImage, region 12); from a folder the reader
+   gave the page, for a booklet that has no store (pickedImage); and from a remote https site after the reader's yes to that
+   site (remoteSource, the gate; remoteNode). Every other image, and one that cannot be drawn, is drawn as the alt text in a
+   quiet framed box that says the image is not shown, with the address as plain text beneath, so a reader can see what was
+   meant. Nothing is requested for any other address, and a typed or file-written address of any kind (//host, http:, data:,
+   a remote address no one has said yes to, or a relative path nobody gave a folder for) is treated alike. The address is
+   shown, never used. A reader's own typed words (an answer drawn back as Markdown) never reach a remote address: only the
+   booklet's written text does (the call that gives mkImg an imageScope). */
 const mkImg=(alt,src,ctx)=>{
   /* a caller that wants only text (a card's blurb) says what stands for an image */
   if(ctx&&ctx.opts&&typeof ctx.opts.image==="function"){const n=ctx.opts.image(alt,src);if(n!=null) return n;}
@@ -5887,8 +5983,12 @@ const mkImg=(alt,src,ctx)=>{
     return E("span",{class:"imgbox"},
       ...(alt?[E("span",{class:"imgalt"},alt)]:[]),
       E("span",{class:"imgnote"},r&&r.note?r.note:note),
-      ...(shown?[E("code",{class:"imgsrc"},shown)]:[]));};
-  const first=typeof storeImage==="function"&&ctx&&ctx.opts&&typeof ctx.opts.imageScope==="string"?storeImage(src,r=>{if(node.parentNode&&typeof node.replaceWith==="function") node.replaceWith(draw(r));},ctx.opts.imageScope):null,
+      ...(shown?[E("code",{class:"imgsrc"},shown)]:[]),
+      ...(r&&r.act?[r.act]:[]));};
+  const scoped=!!(ctx&&ctx.opts&&typeof ctx.opts.imageScope==="string");
+  {const rs=scoped?remoteSource(src):null;if(rs!==null) return remoteNode(rs,alt,draw,E);}
+  const stored=typeof storeImage==="function"&&ctx&&ctx.opts&&typeof ctx.opts.imageScope==="string"?storeImage(src,r=>{if(node.parentNode&&typeof node.replaceWith==="function") node.replaceWith(draw(r));},ctx.opts.imageScope):null,
+    first=stored!==null||!scoped?stored:pickedImage(src,r=>{if(node.parentNode&&typeof node.replaceWith==="function") node.replaceWith(draw(r));}),
     node=draw(first);
   return node;};
 const resolveRef=(ctx,label)=>ctx.refs[String(label||"").trim().toLowerCase()]||null;
@@ -9481,12 +9581,13 @@ function settle(){lang=uiLang();
 function render(){
   /* nothing is drawn before the page has read its store: the first draw is keepStart's (bootPage) */
   if(!KEEP.ready) return DRAWN;
-  RENDERING=true;const dc=newDraw();DRAWN=dc;
+  RENDERING=true;const dc=newDraw();DRAWN=dc;SITE_WANT.clear();REMOTE_BOXES.clear();ALLOW_STRIP=null;
   try{settle();dc.cite=citeDraw(screen);citeLeave(screen);renderBar();const main=document.getElementById("main");main.innerHTML="";
   if(hasOwn(SCREENS,screen)) SCREENS[screen](main,dc);
   else if(isModuleScreen(screen)) renderModulePage(main,screen,dc);
   else renderActivity(main,screen,dc);
   newerNoticeShow(main);
+  allowCardsRefresh();
   /* a link is being read while a booklet is on screen: its notice goes at the top (the list says it in its own place) */
   if(LINK_LOADING!==null&&screen!==LIB_SCREEN) main.prepend(loadingNotice());}finally{RENDERING=false;}
   badNumsCheck();
@@ -10447,11 +10548,12 @@ const IMG_EXT={svg:"image/svg+xml",png:"image/png",jpg:"image/jpeg",jpeg:"image/
 const IMG_PATH_MAX=200;
 const IMG_SEEN=Object.create(null);   /* address → {wait:[fn]} while it is read, then {url} or {err: the name of the words} */
 /* the checked path an image names, with its extension, or null */
-function imagePath(raw){const p=String(raw==null?"":raw);
+function plainPath(raw){const p=String(raw==null?"":raw);
   if(!p||p.length>IMG_PATH_MAX||p.charAt(0)==="/"||!/^[A-Za-z0-9_.\/-]+$/.test(p)) return null;
   if(p.split("/").some(x=>x===""||x.charAt(0)===".")) return null;
-  const m=/\.([A-Za-z0-9]+)$/.exec(p),ext=m?m[1].toLowerCase():"";
-  return hasOwn(IMG_EXT,ext)?{rel:p,ext}:null;}
+  const m=/\.([A-Za-z0-9]+)$/.exec(p);
+  return {rel:p,ext:m?m[1].toLowerCase():""};}
+function imagePath(raw){const p=plainPath(raw);return p!==null&&hasOwn(IMG_EXT,p.ext)?p:null;}
 /* the folder a booklet's images are read from: the folder of its own name in the declared store, or in the default folder
    for a booklet from it (folderOf: only this page's own default folder, the one it came from); "" when the booklet was not
    opened from either, this page has no such folder, this visit has not read the store's file, or `scope` (the module the
@@ -10506,7 +10608,7 @@ const imageRecord=(r,at)=>r.url?{url:r.url,at}:{note:strings("ui")[r.err]};
 /* one read of one address; waiting boxes are told when it ends. A booklet closed meanwhile has released the slot, and the
    late answer is dropped without a blob being made. */
 function imageLoad(at,ext){const slot=IMG_SEEN[at]={wait:[]};
-  linkFetch(at,{raw:true}).then(got=>{
+  (at.startsWith(PICKED_AT)?pickedBytes(at.slice(PICKED_AT.length)):linkFetch(at,{raw:true})).then(got=>{
     if(IMG_SEEN[at]!==slot) return;
     let rec;
     if(got.err) rec={err:got.err==="missing"?"imgMissing":got.err==="big"?"imgBig":got.err==="notText"?"imgWrong":"imgFailed"};
@@ -10528,6 +10630,192 @@ function storeImage(src,done,scope){const folder=imageFolder(scope);if(folder===
   const rec=IMG_SEEN[at]||imageLoad(at,p.ext);
   if(rec.wait){rec.wait.push(done);return {note:strings("ui").imgLoading};}
   return imageRecord(rec,at);}
+const PICKED_AT="picked:";   /* an image read from the folder the reader gave the page is kept in IMG_SEEN under this, then its checked name */
+/* ---- A FOLDER THE READER GIVES THIS PAGE, FOR A BOOKLET THAT HAS NONE (next release) ----
+   A booklet that was not opened from the host's store or the default folder has no place to read the images it names beside
+   itself. On a browser that has the File System Access API (Chromium) the reader may give the page the booklet's folder
+   (showDirectoryPicker, read mode: the page never writes it). The folder is held in memory for this opening only (PICKED, let
+   go by resetBookletState), never saved, never asked for again by the page on its own. An image name is read from it by the
+   same rule a store's image has: the same checked path (imagePath, so a name that leaves the folder, with .. or a leading /,
+   is refused before anything is read), the same 5 MB limit, the same check of the bytes against the extension, and the
+   same blob: address (imageLoad, one reader for both). Where there is no picker the box stays and says why. Audio and video
+   beside the booklet are not read from the folder yet (SPEC.md section 13). */
+let PICKED=null;   /* the directory handle the reader gave this page for this opening, or null */
+async function pickedBytes(rel){
+  try{let d=PICKED;if(d===null) return {err:"missing"};
+    const parts=rel.split("/");
+    for(let i=0;i<parts.length-1;i++) d=await d.getDirectoryHandle(parts[i]);
+    const f=await (await d.getFileHandle(parts[parts.length-1])).getFile();
+    if(f.size>LINK_BYTES) return {err:"big"};
+    return {bytes:new Uint8Array(await f.arrayBuffer())};}
+  catch(e){return {err:e&&e.name==="NotFoundError"?"missing":"failed"};}}
+/* what mkImg draws for an image written as a relative path in a booklet with no store: null when the address is not a name this
+   page reads (the box as ever), else the same kind of answer storeImage gives (an {act} is a button the box carries) */
+function pickedImage(src,done){const p=imagePath(src),T=strings("source");
+  if(p===null) return null;
+  if(PICKED===null){
+    if(typeof showDirectoryPicker!=="function") return {note:T.pickNone};
+    return {note:T.pickAsk,act:el("button",{type:"button",class:"small",onclick:pickFolder},T.pickButton)};}
+  const at=PICKED_AT+p.rel,rec=IMG_SEEN[at]||imageLoad(at,p.ext);
+  if(rec.wait){rec.wait.push(done);return {note:strings("ui").imgLoading};}
+  return imageRecord(rec,at);}
+async function pickFolder(){
+  try{PICKED=await showDirectoryPicker({mode:"read"});}catch(e){return;}   /* closed or refused: nothing changes */
+  Object.keys(IMG_SEEN).forEach(k=>{if(k.startsWith(PICKED_AT)){if(IMG_SEEN[k].url) URL.revokeObjectURL(IMG_SEEN[k].url);delete IMG_SEEN[k];}});
+  render();}
+/* ---- REMOTE SOURCES: images, audio, video and players from another site, after the reader's yes (next release) ----
+   WHAT THIS IS. A booklet may write an https address for an image, a sound, a video or a YouTube or Vimeo page, in the image
+   syntax (SPEC.md section 6). The page asks the network for nothing at that address until the reader has said yes to that
+   SITE, on a card, for this opening of this booklet. The yes is held in memory (SITES_ALLOWED), is never saved, never read from
+   the booklet file (a file's `media-from` declares and allows nothing; this page does not even read it yet) and is let go when the
+   booklet closes. Until it is given the address is drawn as the quiet box (the alt text and the address as text).
+   WHO HOLDS THE REQUEST BACK. This page's own code, not the browser. The policy in the meta tag at the top of the file has to
+   allow `https:` for images and media, because a page cannot loosen its own policy after it loads (design note
+   2026-11-12). So a request to any https site is stopped by remoteSource() and the allow list below, and by nothing else; the
+   hostile-address tests (test/remote-browser.js) count requests on a log server to prove it. Frames are different: frame-src
+   names the three player origins and the browser refuses every other frame. Scripts still run only from their hashes.
+   THE GATE. Every remote address passes remoteSource() before an element is built or any request can happen, and it is the one
+   door: no other code in this file makes an element from a booklet's remote address. It accepts a plain https address and
+   nothing else: no http:, no //host, no data:, javascript:, blob: or file:; no user name or password; a host NAME (letters,
+   digits, hyphens, at least one dot, a top label that starts with a letter, so no IP address in any spelling, no
+   localhost, .local, .internal and the like); no port; at most 2000 characters. The host is compared as written (lower-cased), so a
+   redirect adds no origin: the browser follows one, and the card cannot name where it leads. A name that resolves to a private
+   address cannot be caught here. The alt text and the address are text only, never markup. Every element built carries
+   referrerpolicy="no-referrer" (a player's frame: see EMBED_PLAYERS), never a crossorigin attribute, and audio and video are built
+   only when the reader presses play on a button, with controls, preload="none" and no autoplay.
+   THE LIST. VETTED_SOURCES changes the card's words and nothing else: a site on it gets the light card ("Note: ... our list of reliable
+   sources"), any other the strong one ("WARNING: ..."). It never allows anything. tools/check-sources.js tests every entry from outside
+   the renderer (this file never fetches for it); a person still judges terms and tracking. Whoever changes the list releases. */
+const REMOTE_URL_MAX=2000,REMOTE_HOST_MAX=253;
+const MEDIA_EXT={mp3:"audio",m4a:"audio",ogg:"audio",opus:"audio",wav:"audio",flac:"audio","3gp":"audio",mp4:"video",webm:"video",mov:"video",mkv:"video",ogv:"video"};
+/* top labels that name a machine or a network of the reader's own, never a public site */
+const REMOTE_NOT_PUBLIC=new Set(["localhost","local","internal","localdomain","lan","intranet","home","corp","private","arpa"]);
+const REMOTE_HOST_LABEL=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+function remoteHostOk(h){if(h.length>REMOTE_HOST_MAX) return false;
+  const l=h.split(".");if(l.length<2||!l.every(x=>REMOTE_HOST_LABEL.test(x))) return false;
+  const top=l[l.length-1];return /^[a-z]/.test(top)&&!REMOTE_NOT_PUBLIC.has(top);}
+/* The players, and the only forms of their addresses this page reads. The id is cut out by a strict pattern and the address the
+   frame loads is built here from it (https://www.youtube-nocookie.com/embed/<id>, https://player.vimeo.com/video/<id>); the
+   booklet's own address, and anything else in it (a start time, a list, a tracking part), is never passed on.
+   `referrer` is what the frame's request says about this page: YouTube's player is reported to refuse to run for a request with no
+   referrer (its "error 153"; not tested here, see the report of this change), so it gets the browser's default (the origin only,
+   and nothing at all for a page opened from a file); Vimeo's gets none. */
+const EMBED_PLAYERS=[
+  {name:"youtube",site:"www.youtube-nocookie.com",referrer:"strict-origin-when-cross-origin",id:/^[A-Za-z0-9_-]{11}$/,
+   hosts:["www.youtube.com","youtube.com","m.youtube.com","www.youtube-nocookie.com","youtube-nocookie.com","youtu.be"],
+   idOf(host,path,query){
+     if(host==="youtu.be"){const m=/^\/([^\/]+)$/.exec(path);return m?m[1]:null;}
+     if(path==="/watch"){const v=query.replace(/^\?/,"").split("&").find(x=>x.startsWith("v="));return v?v.slice(2):null;}
+     const m=/^\/embed\/([^\/]+)$/.exec(path);return m?m[1]:null;},
+   src:id=>"https://www.youtube-nocookie.com/embed/"+id},
+  {name:"vimeo",site:"player.vimeo.com",referrer:"no-referrer",id:/^[0-9]{1,12}$/,
+   hosts:["vimeo.com","www.vimeo.com","player.vimeo.com"],
+   idOf(host,path){const m=(host==="player.vimeo.com"?/^\/video\/([^\/]+)$/:/^\/([^\/]+)$/).exec(path);return m?m[1]:null;},
+   src:id=>"https://player.vimeo.com/video/"+id}];
+/* the fewest sandbox flags that still let a player run: its own scripts, and its own origin so that it can keep its own
+   settings. Not allowed: top navigation, popups, forms, modals, pointer lock, downloads, orientation, presentation. A frame
+   with no allow attribute may not use autoplay, the camera, the microphone or full screen. */
+const EMBED_SANDBOX="allow-scripts allow-same-origin";
+/* The gate. null for any address this page will not use, else {url, site, kind: image|audio|video|embed, embed?: {player, id, src, referrer}}.
+   `site` is the host the reader is asked about: for a player, the player's own host (a youtu.be address is asked about as youtube-nocookie.com). */
+function remoteSource(raw){
+  if(typeof raw!=="string"||raw.length>REMOTE_URL_MAX) return null;
+  if(!/^https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&()*+,;=%-]+$/.test(raw)) return null;
+  const m=/^https:\/\/([^\/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/.exec(raw);
+  if(m===null||!/^[A-Za-z0-9.-]+$/.test(m[1])) return null;   /* no user name, password, port, IPv6 or percent in the host part */
+  const host=m[1].toLowerCase();
+  if(!remoteHostOk(host)) return null;
+  let u;try{u=new URL(raw);}catch(e){return null;}
+  if(u.protocol!=="https:"||u.hostname!==host||u.username!==""||u.password!==""||u.port!=="") return null;
+  const path=m[2],query=m[3]||"";
+  for(const pl of EMBED_PLAYERS) if(pl.hosts.includes(host)){
+    const id=pl.idOf(host,path,query);
+    return id!==null&&pl.id.test(id)?{url:pl.src(id),site:pl.site,kind:"embed",embed:{player:pl.name,id,src:pl.src(id),referrer:pl.referrer}}:null;}
+  const e=/\.([A-Za-z0-9]+)$/.exec(path.split("/").pop()),ext=e?e[1].toLowerCase():"";
+  const kind=hasOwn(IMG_EXT,ext)?"image":hasOwn(MEDIA_EXT,ext)?MEDIA_EXT[ext]:null;
+  return kind===null?null:{url:u.href,site:host,kind};}
+/* Sites on our list, by kind, with sample addresses for tools/check-sources.js (which reads this table out of this file: it is
+   the one copy). Every kind a site names needs a sample of that kind. A site is "on the list" for a card only for the kinds it names. */
+const VETTED_SOURCES=[
+  {site:"upload.wikimedia.org",kinds:["image","audio","video"],why:"Wikimedia Commons files",
+   sample:["https://upload.wikimedia.org/wikipedia/commons/4/47/PNG_transparency_demonstration_1.png","https://upload.wikimedia.org/wikipedia/commons/c/c8/Example.ogg","https://upload.wikimedia.org/wikipedia/commons/c/c0/Big_Buck_Bunny_4K.webm"]},
+  {site:"archive.org",kinds:["audio","video","image"],why:"Internet Archive items",
+   sample:["https://archive.org/download/testmp3testfile/mpthreetest.mp3","https://archive.org/download/Popeye_forPresident/Popeye_forPresident_512kb.mp4","https://archive.org/download/testmp3testfile/__ia_thumb.jpg"]},
+  {site:"i.imgur.com",kinds:["image"],why:"Imgur images",sample:["https://i.imgur.com/removed.png"]},
+  {site:"images.unsplash.com",kinds:["image"],why:"free photo host",sample:["https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=64&fm=jpg"]},
+  {site:"www.youtube-nocookie.com",kinds:["embed"],why:"YouTube's player without tracking cookies",sample:["https://www.youtube-nocookie.com/embed/jNQXAC9IVRw"]},
+  {site:"www.youtube.com",kinds:["embed"],why:"YouTube's player",sample:["https://www.youtube.com/embed/jNQXAC9IVRw"]},
+  {site:"player.vimeo.com",kinds:["embed"],why:"Vimeo's player",sample:["https://player.vimeo.com/video/76979871"]}];
+const vettedFor=(site,kinds)=>{const v=VETTED_SOURCES.find(x=>x.site===site);return !!v&&kinds.length>0&&kinds.every(k=>v.kinds.includes(k));};
+/* what the reader has said this opening: yes to a site (SITES_ALLOWED), "not now" to its card (SITES_LATER); the sites the page being
+   drawn asks of, with the kinds (SITE_WANT); the boxes waiting for a yes (REMOTE_BOXES); and the strong cards that have already
+   taken the focus once (SITES_FOCUSED) */
+const SITES_ALLOWED=new Set(),SITES_LATER=new Set(),SITE_WANT=new Map(),REMOTE_BOXES=new Set(),SITES_FOCUSED=new Set();
+let ALLOW_STRIP=null;
+function remoteRelease(){SITES_ALLOWED.clear();SITES_LATER.clear();SITE_WANT.clear();REMOTE_BOXES.clear();SITES_FOCUSED.clear();ALLOW_STRIP=null;PICKED=null;}
+/* what the booklet's written text asks of each site: distinct remote addresses by kind ({image:n,audio:n,video:n,embed:n}),
+   from a scan of the text (never of the records, where a reader's own words are kept), so the card can say "3 images". It is a
+   count of what the text writes, and may differ by one where the page does not draw an image. */
+const REMOTE_SCAN={src:null,map:null};
+function remoteScan(source){
+  if(REMOTE_SCAN.map!==null&&REMOTE_SCAN.src===source) return REMOTE_SCAN.map;
+  const map=new Map(),lines=String(source||"").split("\n"),refs=Object.create(null),seen=new Set(),text=[];
+  let fence=false,rec=false;
+  for(const l of lines){
+    if(/^[>\s]*(```|~~~)/.test(l)){fence=!fence;continue;}
+    if(fence) continue;
+    if(l.trim()==="%%"){rec=!rec;continue;}
+    if(rec) continue;
+    const d=/^\s*\[([^\]]+)\]:\s*(\S+)/.exec(l);if(d) refs[d[1].trim().toLowerCase()]=d[2];
+    text.push(l.replace(/`[^`]*`/g,""));}
+  const add=u=>{const r=remoteSource(u);if(r===null||seen.has(r.url)) return;seen.add(r.url);
+    const c=map.get(r.site)||{image:0,audio:0,video:0,embed:0};c[r.kind]++;map.set(r.site,c);};
+  for(const l of text){const re=new RegExp(INLINE_RE.source,"g");let m;
+    while((m=re.exec(l))){const g=m.groups;
+      if(g.imgalt!==undefined) add((g.imgurl||"").replace(/^<|>$/g,""));
+      else if(g.imgreflabel!==undefined){const u=refs[String(g.imgrefid||g.imgreflabel).trim().toLowerCase()];if(u!==undefined) add(u);}}}
+  REMOTE_SCAN.src=source;REMOTE_SCAN.map=map;return map;}
+/* the card for one site: what it supplies, the light or the strong words, Allow and Not now */
+function allowCard(site){const T=strings("source"),c={image:0,audio:0,video:0,embed:0,...(remoteScan(String((BOOK.raw||{}).source||"")).get(site)||{})};
+  (SITE_WANT.get(site)||new Set()).forEach(k=>{if(!c[k]) c[k]=1;});   /* a kind the page is drawing is always named, even where the scan missed it */
+  const kinds=Object.keys(c).filter(k=>c[k]>0),known=vettedFor(site,kinds);
+  const words=(known?T.noteKnown:T.warnUnknown)(T.joinWhat(kinds.map(k=>T.what[k](c[k]))),site)+(c.embed>0?" "+T.frameLine:"");
+  const allow=el("button",{type:"button",class:"small primary",onclick:()=>{SITES_ALLOWED.add(site);remoteBoxes(site,"make");allowCardsRefresh();}},T.allow);
+  const later=el("button",{type:"button",class:"small",onclick:()=>{SITES_LATER.add(site);remoteBoxes(site,"pending");allowCardsRefresh();}},T.notNow);
+  if(!known&&!SITES_FOCUSED.has(site)){SITES_FOCUSED.add(site);requestAnimationFrame(()=>later.focus());}
+  return el("div",{class:"notice col allowbox"+(known?"":" strong"),role:"group","aria-label":T.region,"data-site":site},
+    el("p",{style:"margin:0 0 .6rem"},words),el("span",{class:"bkacts"},allow,later));}
+/* the cards for the sites the page on show asks of and the reader has not answered, in one strip at the top of the page */
+function allowCardsRefresh(){
+  if(typeof document==="undefined") return;
+  const main=document.getElementById("main");if(!main) return;
+  const hosts=[...SITE_WANT.keys()].filter(h=>!SITES_ALLOWED.has(h)&&!SITES_LATER.has(h));
+  if(ALLOW_STRIP===null){if(!hosts.length) return;ALLOW_STRIP=el("div",{class:"allowcards col"});main.prepend(ALLOW_STRIP);}
+  ALLOW_STRIP.innerHTML="";hosts.forEach(h=>ALLOW_STRIP.append(allowCard(h)));}
+/* a box waiting for a yes is drawn again, as the real element (the yes) or with a way back to the card ("not now") */
+function remoteBoxes(site,how){REMOTE_BOXES.forEach(b=>{if(b.site!==site) return;
+  if(!b.node.parentNode||typeof b.node.replaceWith!=="function"){REMOTE_BOXES.delete(b);return;}
+  const n=b[how]();b.node.replaceWith(n);b.node=n;});}
+/* what mkImg draws for an address the gate accepted. `quiet` draws the box ({note, act}). */
+function remoteNode(rs,alt,quiet,E){const T=strings("source"),site=rs.site;
+  const make=()=>{
+    if(rs.kind==="image"){
+      const im=E("img",{class:"mdimg",referrerpolicy:"no-referrer",src:rs.url,alt:alt||"",onerror:()=>{if(im.parentNode&&typeof im.replaceWith==="function") im.replaceWith(quiet({note:strings("ui").imgFailed}));}});
+      return im;}
+    /* a sound, a video or a player: only a button until the reader presses it */
+    const embed=rs.kind==="embed",box=quiet({note:embed?T.readyEmbed(site):T.readyMedia(site),
+      act:E("button",{type:"button",class:"small",onclick:()=>{
+        if(embed){box.replaceWith(E("iframe",{class:"mdframe",sandbox:EMBED_SANDBOX,referrerpolicy:rs.embed.referrer,title:alt||site,src:rs.embed.src}));return;}
+        const m=E(rs.kind,{class:"mdmedia",controls:true,preload:"none",referrerpolicy:"no-referrer",src:rs.url,"aria-label":alt||null,onerror:()=>{if(m.parentNode&&typeof m.replaceWith==="function") m.replaceWith(quiet({note:T.playFailed}));}});
+        box.replaceWith(m);try{const p=m.play();if(p&&p.catch) p.catch(()=>{});}catch(e){}}},
+        embed?T.loadPlayer:rs.kind==="audio"?T.playAudio:T.playVideo)});
+    return box;};
+  const pending=()=>quiet({note:T.waiting(site),act:SITES_LATER.has(site)?E("button",{type:"button",class:"small",onclick:()=>{SITES_LATER.delete(site);remoteBoxes(site,"pending");allowCardsRefresh();}},T.review(site)):null});
+  if(SITES_ALLOWED.has(site)) return make();
+  const b={site,make,pending,node:pending()};REMOTE_BOXES.add(b);
+  if(!SITE_WANT.has(site)) SITE_WANT.set(site,new Set());SITE_WANT.get(site).add(rs.kind);
+  if(!RENDERING) queueMicrotask(allowCardsRefresh);
+  return b.node;}
 /* ---- DATA FILES BESIDE A BOOKLET (format 0.19, SPEC.md sections 7 and 12) ----
    A `booklet data <file.json> [key.path]` block takes its rows from a JSON file beside the booklet. It is read by the rule images
    follow, and by no other: only for a booklet opened from the host's declared store or from the default folder, only where the

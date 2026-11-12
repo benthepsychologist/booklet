@@ -167,8 +167,12 @@ const WANT=['/pub/images/a.svg','/pub/images/b.png','/pub/images/deco.png','/pub
   ok(s.imgs[1].nw===1600&&s.imgs[1].w<=s.col&&s.imgs[1].w>200,'a wide PNG is scaled down to the column ('+s.imgs[1].w+' of '+s.col+')');
   ok(s.made.length===3&&s.made.map(m=>m.type).sort().join()==='image/png,image/png,image/svg+xml','one blob for each of the three addresses, with the right type: '+JSON.stringify(s.made.map(m=>m.type)));
   ok(!s.svgran,'the SVG drawn as an image runs no script');
-  const refusedWords=s.boxes.filter(x=>/does not read that address/.test(x));
-  ok(refusedWords.length===REFUSED.length,'every refused path is drawn as the quiet box with its reason ('+refusedWords.length+' of '+REFUSED.length+')');
+  /* CHANGED WITH BEN'S SAY-SO (2026-11-12, design note decision 5, item "storeimages-browser.js": "no remote request for any address" becomes "none
+     before a yes"). The https address in REFUSED is a remote site now, so it is not refused as a path: it waits for the reader's yes to its site, on
+     a card, and is the quiet box meanwhile, with no request (the request checks below are unchanged). Every other address is refused as before. */
+  const refusedWords=s.boxes.filter(x=>/does not read that address/.test(x)),waiting=s.boxes.filter(x=>/you have not allowed tracker\.example/.test(x));
+  ok(refusedWords.length===REFUSED.length-1&&waiting.length===1&&waiting[0].includes('remote refused'),'every refused path is drawn as the quiet box with its reason, and the one remote https address waits for a yes ('+refusedWords.length+' refused, '+waiting.length+' waiting, of '+REFUSED.length+')');
+  ok(await p.evaluate(()=>{const c=[...document.querySelectorAll('#main .allowbox')];return c.length===1&&/^WARNING: This booklet loads 1 image from tracker\.example,/.test(c[0].innerText);}),'and a card asks about that site, before any request');
   ok(REFUSED.every(([a,u])=>s.boxes.some(x=>x.includes(a+' refused')&&x.includes(u.length>160?u.slice(0,160):u))),'...with its alt text and its address as text');
   ok(s.boxes.some(x=>x.includes('Gone')&&/not found/.test(x)),'a 404 is the box with "the file was not found": '+(s.boxes.find(x=>x.includes('Gone'))||''));
   ok(s.boxes.some(x=>x.includes('Fake svg')&&/not the kind of image its name says/.test(x)),'bytes that are not an SVG are the box with the wrong-type reason');

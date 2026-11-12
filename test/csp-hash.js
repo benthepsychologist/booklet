@@ -34,7 +34,9 @@ const held=html=>scripts(html).filter(s=>/^lib-/.test(s[0])).map(s=>s[0].slice(4
 const POLICY=["default-src 'none'",
   "script-src 'self' %H%",
   "style-src 'self' 'unsafe-inline'",
-  "img-src data: blob:",
+  "img-src data: blob: https:",
+  "media-src blob: https:",
+  "frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com",
   "font-src data:",
   "connect-src 'self' https://raw.githubusercontent.com",
   "base-uri 'none'","form-action 'none'","object-src 'none'"].join("; ");

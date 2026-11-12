@@ -337,7 +337,11 @@ const FILES={'/kitchen.md':KITCHEN,'/garden.md':GARDEN};
      text:document.getElementById('main').innerText,view:document.body.dataset.view}));
    ok(shown.view==='named/look','the booklet of one activity opened straight into it: '+shown.view);
    ok(shown.img===0,'no img element is on the page ('+shown.img+')');
-   ok(shown.boxes===5&&/Image not shown/.test(shown.text)&&shown.text.includes('remote alt')&&shown.text.includes('https://tracker.example/remote.gif')&&shown.text.includes('images/harbour.jpg'),'the five images are shown as text, with their alt text and their addresses: '+shown.boxes);
+   /* CHANGED WITH BEN'S SAY-SO (2026-11-12, design note decision 5, item "pledge-browser.js:340"): the five images are still shown as text, with
+      their alt text and addresses, and now the page also asks, on a card, about the one remote site the file names (two of the five are its
+      addresses). Nothing is requested for it: the request log below is unchanged. */
+   ok(shown.boxes===5&&/Image not shown|not allowed/.test(shown.text)&&shown.text.includes('remote alt')&&shown.text.includes('https://tracker.example/remote.gif')&&shown.text.includes('images/harbour.jpg'),'the five images are shown as text, with their alt text and their addresses: '+shown.boxes);
+   ok(await p2.evaluate(()=>{const c=[...document.querySelectorAll('#main .allowbox')];return c.length===1&&c[0].innerText.startsWith('WARNING: This booklet loads 2 images from tracker.example, and we don\'t know enough about tracker.example to say if it\'s safe.');}),'and one card asks about the remote site the file names, in the strong wording, before any request');
    ok(shown.bad.length===2&&shown.bad.every(t=>/not drawn/.test(t)),'the two diagrams that name an address are shown as their source, with the line saying so: '+JSON.stringify(shown.bad.map(t=>t.slice(0,60))));
    ok(shown.svg>=1,'the ordinary diagram is drawn, so the diagram library did run ('+shown.svg+' drawn)');
    ok(shown.math>=1,'the ordinary formula is drawn, so the formula library did run ('+shown.math+' drawn)');
@@ -366,11 +370,17 @@ const FILES={'/kitchen.md':KITCHEN,'/garden.md':GARDEN};
     const imgs=await p2.evaluate(()=>new Promise(res=>{const out=[],viol=[];
       document.addEventListener('securitypolicyviolation',e=>viol.push(e.violatedDirective));
       const mk=src=>new Promise(r=>{const i=document.createElement('img');i.onload=()=>r('load');i.onerror=()=>r('error');i.src=src;document.body.append(i);});
-      Promise.all([mk('https://tracker.example/built-by-a-future-bug.gif'),mk('/built-by-a-future-bug-own.gif')]).then(r=>res({r,viol}));}));
+      Promise.all([mk('ftp://tracker.example/built-by-a-future-bug.gif')]).then(r=>res({r,viol}));}));
     await p2.waitForTimeout(300);
     const asked=seen.filter(r=>/built-by-a-future-bug/.test(r.url));
-    ok(imgs.r.join()==='error,error'&&imgs.viol.length===2&&imgs.viol.every(v=>v==='img-src')&&asked.every(r=>failed2.some(f=>f.startsWith(r.url+' csp'))),
-      'second run (c): an image element built by script, for an address a file names and for the page\'s own origin, is refused by the policy (img-src) before any network request: '+JSON.stringify(imgs)+' '+failed2.filter(f=>/future-bug/.test(f)).join(','));}
+    /* CHANGED WITH BEN'S SAY-SO (2026-11-12, design note 2026-11-12-sources-and-promise-design.md, decision 5, item "pledge-browser.js:372-373";
+       option A). This used to build a script image for a remote address a file names and expect the policy to refuse it. The policy now allows
+       https: for images, so that half no longer holds, and what stops a booklet's remote address is the page's own gate: it is refused by
+       remoteSource until the reader says yes to the site, and no request is logged (the step above: the five addresses the file names
+       made no request, and the first test of test/remote-browser.js builds the whole case, hostile addresses included). What stays here:
+       an image for any scheme the policy does not name (here ftp:) is still refused by the policy (img-src names data:, blob: and https: only; an https address, the page's own origin's included, is now allowed by it). */
+    ok(imgs.r.join()==='error'&&imgs.viol.length===1&&imgs.viol.every(v=>v==='img-src')&&asked.every(r=>failed2.some(f=>f.startsWith(r.url+' csp'))),
+      'second run (c): an image element built by script for an address the policy does not name (ftp:) is refused by the policy (img-src) before any network request; a remote address a file names is held back by the page\'s gate, not the policy (no request: the check above): '+JSON.stringify(imgs)+' '+failed2.filter(f=>/future-bug/.test(f)).join(','));}
    /* ---- the same no-header run, with a widget: every way a file can carry SVG (renderer 0.11.5) ----
       An svg-regions figure and a grid-select widget, each naming addresses at host tracker.example in every form
       SVG allows. The page is served with no header, every request is recorded, and not one may go to an address the

@@ -254,7 +254,17 @@ const WHY=" A new key or view needs two real pages that need it (SPEC.md, design
     page's folder: modules/ beside the page, over http or https, and none when a booklet-store tag is present). So a booklet
     from another default folder, or from no folder at all, still gets none. The defaultStore, folderFrom and fromParts
     first-line pins were added after a cold review of the merge; they are the same change. */
- must("the renderer builds no <img> from a file's Markdown except the one for the declared store and the page's own default folder: no el(\"img\"), createElement(\"img\"), new Image or <img markup, and exactly one E(\"img\" in mkImg",count(hand,'el("img"')===0&&count(hand,"createElement(\"img\")")===0&&count(hand,"new Image")===0&&!/<img\b/i.test(hand.slice(hand.indexOf("<body>")))&&count(hand,'E("img"')===1,"img found");
+ must("the renderer builds no <img> from a file's Markdown except the one for the declared store and the page's own default folder: no el(\"img\"), createElement(\"img\"), new Image or <img markup, and exactly two E(\"img\" calls: the one in mkImg and the one in remoteNode, which only the gate's answer (remoteSource) reaches",count(hand,'el("img"')===0&&count(hand,"createElement(\"img\")")===0&&count(hand,"new Image")===0&&!/<img\b/i.test(hand.slice(hand.indexOf("<body>")))&&count(hand,'E("img"')===2,"img found");
+ /* CHANGED WITH BEN'S SAY-SO (2026-11-12, design note decision 5): the single-E("img" rule became the one place that builds a remote element.
+    Every remote element (image, sound, video, player frame) is built in remoteNode, from the gate's answer, with the settings below. */
+ {const rn=hand.slice(hand.indexOf("function remoteNode("),hand.indexOf("/* ---- DATA FILES BESIDE A BOOKLET"));
+  must("remoteNode is found, and the one other E(\"img\" is in it: its address is the gate's (rs.url), with referrerpolicy no-referrer and no crossorigin",rn.length>200&&count(rn,'E("img"')===1&&count(rn,"src:rs.url")===2&&count(rn,'E("img",{class:"mdimg",referrerpolicy:"no-referrer",src:rs.url,')===1);
+  must("the only other elements a remote address can make are in remoteNode too: a sound or video (E(rs.kind, controls, preload none, no autoplay, address from the gate) and a player frame (E(\"iframe\", built from the id the gate parsed, sandboxed, with its own referrer policy)",
+    count(hand,'E("iframe"')===1&&count(rn,'E("iframe",{class:"mdframe",sandbox:EMBED_SANDBOX,referrerpolicy:rs.embed.referrer,title:alt||site,src:rs.embed.src})')===1
+    &&count(hand,"E(rs.kind,")===1&&count(rn,'E(rs.kind,{class:"mdmedia",controls:true,preload:"none",referrerpolicy:"no-referrer",src:rs.url,')===1&&!/autoplay|crossorigin|srcdoc|\.autoplay|allow-top-navigation|allow-popups|allow-forms|allow-modals/i.test(hand.replace(/\/\*[\s\S]*?\*\//g,"")),"")
+  must("the sandbox of a player frame is exactly allow-scripts allow-same-origin",count(hand,'const EMBED_SANDBOX="allow-scripts allow-same-origin";')===1&&count(hand,"EMBED_SANDBOX")===2);
+  must("remoteNode is reached from mkImg only, and only with what remoteSource answered; remoteSource is the one gate (called by mkImg and by the card's count)",
+    (()=>{const code=hand.replace(/\/\*[\s\S]*?\*\//g,"");return count(code,"remoteNode(")===2&&count(code,"return remoteNode(rs,alt,draw,E)")===1&&count(code,"function remoteSource(raw){")===1&&count(code,"remoteSource(")===3;})());}
  must("that one img takes its address from r.url only (its one other attribute is the error listener that swaps in the box), and r.url is only ever a blob: URL made from the bytes linkFetch read (the other createObjectURL is the download of a copy)",
    count(hand,'E("img",{class:"mdimg",src:r.url,alt:alt||"",onerror:()=>{imageBroken(r.at);if(im.parentNode&&typeof im.replaceWith==="function") im.replaceWith(draw({note:strings("ui").imgBroken}));}})')===1&&count(hand,"src:r.url")===1&&count(hand,"createObjectURL(")===2&&count(hand,"{url:URL.createObjectURL(new Blob([got.bytes],{type:IMG_EXT[ext]}))}")===1&&count(hand,"linkFetch(at,{raw:true})")===1);
  must("a booklet gets images only when its entry came from the declared store or from this page's own default folder (folderOf: the folder it came from, and only when that is this page's modules/), this visit read that folder's file, and every part the image is in (a module, or the opening and outside activities) holds the folder's own text (storeModule: the same text for that part in the file just read and in the booklet open), a prose block says which module it is in (imageScope), and only for a checked path inside that booklet's folder",
@@ -305,7 +315,7 @@ const WHY=" A new key or view needs two real pages that need it (SPEC.md, design
  must("it comes before every script, style and link (a meta policy governs only what follows it)",at>0&&at<script&&at<style&&at<link);
  const have=tags[0]?tags[0][1]:"";
  /* the fixed part, written out here so that weakening the template in csp-hash.js cannot pass by changing both together */
- const FIXED="default-src 'none'; script-src 'self' "+csp.scripts(full).map(()=>"H").join(" ")+"; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'";
+ const FIXED="default-src 'none'; script-src 'self' "+csp.scripts(full).map(()=>"H").join(" ")+"; style-src 'self' 'unsafe-inline'; img-src data: blob: https:; media-src blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'";
  must("the policy is exactly the one this renderer carries (its script hashes aside: one per script the file holds)",have.replace(/'sha256-[A-Za-z0-9+\/]+={0,2}'/g,"H")===FIXED,have);
  const sc=(/script-src ([^;]*)/.exec(have)||["",""])[1];
  must("scripts: no unsafe-inline, no unsafe-eval, no strict-dynamic, no wildcard, no host but 'self'",!/unsafe-inline|unsafe-eval|strict-dynamic|\*|https?:/.test(sc),sc);
@@ -313,8 +323,12 @@ const WHY=" A new key or view needs two real pages that need it (SPEC.md, design
  must("the hashes are of the scripts as they stand now (theme-boot, main, and each library block the file holds as useLib() starts it: temml in the core, temml and mermaid in the one-file build)",csp.problems(full).length===0,csp.problems(full).join(" | "));
  must("the DNS-prefetch tag follows it: x-dns-prefetch-control is off",full.includes(csp.CHARSET+"\n"+csp.tagFor(full)+"\n"+csp.DNS+"\n")&&/<meta http-equiv="x-dns-prefetch-control" content="off">/.test(head));
  /* what the policy leaves out is as much of the promise as what it names: no frame, worker, media, manifest or font source is opened */
- must("nothing else is opened: no frame-src, worker-src, media-src, manifest-src or child-src, so default-src 'none' closes them; the one source the renderer opens is its own fonts",
-   !/frame-src|worker-src|media-src|manifest-src|child-src|prefetch-src/.test(have));
+ /* CHANGED WITH BEN'S SAY-SO (2026-11-12, design note 2026-11-12-sources-and-promise-design.md, decision 5; option A and embeds): the policy now
+    opens https: for images and media (the page's own gate, remoteSource, holds a request back until the reader's yes; test/remote-browser.js)
+    and names the three player origins for frames, so the browser itself still refuses every other frame. Everything else stays closed. */
+ must("nothing else is opened: no worker-src, manifest-src, child-src or prefetch-src, so default-src 'none' closes them; media-src is exactly blob: https:, frame-src is exactly the three player origins, and the one other source the renderer opens is its own fonts",
+   !/worker-src|manifest-src|child-src|prefetch-src/.test(have)&&(have.match(/media-src [^;]*/g)||[]).join("|")==="media-src blob: https:"
+   &&(have.match(/frame-src [^;]*/g)||[]).join("|")==="frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com",have);
  must("font-src is exactly data: (the faces are carried inside the file; no font address, no 'self', no host)",
    (have.match(/font-src [^;]*/g)||[]).join("|")==="font-src data:",have);
  /* the static guard still forbids every other way out; WebRTC is not governed by a CSP, so this is what holds it */

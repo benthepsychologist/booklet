@@ -1,3 +1,7 @@
+// CHANGED WITH BEN'S SAY-SO (2026-11-12, design note decision 5, item "images.test.js": "no remote request for any address" becomes "none before a
+// yes"): an https address on a site the reader has not said yes to is the same quiet box, with the note that the site is not allowed yet, and the page
+// asks about the site on a card; it still builds no img element and requests nothing (test/remote-browser.js counts requests). The other addresses are
+// refused as they were.
 // Format v0.11: the renderer fetches no image. A Markdown image is drawn as its alt text in a framed box that says the
 // image is not shown, with the address as text beneath; no img element is ever created from a booklet's Markdown, so
 // nothing is requested whatever the address (remote, relative, protocol-relative, data:). The renderer's own interface
@@ -15,6 +19,7 @@ chk("the booklet opens into its one activity",A.screen==="m/a",A.screen);
 chk("no img element, and nothing with a src, is on the page",imgs(P.main()).length===0,JSON.stringify(imgs(P.main()).map(x=>x.tagName)));
 for(const [what,alt] of [["remote","remote alt"],["relative","relative alt"],["protocol-relative","proto alt"],["data:","data alt"],["reference","ref alt"]]) chk(`${what}: the alt text is shown`,text.includes(alt),text.slice(0,300));
 for(const [k,a] of Object.entries(ADDR)) chk(`${k}: the address is shown as text`,text.includes(a.slice(0,30)),text.slice(0,300));
+chk("an https address nobody has said yes to waits: the box says the site is not allowed yet",/you have not allowed tracker\.example/.test(text),text.slice(0,400));
 chk("the box says the image is not shown",P.find(P.main(),P.hasClass("imgbox")).length>=5&&/Image not shown/.test(text));
 chk("the same words exist in French and Spanish (no native review)",["fr","es","es-AR"].every(l=>typeof A.STRINGS[l].ui.imgNotShown==="string"&&A.STRINGS[l].ui.imgNotShown.length>3));
 /* the file itself reads without a problem: an image the renderer does not show is not a fault in the file */
