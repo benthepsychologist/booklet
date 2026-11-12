@@ -74,7 +74,7 @@ and it draws those too, as long as they use engines it has.
 
 | | |
 | --- | --- |
-| [`booklet.html`](booklet.html) | **the renderer.** The core, plus `parts/` beside it (or the one-file build, `node test/one-file.js`): nothing to install to open it, and opening a file asks the network for nothing but its own parts, and only when a booklet needs one. Draws mermaid diagrams and typesets math with two MIT-licensed libraries, Temml inside the core and mermaid in `parts/mermaid.js` (see below). Reads format 0.19; a file marked with any other 0.x opens by the current rules, with no word about its marker, and a file with no marker, or one not 0.x, is refused |
+| [`booklet.html`](booklet.html) | **the renderer.** The core, plus `parts/` beside it (or the one-file build, `node test/one-file.js`): nothing to install to open it, and opening a file asks the network for nothing but its own parts, and only when a booklet needs one; a remote image, sound, video or player is requested only after the reader's yes to its site, on a card. Draws mermaid diagrams and typesets math with two MIT-licensed libraries, Temml inside the core and mermaid in `parts/mermaid.js` (see below). Reads format 0.19; a file marked with any other 0.x opens by the current rules, with no word about its marker, and a file with no marker, or one not 0.x, is refused |
 | [`SPEC.md`](SPEC.md) | the current format (v0.20), versioned and published separately from anything that implements it |
 | [`docs/hosting.md`](docs/hosting.md) | for someone who serves the renderer: the read-only store contract, the default folder, and how to check a host serves the real file |
 | [`submit/`](submit/) | the submit build, never the published file: `node submit/build.js --endpoint <url>` makes `booklet-submit.html`, the one-file renderer with a Submit button that sends a reader's answers to the one address it was built with, on the reader's press (`docs/hosting.md`, "The submit build") |
@@ -91,7 +91,7 @@ and it draws those too, as long as they use engines it has.
 | [`booklet-obsidian`](https://github.com/benthepsychologist/booklet-obsidian) | a separate repo: the Booklet plugin for Obsidian (1.0.3; reads format 0.18; free, Apache-2.0; needs Obsidian 1.11.7 or later; [in the community plugin directory](https://community.obsidian.md/plugins/booklet)). It opens a note whose front matter says `booklet: "0.18"` in a view of its own and writes the answers into the note's records section. It draws part of what `booklet.html` draws |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | how to add an activity |
 
-If you serve the renderer yourself, read [`docs/hosting.md`](docs/hosting.md). The published `booklet.html` never sends anything, and the renderer reads from a host and never writes to one (a host that needs a reader's answers sent to one address builds a separate file for it, the submit build in `submit/`).
+If you serve the renderer yourself, read [`docs/hosting.md`](docs/hosting.md). **The promise.** Booklet never sends what you write anywhere. It asks the network for nothing on its own. When a booklet wants an image, a sound or a video from another site, the page names the site and waits for your yes. A yes lasts only while that booklet is open and is never saved, and a booklet file can never give a yes for you. The published `booklet.html` never sends anything, and the renderer reads from a host and never writes to one (a host that needs a reader's answers sent to one address builds a separate file for it, the submit build in `submit/`).
 
 ## Try it
 
@@ -136,7 +136,8 @@ and Temml, both MIT. The renderer is a core and its parts: Temml is kept inside
 mermaid is the file `parts/mermaid.js`, which sits beside `booklet.html` and is
 loaded the first time a booklet has a diagram. A booklet with neither never runs
 them and makes no request: opening a file asks the network for nothing except the
-renderer's own parts, from where it came, and only when a booklet needs one. A build can always make
+renderer's own parts, from where it came, and only when a booklet needs one (and a remote
+image, sound, video or player only after the reader says yes to its site, below). A build can always make
 the renderer one file again (`node test/one-file.js` writes `build/booklet.html` with
 every part inside it). Straight off disk, keep `parts/` beside the file or use the
 one-file build; a diagram whose part is not there shows its source under a short note.
@@ -145,7 +146,7 @@ same. The versions, source addresses and checksums are in the comments above the
 file, and in `NOTICE`.
 
 **What the renderer refuses in a diagram.** Mermaid can ask the network for an address its own
-source names, even in its strictest mode, and the renderer fetches nothing a file names (`SPEC.md`
+source names, even in its strictest mode, and the renderer fetches nothing a file names unasked (`SPEC.md`
 section 6). So it reads each diagram's source as text first (`diagramRisk` in `booklet.html`) and shows
 a diagram it cannot rule out as its source in a code block, under one line saying it is not drawn;
 mermaid never sees it. It refuses, as a broad class and not a parse of mermaid: a `%%{ … }%%` directive;
