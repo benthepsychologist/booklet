@@ -61,7 +61,7 @@ const MARKED={
   block:"a block this compiler does not know: left off",
   heading:"a link to a heading that is not on this page: drawn as its words",
   brokenMark:"a citation mark that names no note in its module: drawn as [?id]",
-  openingMark:"a citation mark in the booklet's opening, where the renderer draws none: left off",
+  openingMark:"a citation mark in the booklet's opening, which the compiler does not number: left off",
   image:"an image that is not drawn: its words and address are shown instead",
   copy:"a copy button: a compiled page keeps no answers and holds no clipboard code, so the button is left off"};
 

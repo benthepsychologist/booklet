@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-7AHJomtVfRaAwjOY0rPVQO1wgTim1u97dE6gKTkx67o=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-tZb93KTplgenw2q4zCPsJ8eUfYdWNBPRzkpHTXSKBKY=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Booklet</title>
@@ -4581,7 +4581,7 @@ function readBlocks(items,fm,problems,icons){const P=PROBLEM;
   let mod=null,act=null,section="content",lastQ=null,lastQAct=null,seq=0,oseq=0,row=null,grp=null,theme=null,recScope="",recForeign=null,dataMod=null;
   /* the booklet's opening: the prose and reading callouts before the file's first module or activity line (SPEC.md section 3), read
      as a module's opening is, and drawn on the home screen. `started` is set when that first line is met. */
-  const opening=[];let started=false;
+  const opening=[],openNotes=[];let started=false;
   const refuse=m=>{m.refuses=true;problems.push(m);};
   /* an id used twice: refused, and its id kept so Add a module can name it */
   const dup=(where,id)=>{const m=P.idTwice(where,id);refuse(m);problems.dupIds.push({id,m});};
@@ -4737,7 +4737,7 @@ function readBlocks(items,fm,problems,icons){const P=PROBLEM;
     if(section!=="content") return;
     const strip=stripFootnoteDefs(it.text);
     if(!act&&!mod&&implicit&&(strip.text||strip.defs.length)) page();
-    const owner=mod||(act&&moduleHolding(modules,act));if(owner) owner.__footnotes.push(...strip.defs);
+    const owner=mod||(act&&moduleHolding(modules,act));if(owner) owner.__footnotes.push(...strip.defs);else if(!started) openNotes.push(...strip.defs);
     if(!act){if(strip.text&&(mod||!started)){if(mod&&!tabsIn(mod)) mod.__intro.push(strip.text);
       openList().push({id:"mo"+(++oseq),type:"markdown",text:strip.text});}return;}
     if(strip.text) put({id:"md"+(++seq),type:"markdown",text:strip.text});lastQ=null;};
@@ -4887,7 +4887,7 @@ function readBlocks(items,fm,problems,icons){const P=PROBLEM;
      within its module (a block outside every fence, in the module with no name) */
   dataBlocks.forEach(d=>{const set=ids.get(d.mod?d.mod.id:"");if(set&&set.has(d.id)) dup(P.line(d.line),d.id);});
   if(mod) refuse(P.moduleNeverClosed(P.line(mod.__line),mod.id));
-  return {modules,widgets,answers,entries,drafts,queries,menus,menuUses,eachUses,copyUses,blockTexts,figures,dataBlocks,theme,sharedNotes,recordsKept,opening};}
+  return {modules,widgets,answers,entries,drafts,queries,menus,menuUses,eachUses,copyUses,blockTexts,figures,dataBlocks,theme,sharedNotes,recordsKept,opening,openNotes};}
 function resolveMenus({menus,menuUses,modules},problems){const P=PROBLEM;
   /* a question that names a shared menu takes its options from it: from its own module's menus first,
      then from the data section's (a menu outside every fence), never from another module's */
@@ -5086,7 +5086,7 @@ function moduleOut(m){const {__intro,__open,__line,__bare,__footnotes,activities
   const o={...rest,...(blurb?{blurb}:{}),...(opening.length?{opening}:{}),...(sources.length?{sources}:{}),...(citations.length?{citations}:{})};
   o.activities=acts;
   return o;}
-function shapeBooklet({modules,widgets,answers,entries,drafts,figures,theme,sharedNotes,recordsKept,opening,dataBlocks},fm,L,source,problems,wrote){
+function shapeBooklet({modules,widgets,answers,entries,drafts,figures,theme,sharedNotes,recordsKept,opening,openNotes,dataBlocks},fm,L,source,problems,wrote){
   /* a file that holds one module and no notice callout is covered by its own front matter: its license,
      copyright and source are that module's notice (a callout, when there is one, wins) */
   const holders=modules.filter(m=>m.activities.length);
@@ -5094,9 +5094,9 @@ function shapeBooklet({modules,widgets,answers,entries,drafts,figures,theme,shar
     if(Object.keys(n).length) holders[0].notice=n;}
   const out=holders.map(moduleOut);
   const st=emptyState();st.entries=entries;Object.keys(answers).forEach(k=>{st.answers[k]=nullMap(answers[k]);});
-  const shared=notesOut(sharedNotes||[],"d");
+  const shared=notesOut(sharedNotes||[],"d"),opened=notesOut(openNotes||[],"o");
   const book={booklet:FORMAT_VERSION,id:fm.id||slugify(fm.title)||"booklet",version:fm.version||"",...(fm.start==="home"?{start:"home"}:{}),
-    title:fm.title||undefined,...(String(fm.description||"").trim()?{description:String(fm.description).trim()}:{}),...(opening.length?{opening}:{}),modules:out,widgets,
+    title:fm.title||undefined,...(String(fm.description||"").trim()?{description:String(fm.description).trim()}:{}),...(opening.length?{opening}:{}),...(opened.citations.length?{openNotes:opened}:{}),modules:out,widgets,
     ...(Object.keys(figures).length?{figures:{...figures}}:{}),
     ...(shared.sources.length?{sources:shared.sources}:{}),...(shared.citations.length?{citations:shared.citations}:{}),...(theme&&Object.keys(theme).length?{theme}:{}),raw:{source,lang:L,wrote,...(recordsKept.length?{records:recordsKept}:{})}};
   /* a file with its front matter and no module and no activity at all is an empty booklet with that name (what a
@@ -6351,7 +6351,7 @@ function mathNode(tex,display,named){
    a span that remembers its plain words (a part written {lit:"…"} is not read as Markdown: the reader's own words). plainText (the parser's) is the words without their marks: a menu's text, a label for a
    screen reader, a message. Data values are never read this way. */
 const WORD_MARK=/[*_`~=$\[<\\!]|https?:/;
-const curScope=()=>{const m=moduleForScreen(screen);return m?scopeOfModule(m):scopeOfAddr(screen);};
+const curScope=()=>{if(screen===HOME_SCREEN) return null;const m=moduleForScreen(screen);return m?scopeOfModule(m):scopeOfAddr(screen);};
 const wordsOpts=(flat,named)=>({...PLAIN_OPTS,math:tex=>mathNode(tex,false,named),anchor:(h,k)=>textOf(k),flat,...(flat?{}:linkHooks(curScope()))});
 function words(s,flat,named){const t=String(s==null?"":s);if(!WORD_MARK.test(t)) return [t];
   return renderInline(t,{opts:wordsOpts(flat,named===undefined?flat:named),refs:{}});}
@@ -9163,8 +9163,8 @@ function sectionLede(body){
   return {para:null,rest:body,text:clip(text,220)};}
 /* put a table in its own scrolling wrapper, so a wide one scrolls beside the page, not under it */
 const tableWrap=n=>tagOf(n)==="table"?el("div",{class:"md-table"},n):n;
-const mdBlockNodes=(b,activityId,prefix,dc)=>mdNodes(String(b.text||""),{...figureHooks(scopeOfAddr(activityId)),...linkHooks(scopeOfAddr(activityId)),idPrefix:prefix||"md-",imageScope:scopeOfAddr(activityId),
-  mark:id=>{if(activityId==="") return "";const c=citeText("[^"+id+"]",dc);return c.length===1&&typeof c[0]==="string"?c[0]:el("span",{},...c);}}).map(tableWrap);
+const mdBlockNodes=(b,activityId,prefix,dc)=>mdNodes(String(b.text||""),{...figureHooks(scopeOfAddr(activityId)),...linkHooks(activityId===""?null:scopeOfAddr(activityId)),idPrefix:prefix||"md-",imageScope:scopeOfAddr(activityId),
+  mark:id=>{const c=citeText("[^"+id+"]",dc);return c.length===1&&typeof c[0]==="string"?c[0]:el("span",{},...c);}}).map(tableWrap);
 /* ---- LINKS BETWEEN ACTIVITIES ----
    `[[#Check yourself]]` and `[Check yourself](#check-yourself)` are ordinary
    heading links. A heading is an activity's title, a tab's name, a heading in
@@ -9229,7 +9229,7 @@ function headingLink(hit,kids){
 /* what a prose block hands mdNodes so these links lead somewhere. A link is looked for in its own module
    (the bare activities together are one module), never in another's: a heading that only another module has
    is plain text, as a heading that is nowhere is. */
-const linkHooks=scope=>{const mods=()=>allModules().filter(m=>scopeOfModule(m)===scope);
+const linkHooks=scope=>{const mods=()=>scope===null?allModules():allModules().filter(m=>scopeOfModule(m)===scope);
   return {
     moduleLink:(target,kids)=>moduleLinkNode(target,kids),
     link:(target,label)=>{if(isModuleLink(target)) return moduleLinkNode(target,label!==undefined?[label]:null);
@@ -9258,9 +9258,9 @@ const hasVal=v=>v!=null&&String(v).trim()!=="";
 const clip=(s,n)=>{s=String(s==null?"":s).replace(/\s+/g," ").trim();return s.length>n?s.slice(0,n-1).trimEnd()+"…":s;};
 /* a module's sources and citations, by key and by id, read out of its footnotes
    (the first of a repeated one wins; the linter reports the repeat). The activities outside every fence are one module
-   (SPEC.md section 4): a footnote one defines is found from all. Source keys are kept apart by their list's place. */
+   (SPEC.md section 4), the booklet's opening with them: a footnote one defines is found from all. Source keys are kept apart by their list's place. */
 function registries(mod){const sources=new Map(),cites=new Map();
-  const own=scopeOfModule(mod)===""?allModules().filter(m=>scopeOfModule(m)===""):[mod];
+  const own=!mod||scopeOfModule(mod)===""?[...(BOOK.openNotes?[BOOK.openNotes]:[]),...allModules().filter(m=>scopeOfModule(m)==="")]:[mod];
   /* a module's own footnotes first, then the data section's (the booklet's own list) for any id it does not define */
   [...own,BOOK].forEach((o,i)=>{const key=k=>i+":"+k,srcs=regList(o&&o.sources);
     for(const s of srcs) if(typeof s.key==="string"&&s.key&&!sources.has(key(s.key))) sources.set(key(s.key),s);
@@ -9277,16 +9277,18 @@ const openingWithActivity=mod=>!!mod&&!isMulti(mod)&&Array.isArray(mod.opening)&
 /* The numbering of the marks screen `v` draws: an activity's screen numbers every page in order, every block the reader can
    see, in order, after the opening of a module that is that one activity; a module's own screen numbers its opening. It is
    a pure function of the design: {screen, mod, sources, cites, nums}, worked out the first time a screen asks and kept for
-   as long as the design is (a design is replaced, never changed), so drawing only reads it. Null for a screen that draws
-   no marks (the home screen, the list, a module's screen with no opening) or an activity no module holds, whose text is
+   as long as the design is (a design is replaced, never changed), so drawing only reads it. The home screen numbers the booklet's
+   opening. Null for a screen that draws no marks (the list, the home screen of a booklet with no opening, a module's screen with no opening) or an activity no module holds, whose text is
    drawn as it is. */
 const CITE_SCOPES=new WeakMap();
 function citeScope(v){let all=CITE_SCOPES.get(BOOK);if(!all) CITE_SCOPES.set(BOOK,all=new Map());
   if(all.has(v)) return all.get(v);
-  const own=isModuleScreen(v)?moduleForScreen(v):null,mod=own||(hasOwn(SCREENS,v)?null:holderOf(v));
+  const own=isModuleScreen(v)?moduleForScreen(v):null,mod=own||(hasOwn(SCREENS,v)?null:holderOf(v)),
+    /* the home screen draws the booklet's opening, whose marks are numbered on their own from 1 */
+    home=v===HOME_SCREEN&&Array.isArray(BOOK.opening)&&BOOK.opening.length>0;
   /* a module's screen draws its opening and the prose of each of its tabs (renderModulePage), numbered in that order */
   const lists=own?(own.activities.length?[own.opening,...(tabsIn(own)||[]).map(t=>t.blocks)].filter(l=>Array.isArray(l)&&l.length):null)
-    :mod?[...(openingWithActivity(mod)?[mod.opening]:[]),...activityOf(v).pages.map(blocksIn)]:null;
+    :home?[BOOK.opening]:mod?[...(openingWithActivity(mod)?[mod.opening]:[]),...activityOf(v).pages.map(blocksIn)]:null;
   let R=null;
   if(lists&&lists.length){const {sources,cites}=registries(mod),nums=new Map();
     for(const list of lists) for(const b of list) for(const s of markedTexts(b)) for(const id of citeIds(s))
@@ -9622,12 +9624,17 @@ function nameRow(){const L=strings("library"),cur=tx(BOOK.title,""),shown=cur||L
 const centreScreen=main=>{Array.from(main.children||[]).forEach(n=>{if(n&&n.classList) n.classList.add("cd-col");});};
 function renderHome(main,dc){const u=strings("ui");
   main.append(...openNotices());
+  /* the opening's marks (numbered on their own, citeScope) close the panel of the draw before, as a module's screen does */
+  if(dc.cite) readingBegin(dc);
   const hero=el("div",{class:"hero col"});
   hero.append(nameRow());
   /* the booklet's own opening, under its name, drawn as a module's opening is (no tagline of the renderer's) */
   {const o=openingNodes(BOOK,"",tx(BOOK.title,""),dc);
    if(o.lede) hero.append(o.lede);if(o.more.length) hero.append(el("div",{class:"mhead-more"},...o.more));}
   main.append(hero);
+  /* the opening's sources, numbered from 1 on their own, close the screen as a module's close its screen */
+  const openNotes=dc.cite?endnotesFor("",[...BOOK.opening],dc):null;
+  if(openNotes) citeReopen(dc);
   /* One card per module. A module with one activity is its activity's card; a
      module with several gets one card that names them and opens the module's
      own page. */
@@ -9651,6 +9658,7 @@ function renderHome(main,dc){const u=strings("ui");
     add.append(addMod);
     if(shown.length) main.append(activities);
     main.append(add);}
+  if(openNotes) main.append(el("div",{class:"col"},openNotes));
   main.append(el("p",{class:"col",style:"margin-top:2rem"},
     el("button",{type:"button",class:"quietlink",onclick:()=>document.getElementById("veilClear").setAttribute("open","")},u.clearLink)));
   centreScreen(main);
