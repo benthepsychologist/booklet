@@ -22,6 +22,8 @@ A booklet may say, in its front matter, which submit endpoint its reader's answe
 
 For a `booklet data` block written in the booklet, the renderer adds a row, adds one under a row, removes a row with the rows under it, and writes an edit in place, each kept as an entry first and then written into the block between its fences (`CHANGES.md`, "Renderer 0.20.2"). The ported row code is plain functions in `booklet.html`, held to `test/apply-vectors.json` and `test/pending-vectors.json`. A changed booklet is kept in the browser, downloaded, or (File System Access API, one confirm for each file opened in a visit) written back to the file it was opened from. A list over a JSON file or a host's store gets no Add or Remove and a line that says why. Not built: rows in JSON files, moving rows, audio and `listen`.
 
+**Small gaps (branch `feat/web-small-gaps`, off 0.20.2, not merged, no version bump; `CHANGES.md`, "Unreleased (renderer, small gaps)").** `SPEC.md` section 13 listed eight small gaps in the web page; the block closes all eight. Built: printing every tab of a module's screen, earlier words for `lines` questions and body widgets, heading links in the booklet's opening (the first matching heading in the whole booklet, in file order), and footnotes in the booklet's opening (their own list of notes, numbered from 1). By design: roles other than `link` and `icon` on cards over kept entries, and a query or Booklet line in a Markdown-only callout (the linter's two warnings say "not used" and "not read"). Dropped from section 13: reading `sync`. Still waiting: a follow-up named alone in `from:` on tiles, bars and line, until the format names the row's shape. The compiler (`compile/`) still leaves an opening's footnote mark off.
+
 ## Current state, renderer 0.20.1: the host save hook is removed (branch `renderer-0.20.1-remove-save-hook`; the marker stays `"0.20"`)
 
 `window.Booklet`, the hook added in 0.13.1 that let a page's own script, with the reader's yes, be handed a booklet's text to save, is removed (`CHANGES.md`, "Renderer 0.20.1", gives the reason in plain words). The renderer reads from a host and never writes to one. Sections below that describe releases from 0.11.1 to 0.20.0 describe the renderer as it was then, hook included; they are history and are not edited.
@@ -511,7 +513,7 @@ with a message saying so.
 
 - Showing images to a booklet that was not opened from the host's store or the default folder (`SPEC.md` sections 6 and 13): the renderer shows the alt text, with the address as text beneath. A way to give it its images is not built.
 - Editing a booklet's design in the browser (`SPEC.md` section 13).
-- The manifest and parts in other files, `sync`, and `readonly` and `describe`
+- The manifest and parts in other files, and `readonly` and `describe`
   on an `svg-regions` widget (each marked in `SPEC.md` and listed in its section 13).
 
 ## Open

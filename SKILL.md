@@ -900,13 +900,14 @@ between paragraphs for a new one. Section 4 says what a heading does.
   If they gave a reference and no quote, write the note as that reference, as
   given, with no quote and no `Verified`, and never make a quote up: the
   panel shows it as a plain reference, its words as written, with no check. Put nothing else in a note (`*` stays as typed).
-- **A link to another activity** is an ordinary heading link: `[[#Log a moment]]` (or `[[#Log a moment|go on]]`) or `[Log a moment](#log-a-moment)`. It opens the first place in its own module whose heading or title reads those words (a heading, an activity's title, a tab's name, a question's prompt or a callout's title), on the right tab and page (a module's tab name opens the module's screen on that tab); the linter warns when nothing in the link's own module reads those words.
+- **A link to another activity** is an ordinary heading link: `[[#Log a moment]]` (or `[[#Log a moment|go on]]`) or `[Log a moment](#log-a-moment)`. It opens the first place in its own module whose heading or title reads those words (a heading, an activity's title, a tab's name, a question's prompt or a callout's title), on the right tab and page (a module's tab name opens the module's screen on that tab); the linter warns when nothing in the link's own module reads those words. A link in the booklet's opening belongs to no module, so it opens the first place in the whole booklet, in file order, that reads those words.
 - **Showing what was kept** — a `booklet query` block, in the prose of one
   activity, shows what the reader kept in another activity **of the same
   module**. Put it in the activity's own text, or in a group in the activity
   (it is drawn there, folded or not). In any other callout (a note, a tip, a
-  group outside an activity) a query view is not yet supported (it is drawn as
-  code), and the linter warns. It is read-only and takes no answer. The kind goes on the fence
+  group outside an activity) a query view is not read, by design (a callout
+  holds Markdown; only a group in an activity holds blocks): it is drawn as
+  code, and the linter warns. It is read-only and takes no answer. The kind goes on the fence
   line and every setting is a `key: value` line:
 
   ````markdown
@@ -945,7 +946,7 @@ between paragraphs for a new one. Section 4 says what a heading does.
   quieter second line), `badge` (a short word, drawn as a pill; a list is
   several pills), `tone` (`good`, `warn` or `bad`), `link` (where the row
   leads: `#Heading`, a module file such as `week-2.booklet.md`, or a web address, as a link in prose) and `icon` (the row's picture, a name from the
-  icon set). `table`, `list`, `tiles` and `cards` draw the last two; `bars` and `line` do not. A tile strip that leads to pages is
+  icon set). `table`, `list`, `tiles` and `cards` draw the last two; `bars` and `line` do not. Cards over kept entries (a query whose `from:` is an activity) use only `link` and `icon`: the other five roles are not used there, and the linter warns. A tile strip that leads to pages is
   rows of `label`, `link` and `icon` (`link` `#Home visits`, `icon` `house`). Each is read from the
   field of the same name, and the label falls back to the first field, so rows
   written with those names need only `from:` and `as:`. If the fields are
@@ -1468,7 +1469,7 @@ nothing about what only a writer knows, so keep the media and `listen` items of 
 | a query with a bad `as:`, `limit:` or `summary:` | `the query's `as: x` is not one of cards, table, list, tiles, bars, line` / `must be a positive whole number, or a number of days` / `must be `on`` | use one of the six views; a whole number from 1 or `7 days`; `summary: on` |
 | a query with a setting it does not take | `a query has no setting 'x' (it takes from, as, fields, …)` | use the listed keys; a warning `does not draw` means the view ignores that key |
 | a query with a bad `from:` | `the query's `from: x` names no activity, question or data block in this file` (or `is in another module`, or `keeps no entries`) | name an activity that is `repeat`, a question, or a `booklet data` block, in the same module |
-| a query view inside a callout that holds Markdown only (a note, any other kind but a group, or a group outside an activity) | `warn line N: a query view inside a callout (here a `[!note]`) is not yet supported: a renderer draws the `booklet query` block as code …` | put the query in a group in an activity, or in the activity's own text |
+| a query view inside a callout that holds Markdown only (a note, any other kind but a group, or a group outside an activity) | `warn line N: a query view inside a callout (here a `[!note]`) is not read: that callout holds Markdown only, so a renderer draws the `booklet query` block as code …` | put the query in a group in an activity, or in the activity's own text |
 | a question or another Booklet line inside a callout that holds Markdown only (the same callouts) | `warn line N: a `[!text]` line inside a `[!note]` is drawn as text, not read: only a `[!group]` in an activity holds Booklet lines …` | put it in a group in an activity, or outside the callout |
 | a question, a query or another Booklet line in a callout in a data section | `warn line N: this is inside a `[!group]` in a data section, which is not drawn …` | put it in a group in an activity |
 | a `module`, `activity`, `tab`, `page`, `row`, `data` or `records` line inside a group | `line N: a `[!tab]` line cannot go inside a group, so a renderer ignores it …` | move it out of the group |

@@ -682,14 +682,14 @@ def check_query(f, n, code, mod, here, act_info, q_owner, any_module, data_block
             warn(f, f"line {n}: the query's `as: {view}` does not draw `{key}`")
         else:
             warn(f, f"line {n}: the query's default view, `{view}`, does not draw `{key}`")
-    # cards over kept entries are titled by their date and list their questions: the roles that name a row's parts are not drawn there
+    # cards over kept entries are titled by their date and list their questions: the roles that name a row's parts are not used there
     # (over a data block they are: `label` the title, `value` the figure, `note`, `badge`, `tone`)
     # (a summary's rows are not kept entries: their fields are the summary's own, below)
     summarising = summing and bool(src_act)
     if view == "cards" and src_act and not summarising:
         for key in ("label", "value", "note", "badge", "tone"):
             if key in s:
-                warn(f, f"line {n}: the query's `{key}:` is not drawn on cards over kept entries (each card is titled by its date and lists its questions); use `as: list` or `as: table` to draw it")
+                warn(f, f"line {n}: the query's `{key}:` is not used on cards over kept entries (each card is titled by its date and lists its questions); use `as: list` or `as: table` for a view that reads it")
     # a setting that names a field the rows never carry: a warning, never an error
     names = None
     if src_data is not None:
@@ -1954,7 +1954,7 @@ def check_format(f, text, fm, folder=None):
                                 f"reads nor shows it; put it in a group in an activity")
                     qs, bl = [], []
                 for q in qs:
-                    warn(f, f"line {q}: a query view inside a callout (here a `[!{kind}]`) is not yet supported: a renderer draws the "
+                    warn(f, f"line {q}: a query view inside a callout (here a `[!{kind}]`) is not read: that callout holds Markdown only, so a renderer draws the "
                             f"`booklet query` block as code; put it in a group in an activity, or in the activity's own text")
                 for q, k2 in bl:
                     warn(f, f"line {q}: a `[!{k2}]` line inside a `[!{kind}]` is drawn as text, not read: only a `[!group]` in an activity "
@@ -2758,17 +2758,23 @@ def _link_slug(s):
     return re.sub(r'\s', '-', s).strip('-')
 
 
+OPENING = object()   # the scope of a link in the booklet's opening: every heading in the file
+
+
 def check_links(f, lines):
     """Warn on a `[[#Heading]]` or `](#slug)` link that points at no heading in its own module (the activities
     outside every module fence are one module), or only at a heading in another module, which Booklet does
-    not follow. A heading is a markdown heading, or the title on an activity or question line
-    (`> [!activity|id] Title`). Code fences and `#^block` refs are not links."""
-    heads, links, fence, scope = {}, [], None, None
+    not follow. A link in the booklet's opening (before the file's first module or activity line) belongs to no
+    module and is read against every heading in the file. A heading is a markdown heading, or the title on an
+    activity or question line (`> [!activity|id] Title`). Code fences and `#^block` refs are not links."""
+    heads, links, fence, scope, opening = {}, [], None, None, True
     for k, ln in enumerate(lines):
         fence, skip = fence_skip(ln, fence)
         if skip:
             continue
         mm = CALLOUT_LINE.match(ln)
+        if mm and mm.group(1).lower() in ("module", "activity"):
+            opening = False
         if mm and mm.group(1).lower() == "module":
             w = callout_words("module", mm.group(2))
             scope = None if "end" in w["flags"] else w["id"]
@@ -2780,9 +2786,9 @@ def check_links(f, lines):
             heads.setdefault(scope, []).append(_plain_heading(c.group(1)))
         bare = re.sub(r'`[^`]*`', '', ln)
         for m in re.finditer(r'(?<!!)\[\[#(?!\^)([^\]|]+)(?:\|[^\]]*)?\]\]', bare):
-            links.append((k + 1, m.group(1), False, scope))
+            links.append((k + 1, m.group(1), False, OPENING if opening else scope))
         for m in re.finditer(r'(?<!!)\[[^\]]*\]\(#([^)\s]*)\)', bare):
-            links.append((k + 1, m.group(1), True, scope))
+            links.append((k + 1, m.group(1), True, OPENING if opening else scope))
     norms = {sc: {_link_norm(x) for x in hs} for sc, hs in heads.items()}
     slugs = {sc: {_link_slug(x) for x in hs} for sc, hs in heads.items()}
     for n, target, by_slug, sc in links:
@@ -2791,11 +2797,11 @@ def check_links(f, lines):
                 want = _link_slug(urllib.parse.unquote(target))
             except Exception:
                 want = _link_slug(target)
-            here = bool(want) and want in slugs.get(sc, set())
+            here = bool(want) and (any(want in v for v in slugs.values()) if sc is OPENING else want in slugs.get(sc, set()))
             elsewhere = bool(want) and any(want in v for k2, v in slugs.items() if k2 != sc)
         else:
             want = _link_norm(target)
-            here = want in norms.get(sc, set())
+            here = any(want in v for v in norms.values()) if sc is OPENING else want in norms.get(sc, set())
             elsewhere = any(want in v for k2, v in norms.items() if k2 != sc)
         if not here:
             kind = f"](#{target})" if by_slug else f"[[#{target}]]"

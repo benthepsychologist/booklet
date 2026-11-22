@@ -131,9 +131,9 @@ for(const [name,what,rx] of CASES){
  const W=(name,rx,label)=>{const r=lint(path.join(FX,name+".md"));
    chk(label+": one warning, no error, naming the line",r.status===0&&r.errors.length===0&&r.warns.length===1&&rx.test(r.warns[0]||""),r.out);};
  W("lint-query-ignored-key",/line 25: the query's `as: bars` does not draw `group`/,"a key the view does not draw");
- W("lint-query-cards-label-entries",/line 15: the query's `label:` is not drawn on cards over kept entries/,"a `label:` on cards over kept entries");
+ W("lint-query-cards-label-entries",/line 15: the query's `label:` is not used on cards over kept entries/,"a `label:` on cards over kept entries");
  {const r=lint(path.join(FX,"lint-query-cards-roles-entries.md"));
-  chk("cards over kept entries: each of label, value, note, badge and tone is its own warning, naming the fix",r.status===0&&r.errors.length===0&&r.warns.length===5&&["label","value","note","badge","tone"].every(k=>r.warns.some(w=>w.includes("`"+k+":` is not drawn on cards over kept entries")&&/use `as: list` or `as: table`/.test(w))),r.out);}
+  chk("cards over kept entries: each of label, value, note, badge and tone is its own warning, naming the fix",r.status===0&&r.errors.length===0&&r.warns.length===5&&["label","value","note","badge","tone"].every(k=>r.warns.some(w=>w.includes("`"+k+":` is not used on cards over kept entries")&&/use `as: list` or `as: table`/.test(w))),r.out);}
  {const r=lint(path.join(FX,"lint-price-lines.md"));
   chk("a `$` on a booklet line's title does not pair with one on its help line, nor one option's with the next option's (no false price warning)",r.status===0&&r.warns.length===0&&r.errors.length===0,r.out);}
  W("lint-query-ignored-cards",/line 28: the query's default view, `table`, does not draw `value`/,"a key the default view does not draw");
@@ -263,6 +263,10 @@ for(const name of ["lint-theme-ok","lint-row-ok","lint-tone-ok","theme-and-rows.
  const r=lint(path.join(FX,"lint-link-other-module.md"));
  chk("a link whose heading only another module has: one warning, no error",r.status===0&&r.errors.length===0&&r.warns.length===1&&/line 21: the link \[\[#Only here\]\] points at a heading only in another module/.test(r.warns[0]||""),r.out);}
 
+{// a link in the booklet's opening belongs to no module: a heading in any module is found, a heading nowhere is the only warning
+ const r=lint(path.join(FX,"lint-link-opening.md"));
+ chk("a link in the opening is read against every heading in the file: only the one to words nowhere warns, and the link in module Two still warns",
+   r.status===0&&r.errors.length===0&&r.warns.length===2&&/line 9: the link \[\[#Nowhere at all\]\] points at no heading in this file/.test(r.warns[0]||"")&&/line 23: the link \[\[#Only here\]\] points at a heading only in another module/.test(r.warns[1]||""),r.out);}
 
 {// v0.10: a module's notice, and a data section that belongs to a module
  const ok=lint(path.join(FX,"lint-notice-ok.md"));
@@ -317,8 +321,8 @@ for(const name of ["lint-theme-ok","lint-row-ok","lint-tone-ok","theme-and-rows.
  const gb=run(file(quote("> [!group]- More","```booklet query\nfrom: nothing-here\n```")));
  chk("...and linted as one: a `from:` that names nothing is an error at its line",gb.status===1&&gb.errors.length===1&&new RegExp(`line ${gb.at}: `).test(gb.errors[0]||""),gb.out);
  const n=run(file(quote("> [!note] A note",Q)));
- chk("a query view in any other callout's body (a note): one warning, at the block's line, that it is not yet supported and is drawn as code",
-   n.status===0&&n.errors.length===0&&n.warns.length===1&&new RegExp(`line ${n.at}: a query view inside a callout \\(here a \`\\[!note\\]\`\\) is not yet supported: a renderer draws the \`booklet query\` block as code`).test(n.warns[0]||""),n.out);
+ chk("a query view in any other callout's body (a note): one warning, at the block's line, that it is not read, as a callout holds Markdown only and is drawn as code",
+   n.status===0&&n.errors.length===0&&n.warns.length===1&&new RegExp(`line ${n.at}: a query view inside a callout \\(here a \`\\[!note\\]\`\\) is not read: that callout holds Markdown only, so a renderer draws the \`booklet query\` block as code`).test(n.warns[0]||""),n.out);
  const deep=run(file(quote("> [!group] Outer","> [!tip] Inner\n"+Q.split("\n").map(l=>"> "+l).join("\n"))));
  chk("...and in a callout inside a group",deep.errors.length===0&&deep.warns.length===1&&new RegExp(`line ${deep.at}: .*here a \`\\[!tip\\]\``).test(deep.warns[0]||""),deep.out);
  const open=run(`---\nbooklet: "0.21"\ntitle: Q\nlang: en\n---\n\n> [!module|m] M\n\n${quote("> [!group]- In the opening",Q)}\n\n> [!activity|log repeat] Log\n\n> [!number|hours] Hours\n\n> [!module|m end] End\n`);
