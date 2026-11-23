@@ -16,7 +16,7 @@ const HTML=path.resolve(process.argv[2]),OUT=process.argv[3]||'.';
 const CSP=require('./csp.js');
 const fails=[];const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails.push(m);};
 const FILE=`---
-booklet: "0.20"
+booklet: "0.21"
 title: Notes in the opening
 lang: en
 ---
@@ -50,7 +50,7 @@ Alpha words.
 Cee words.
 `;
 const PLAIN=`---
-booklet: "0.20"
+booklet: "0.21"
 title: No marks in the opening
 lang: en
 ---

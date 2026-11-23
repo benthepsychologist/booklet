@@ -18,7 +18,7 @@ const WIDGET=JSON.stringify({engine:'svg-regions',figures:[{id:'front',label:'Fr
   regions:[{id:'head',label:'Head'},{id:'chest',label:'Chest'}],
   senses:[{id:'feel',label:'Feels',words:[{id:'warm',label:'Warm'},{id:'tight',label:'Tight'}]}],chips:['head','chest'],copy:{h:'',p:'',none:'Pick a place.',pick:'Pick words.',clear:'Clear'}});
 const FILE=`---
-booklet: "0.20"
+booklet: "0.21"
 title: Earlier words
 lang: en
 ---
