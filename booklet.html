@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-Az+VWw9DIDL9NSnc0jVf4FjPxQ6SQZEwxJNAjh27CeI=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RDvEg6FGiSdWXohB3SKiqNo9OdQkBBa2R9dj1iaReNc=' 'sha256-tZb93KTplgenw2q4zCPsJ8eUfYdWNBPRzkpHTXSKBKY=' 'sha256-GrGRSK/g28g2t6dPNEBxs/OnCnqCWa5ASedolPzfjZU='; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Booklet</title>
@@ -655,6 +655,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .sensepanel h4{margin:0 0 .1rem;font-family:var(--sans);font-size:.95rem;font-weight:800;color:var(--accent)}
   .senseset{margin:.7rem 0 0}
   .sensewrap{display:flex;gap:.35rem;flex-wrap:wrap}
+  .q-earlier{margin:.7rem 0 0} .q-earlier-words{display:flex;gap:.35rem;flex-wrap:wrap} .q-earlier .again{max-width:100%;overflow-wrap:anywhere;text-align:left}
   .sense{border:var(--bw) solid var(--rule);background:var(--paper);border-radius:999px;padding:.3rem .75rem;font-size:.9rem;font-weight:600;line-height:1.2}
   .sense:hover{border-color:var(--accent)}
   .sense[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
@@ -1772,6 +1773,7 @@ const STRINGS_SRC={
     },
     question: {
       addOwn: "Add your own",
+      earlierWords: "Earlier words",
       addBtn: "Add",
       ownRemove: x=>`Remove “${x}”`,
       check: "Check",
@@ -2229,6 +2231,7 @@ const STRINGS_SRC={
     },
     question: {
       addOwn: "Ajoutez votre propre option",
+      earlierWords: "Mots précédents",
       addBtn: "Ajouter",
       ownRemove: x=>`Retirer « ${x} »`,
       check: "Vérifier",
@@ -2683,6 +2686,7 @@ const STRINGS_SRC={
     },
     question: {
       addOwn: "Agrega tu propia opción",
+      earlierWords: "Palabras anteriores",
       addBtn: "Agregar",
       ownRemove: x=>`Quitar “${x}”`,
       check: "Comprobar",
@@ -4577,7 +4581,7 @@ function readBlocks(items,fm,problems,icons){const P=PROBLEM;
   let mod=null,act=null,section="content",lastQ=null,lastQAct=null,seq=0,oseq=0,row=null,grp=null,theme=null,recScope="",recForeign=null,dataMod=null;
   /* the booklet's opening: the prose and reading callouts before the file's first module or activity line (SPEC.md section 3), read
      as a module's opening is, and drawn on the home screen. `started` is set when that first line is met. */
-  const opening=[];let started=false;
+  const opening=[],openNotes=[];let started=false;
   const refuse=m=>{m.refuses=true;problems.push(m);};
   /* an id used twice: refused, and its id kept so Add a module can name it */
   const dup=(where,id)=>{const m=P.idTwice(where,id);refuse(m);problems.dupIds.push({id,m});};
@@ -4733,7 +4737,7 @@ function readBlocks(items,fm,problems,icons){const P=PROBLEM;
     if(section!=="content") return;
     const strip=stripFootnoteDefs(it.text);
     if(!act&&!mod&&implicit&&(strip.text||strip.defs.length)) page();
-    const owner=mod||(act&&moduleHolding(modules,act));if(owner) owner.__footnotes.push(...strip.defs);
+    const owner=mod||(act&&moduleHolding(modules,act));if(owner) owner.__footnotes.push(...strip.defs);else if(!started) openNotes.push(...strip.defs);
     if(!act){if(strip.text&&(mod||!started)){if(mod&&!tabsIn(mod)) mod.__intro.push(strip.text);
       openList().push({id:"mo"+(++oseq),type:"markdown",text:strip.text});}return;}
     if(strip.text) put({id:"md"+(++seq),type:"markdown",text:strip.text});lastQ=null;};
@@ -4883,7 +4887,7 @@ function readBlocks(items,fm,problems,icons){const P=PROBLEM;
      within its module (a block outside every fence, in the module with no name) */
   dataBlocks.forEach(d=>{const set=ids.get(d.mod?d.mod.id:"");if(set&&set.has(d.id)) dup(P.line(d.line),d.id);});
   if(mod) refuse(P.moduleNeverClosed(P.line(mod.__line),mod.id));
-  return {modules,widgets,answers,entries,drafts,queries,menus,menuUses,eachUses,copyUses,blockTexts,figures,dataBlocks,theme,sharedNotes,recordsKept,opening};}
+  return {modules,widgets,answers,entries,drafts,queries,menus,menuUses,eachUses,copyUses,blockTexts,figures,dataBlocks,theme,sharedNotes,recordsKept,opening,openNotes};}
 function resolveMenus({menus,menuUses,modules},problems){const P=PROBLEM;
   /* a question that names a shared menu takes its options from it: from its own module's menus first,
      then from the data section's (a menu outside every fence), never from another module's */
@@ -5082,7 +5086,7 @@ function moduleOut(m){const {__intro,__open,__line,__bare,__footnotes,activities
   const o={...rest,...(blurb?{blurb}:{}),...(opening.length?{opening}:{}),...(sources.length?{sources}:{}),...(citations.length?{citations}:{})};
   o.activities=acts;
   return o;}
-function shapeBooklet({modules,widgets,answers,entries,drafts,figures,theme,sharedNotes,recordsKept,opening,dataBlocks},fm,L,source,problems,wrote){
+function shapeBooklet({modules,widgets,answers,entries,drafts,figures,theme,sharedNotes,recordsKept,opening,openNotes,dataBlocks},fm,L,source,problems,wrote){
   /* a file that holds one module and no notice callout is covered by its own front matter: its license,
      copyright and source are that module's notice (a callout, when there is one, wins) */
   const holders=modules.filter(m=>m.activities.length);
@@ -5090,9 +5094,9 @@ function shapeBooklet({modules,widgets,answers,entries,drafts,figures,theme,shar
     if(Object.keys(n).length) holders[0].notice=n;}
   const out=holders.map(moduleOut);
   const st=emptyState();st.entries=entries;Object.keys(answers).forEach(k=>{st.answers[k]=nullMap(answers[k]);});
-  const shared=notesOut(sharedNotes||[],"d");
+  const shared=notesOut(sharedNotes||[],"d"),opened=notesOut(openNotes||[],"o");
   const book={booklet:FORMAT_VERSION,id:fm.id||slugify(fm.title)||"booklet",version:fm.version||"",...(fm.start==="home"?{start:"home"}:{}),
-    title:fm.title||undefined,...(String(fm.description||"").trim()?{description:String(fm.description).trim()}:{}),...(opening.length?{opening}:{}),modules:out,widgets,
+    title:fm.title||undefined,...(String(fm.description||"").trim()?{description:String(fm.description).trim()}:{}),...(opening.length?{opening}:{}),...(opened.citations.length?{openNotes:opened}:{}),modules:out,widgets,
     ...(Object.keys(figures).length?{figures:{...figures}}:{}),
     ...(shared.sources.length?{sources:shared.sources}:{}),...(shared.citations.length?{citations:shared.citations}:{}),...(theme&&Object.keys(theme).length?{theme}:{}),raw:{source,lang:L,wrote,...(recordsKept.length?{records:recordsKept}:{})}};
   /* a file with its front matter and no module and no activity at all is an empty booklet with that name (what a
@@ -6347,7 +6351,7 @@ function mathNode(tex,display,named){
    a span that remembers its plain words (a part written {lit:"…"} is not read as Markdown: the reader's own words). plainText (the parser's) is the words without their marks: a menu's text, a label for a
    screen reader, a message. Data values are never read this way. */
 const WORD_MARK=/[*_`~=$\[<\\!]|https?:/;
-const curScope=()=>{const m=moduleForScreen(screen);return m?scopeOfModule(m):scopeOfAddr(screen);};
+const curScope=()=>{if(screen===HOME_SCREEN) return null;const m=moduleForScreen(screen);return m?scopeOfModule(m):scopeOfAddr(screen);};
 const wordsOpts=(flat,named)=>({...PLAIN_OPTS,math:tex=>mathNode(tex,false,named),anchor:(h,k)=>textOf(k),flat,...(flat?{}:linkHooks(curScope()))});
 function words(s,flat,named){const t=String(s==null?"":s);if(!WORD_MARK.test(t)) return [t];
   return renderInline(t,{opts:wordsOpts(flat,named===undefined?flat:named),refs:{}});}
@@ -6706,7 +6710,7 @@ function svgRegions(e,W,keys,opts){opts=opts||{};const key=keys[0];
         holdIn(dest&&panel.querySelectorAll&&panel.querySelectorAll("button.sense"),dest,b=>{const w=b.getAttribute("data-w");return codes.includes(w)&&!(was||[]).map(labelToSense).includes(w);});
         if(codes.length){if(!r){r={id:active,s:[]};e[key]=[...rows(),r];}r.s=codes;}
         else if(r) e[key]=rows().filter(x=>x!==r);
-        markDirty();drawChips();drawSummary();paintSenses();},
+        markDirty();drawChips();drawSummary();paintSenses();paintEarlier();},
       placeholder:u.tagPh||"",hint:u.tagHint||""}).el);
     (W.senses||[]).forEach(g=>{
       const set=el("div",{class:"senseset"},el("div",{class:"lbl2"},tx(g.label,g.id)));
@@ -6722,10 +6726,18 @@ function svgRegions(e,W,keys,opts){opts=opts||{};const key=keys[0];
           markDirty();drawAll();}},tx(w.label,w.id));
         ws.append(sb);});
       set.append(ws);panel.append(set);});
+    /* the words written before, for any place, after the widget's words: a tap adds one to this place's row as the same words typed and added would be */
+    earlierBox=opts.earlier?earlierGroup("sense",w=>{let r=rowFor(active);
+      if(!r){r={id:active,s:[]};e[key]=[...rows(),r];}
+      if(!r.s.includes(w)) r.s=[...r.s,w];
+      markDirty();drawAll();}):null;
+    if(earlierBox){panel.append(earlierBox);paintEarlier();}
     const row=rowFor(active);
     if(row) panel.append(el("p",{style:"margin:.7rem 0 0"},
       el("button",{type:"button",class:"small",onclick:()=>{e[key]=rows().filter(x=>x!==row);markDirty();drawAll();}},C.clear||"")));};
   /* the words panel's sense buttons, brought up to date with the answer (typing a sense word's label presses it) */
+  let earlierBox=null;
+  const paintEarlier=()=>{if(earlierBox&&active) earlierBox.paint(opts.earlier(active));};
   const paintSenses=()=>{const row=rowFor(active);
     panel.querySelectorAll("button.sense").forEach(b=>b.setAttribute("aria-pressed",String(!!row&&row.s.includes(b.getAttribute("data-w")))));};
   const drawSummary=()=>syncKids(summary,rows(),r=>r.id,r=>el("div",{class:"bodyrow"},
@@ -6934,7 +6946,8 @@ function drawWidget(b,draft,activityId){const W=widgetOf(b.widget,b.module);
   const head=tx(b.label,C.h);if(nonEmpty(head)) box.append(el("h3",{},...(typeof b.label==="string"?words(head):[head])));
   const lead=tx(b.help,C.p);if(nonEmpty(lead)) box.append(el("p",{class:"aside"},...(typeof b.help==="string"?words(lead):[lead])));
   [C.stance,C.invite].filter(nonEmpty).forEach(x=>box.append(el("p",{class:"hint"},x)));
-  box.append(eng.draw(draft,W,keysOf(b),engOpts(b)));
+  /* a body widget offers the words the reader wrote for a place before (SPEC.md section 5, "Words the reader wrote before") */
+  box.append(eng.draw(draft,W,keysOf(b),{...engOpts(b),...(W.engine==="svg-regions"&&!b.readonly?{earlier:placeId=>regionEarlier(activityId,keysOf(b)[0],b,W,draft[keysOf(b)[0]],placeId)}:{})}));
   return box;}
 /* the question kinds of SPEC.md section 5: declared on the line, answered as
    a position or a string, never invented syntax */
@@ -6947,13 +6960,18 @@ function drawLines(b,draft,activityId){const box=el("div",{});const K=keysOf(b)[
   const tl=el("div",{});
   /* the lines typed so far, else one to type in (the draft holds them from the first keystroke, not the draw) */
   const lines=()=>Array.isArray(draft[K])&&draft[K].length?draft[K].map(x=>isStr(x)?x:""):[""];
+  /* earlier lines (SPEC.md section 5), when the line sets `earlier:<n>`: a tap fills the empty line at the end, or adds one, and leaves an empty line to type in */
+  const earlier=b.earlier>0?earlierGroup("pill-btn",w=>{const l=lines();
+    if(l.length&&!nonEmpty(l[l.length-1])) l[l.length-1]=w;else l.push(w);
+    l.push("");draft[K]=l;markDirty();draw();}):null;
+  const paint=()=>{if(earlier) earlier.paint(linesEarlier(activityId,K,lines().filter(nonEmpty),b));};
   const draw=()=>{tl.innerHTML="";lines().forEach((v,i)=>{
       const inp=el("input",{type:"text","aria-label":head});inp.value=v;
-      inp.addEventListener("input",()=>{const l=lines();l[i]=inp.value;draft[K]=l;markDirty();
+      inp.addEventListener("input",()=>{const l=lines();l[i]=inp.value;draft[K]=l;markDirty();paint();
         if(i===l.length-1&&nonEmpty(inp.value)){l.push("");draw();tl.querySelectorAll("input")[i].focus();}});
       inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const nx=tl.querySelectorAll("input")[i+1];if(nx) nx.focus();}});
-      tl.append(el("div",{class:"oneline"},inp));});};
-  draw();box.append(tl);return box;}
+      tl.append(el("div",{class:"oneline"},inp));});paint();};
+  draw();box.append(tl);if(earlier) box.append(earlier);return box;}
 /* ---- choice and multi. An answer is the position of a listed option (from 1) or, for the reader's own option
    (`open`), their own words as a string: a choice holds one of them, a multi a list of them. Nothing of the
    reader's is written into the file's option list. `[x]` options (b.answer, positions) are shown as right or wrong
@@ -6968,18 +6986,53 @@ const picksOf=v=>Array.isArray(v)?v:(v===null||v===undefined||v===""?[]:[v]);
 const tsTime=t=>{const n=Date.parse(t);return Number.isFinite(n)?n:null;};
 /* newest first, over [time, entry] pairs, each `ts` parsed once (tsTime): by time when both parse and differ, else by `ts` as text */
 const newestFirst=([p,a],[q,x])=>p!==null&&q!==null&&p!==q?q-p:String(x.ts).localeCompare(String(a.ts));
+/* the answers earlier words are read from, newest first, each a list of the answer values it holds (SPEC.md section 5, "Words the reader wrote before"):
+   the kept entries' answers to question `b` (under key K) by the time in their `ts`, a daily activity's entry for today (which the draft will replace)
+   and an answer not in its kind's shape left out. `cur` (optional) is the answer being written, which comes first; a copy of a question asked for each pick
+   (`pp`: the question as written, the record being written, the picks held there) reads the words of its other copies in that record first, then
+   those of the kept entries' pairs whose pick the entry's source holds */
+function earlierAnswers(activityId,K,b,cur){
+  const daily=activityOf(activityId).upsert==="day",pp=b&&b.perPick;
+  const kept=[...(((STATE.entries||{})[activityId])||[])].filter(e=>!(daily&&dayKey(e.ts)===todayDate())&&!(b&&!pp&&wrongShape(b,e[K],widgetFor(b)))).map(e=>[tsTime(e.ts),e]).sort(newestFirst).map(p=>p[1]);
+  return pp?[pairsOf(pp.rec[K]).filter(x=>!pp.held||pp.held.has(pickKey(x.pick))).map(x=>x.a),...kept.map(e=>wrongShape(pp.q,e[K],pp.W)?[]:heldPairs(pp.q,e).map(x=>x.a))]
+    :[...(cur!==undefined?[[cur]]:[]),...kept.map(e=>[e[K]])];}
 function ownEarlier(activityId,K,listed,now,b){const out=[],most=b&&b.earlier!==undefined?b.earlier:EARLIER_DEFAULT;
   if(!(most>0)) return out;
-  const daily=activityOf(activityId).upsert==="day",pp=b&&b.perPick;
-  /* a copy of a question asked for each pick (`pp`: the question as written, the record being written, the picks held there) is offered the
-     words of its other copies in that record first, then those of the kept entries' pairs whose pick the entry's source holds */
-  const kept=[...(((STATE.entries||{})[activityId])||[])].filter(e=>!(daily&&dayKey(e.ts)===todayDate())&&!(b&&!pp&&wrongShape(b,e[K],null))).map(e=>[tsTime(e.ts),e]).sort(newestFirst).map(p=>p[1]);
-  const answers=pp?[pairsOf(pp.rec[K]).filter(x=>!pp.held||pp.held.has(pickKey(x.pick))).map(x=>x.a),...kept.map(e=>wrongShape(pp.q,e[K],pp.W)?[]:heldPairs(pp.q,e).map(x=>x.a))]
-    :kept.map(e=>[e[K]]);
-  for(const a of answers) for(const v of a) for(const x of picksOf(v)){if(typeof x!=="string") continue;const t=x.trim();
+  for(const a of earlierAnswers(activityId,K,b)) for(const v of a) for(const x of picksOf(v)){if(typeof x!=="string") continue;const t=x.trim();
     if(!t||listed.some(o=>sameWords(plainText(o),t))||now.some(o=>typeof o==="string"&&sameWords(o,t))||out.some(o=>sameWords(o,t))) continue;
     out.push(t);if(out.length>=most) return out;}
   return out;}
+/* the earlier lines of a `lines` question, offered only when its line sets `earlier:<n>` (SPEC.md section 5): the lines of its earlier answers that
+   hold something, none of them in the lines now (`now`), each once, newest first, at most n */
+const linesEarlier=(activityId,K,now,b)=>b&&b.earlier>0?ownEarlier(activityId,K,[],now,b):[];
+/* the places of an `svg-regions` widget in its own order: the regions it lists, then the places its figures draw */
+const regionOrder=W=>{const ids=[];[...(W.regions||[]).map(r=>r&&r.id),...(W.figures||[]).flatMap(f=>f.regions||[])].forEach(id=>{if(isStr(id)&&!ids.includes(id)) ids.push(id);});return ids;};
+/* a word the reader wrote for a place (SPEC.md section 5): a string in a row's `s` that is not one of the widget's word ids and does not start with one of its
+   group ids and a colon */
+const regionOwnWord=(W,s)=>typeof s==="string"&&!(W.senses||[]).some(g=>(g.words||[]).some(w=>w.id===s)||s.startsWith(String(g.id)+":"));
+/* the words offered again at place `placeId` of body widget `b` (under key K, in widget W): the words written for any place, a widget's words belonging to the
+   whole widget, newest first (the answer being written, `cur`, then the kept entries), within one answer in the widget's order of places (a place it no longer
+   lists after the rest) and within one place as written; none that the widget lists, that is in the answer at this place or that holds a comma (its field
+   splits words at commas); each once (compared as SPEC.md section 7 compares words); at most 12 or the number `earlier:` sets */
+function regionEarlier(activityId,K,b,W,cur,placeId){const out=[],most=b&&b.earlier!==undefined?b.earlier:EARLIER_DEFAULT;
+  if(!(most>0)) return out;
+  const order=regionOrder(W),at=id=>{const i=order.indexOf(id);return i<0?order.length:i;};
+  const listed=new Set((W.senses||[]).flatMap(g=>(g.words||[]).map(w=>norm(tx(w.label,w.id))))),
+    here=new Set(((Array.isArray(cur)?cur:[]).find(r=>isRegionRow(r)&&r.id===placeId)||{s:[]}).s.map(c=>norm(senseLabel(W,c))));
+  for(const a of earlierAnswers(activityId,K,b,cur)) for(const v of a){
+    const rows=(Array.isArray(v)?v.filter(isRegionRow):[]).map((r,i)=>[at(r.id),i,r]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]).map(p=>p[2]);
+    for(const r of rows) for(const x of r.s){if(!regionOwnWord(W,x)) continue;const t=x.trim(),n=norm(t);
+      if(!t||t.includes(",")||listed.has(n)||here.has(n)||out.some(o=>norm(o)===n)) continue;
+      out.push(t);if(out.length>=most) return out;}}
+  return out;}
+/* earlier words drawn as a group of their own, named in the renderer's words, each an unpressed button that calls `take(word)`; `cls` is the button's class.
+   A long word is shortened by the stylesheet, its full words kept as the button's name. The group is kept up to date by syncKids (a button that stays
+   is not replaced), so it can follow the words typed beside it. */
+function earlierGroup(cls,take){const Q=strings("question"),wrap=el("div",{class:"q-earlier-words"}),box=el("div",{class:"q-earlier",role:"group","aria-label":Q.earlierWords,hidden:true},
+    el("div",{class:"lbl2"},Q.earlierWords),wrap);
+  box.paint=words=>{box.hidden=!words.length;
+    syncKids(wrap,words,w=>w,w=>el("button",{type:"button",class:cls+" again","aria-pressed":"false",title:w,onclick:()=>take(w)},w));};
+  return box;}
 /* Options short enough (at most four, each at most 24 characters) sit as pills beside their question when there is room,
    under it when there is not; any longer list stands under the question as before. */
 const shortOptions=l=>Array.isArray(l)&&l.length>0&&l.length<=4&&l.every(o=>typeof o==="string"&&o.length<=24);
@@ -9110,8 +9163,8 @@ function sectionLede(body){
   return {para:null,rest:body,text:clip(text,220)};}
 /* put a table in its own scrolling wrapper, so a wide one scrolls beside the page, not under it */
 const tableWrap=n=>tagOf(n)==="table"?el("div",{class:"md-table"},n):n;
-const mdBlockNodes=(b,activityId,prefix,dc)=>mdNodes(String(b.text||""),{...figureHooks(scopeOfAddr(activityId)),...linkHooks(scopeOfAddr(activityId)),idPrefix:prefix||"md-",imageScope:scopeOfAddr(activityId),
-  mark:id=>{if(activityId==="") return "";const c=citeText("[^"+id+"]",dc);return c.length===1&&typeof c[0]==="string"?c[0]:el("span",{},...c);}}).map(tableWrap);
+const mdBlockNodes=(b,activityId,prefix,dc)=>mdNodes(String(b.text||""),{...figureHooks(scopeOfAddr(activityId)),...linkHooks(activityId===""?null:scopeOfAddr(activityId)),idPrefix:prefix||"md-",imageScope:scopeOfAddr(activityId),
+  mark:id=>{const c=citeText("[^"+id+"]",dc);return c.length===1&&typeof c[0]==="string"?c[0]:el("span",{},...c);}}).map(tableWrap);
 /* ---- LINKS BETWEEN ACTIVITIES ----
    `[[#Check yourself]]` and `[Check yourself](#check-yourself)` are ordinary
    heading links. A heading is an activity's title, a tab's name, a heading in
@@ -9176,7 +9229,7 @@ function headingLink(hit,kids){
 /* what a prose block hands mdNodes so these links lead somewhere. A link is looked for in its own module
    (the bare activities together are one module), never in another's: a heading that only another module has
    is plain text, as a heading that is nowhere is. */
-const linkHooks=scope=>{const mods=()=>allModules().filter(m=>scopeOfModule(m)===scope);
+const linkHooks=scope=>{const mods=()=>scope===null?allModules():allModules().filter(m=>scopeOfModule(m)===scope);
   return {
     moduleLink:(target,kids)=>moduleLinkNode(target,kids),
     link:(target,label)=>{if(isModuleLink(target)) return moduleLinkNode(target,label!==undefined?[label]:null);
@@ -9205,9 +9258,9 @@ const hasVal=v=>v!=null&&String(v).trim()!=="";
 const clip=(s,n)=>{s=String(s==null?"":s).replace(/\s+/g," ").trim();return s.length>n?s.slice(0,n-1).trimEnd()+"…":s;};
 /* a module's sources and citations, by key and by id, read out of its footnotes
    (the first of a repeated one wins; the linter reports the repeat). The activities outside every fence are one module
-   (SPEC.md section 4): a footnote one defines is found from all. Source keys are kept apart by their list's place. */
+   (SPEC.md section 4), the booklet's opening with them: a footnote one defines is found from all. Source keys are kept apart by their list's place. */
 function registries(mod){const sources=new Map(),cites=new Map();
-  const own=scopeOfModule(mod)===""?allModules().filter(m=>scopeOfModule(m)===""):[mod];
+  const own=!mod||scopeOfModule(mod)===""?[...(BOOK.openNotes?[BOOK.openNotes]:[]),...allModules().filter(m=>scopeOfModule(m)==="")]:[mod];
   /* a module's own footnotes first, then the data section's (the booklet's own list) for any id it does not define */
   [...own,BOOK].forEach((o,i)=>{const key=k=>i+":"+k,srcs=regList(o&&o.sources);
     for(const s of srcs) if(typeof s.key==="string"&&s.key&&!sources.has(key(s.key))) sources.set(key(s.key),s);
@@ -9224,16 +9277,18 @@ const openingWithActivity=mod=>!!mod&&!isMulti(mod)&&Array.isArray(mod.opening)&
 /* The numbering of the marks screen `v` draws: an activity's screen numbers every page in order, every block the reader can
    see, in order, after the opening of a module that is that one activity; a module's own screen numbers its opening. It is
    a pure function of the design: {screen, mod, sources, cites, nums}, worked out the first time a screen asks and kept for
-   as long as the design is (a design is replaced, never changed), so drawing only reads it. Null for a screen that draws
-   no marks (the home screen, the list, a module's screen with no opening) or an activity no module holds, whose text is
+   as long as the design is (a design is replaced, never changed), so drawing only reads it. The home screen numbers the booklet's
+   opening. Null for a screen that draws no marks (the list, the home screen of a booklet with no opening, a module's screen with no opening) or an activity no module holds, whose text is
    drawn as it is. */
 const CITE_SCOPES=new WeakMap();
 function citeScope(v){let all=CITE_SCOPES.get(BOOK);if(!all) CITE_SCOPES.set(BOOK,all=new Map());
   if(all.has(v)) return all.get(v);
-  const own=isModuleScreen(v)?moduleForScreen(v):null,mod=own||(hasOwn(SCREENS,v)?null:holderOf(v));
+  const own=isModuleScreen(v)?moduleForScreen(v):null,mod=own||(hasOwn(SCREENS,v)?null:holderOf(v)),
+    /* the home screen draws the booklet's opening, whose marks are numbered on their own from 1 */
+    home=v===HOME_SCREEN&&Array.isArray(BOOK.opening)&&BOOK.opening.length>0;
   /* a module's screen draws its opening and the prose of each of its tabs (renderModulePage), numbered in that order */
   const lists=own?(own.activities.length?[own.opening,...(tabsIn(own)||[]).map(t=>t.blocks)].filter(l=>Array.isArray(l)&&l.length):null)
-    :mod?[...(openingWithActivity(mod)?[mod.opening]:[]),...activityOf(v).pages.map(blocksIn)]:null;
+    :home?[BOOK.opening]:mod?[...(openingWithActivity(mod)?[mod.opening]:[]),...activityOf(v).pages.map(blocksIn)]:null;
   let R=null;
   if(lists&&lists.length){const {sources,cites}=registries(mod),nums=new Map();
     for(const list of lists) for(const b of list) for(const s of markedTexts(b)) for(const id of citeIds(s))
@@ -9569,12 +9624,17 @@ function nameRow(){const L=strings("library"),cur=tx(BOOK.title,""),shown=cur||L
 const centreScreen=main=>{Array.from(main.children||[]).forEach(n=>{if(n&&n.classList) n.classList.add("cd-col");});};
 function renderHome(main,dc){const u=strings("ui");
   main.append(...openNotices());
+  /* the opening's marks (numbered on their own, citeScope) close the panel of the draw before, as a module's screen does */
+  if(dc.cite) readingBegin(dc);
   const hero=el("div",{class:"hero col"});
   hero.append(nameRow());
   /* the booklet's own opening, under its name, drawn as a module's opening is (no tagline of the renderer's) */
   {const o=openingNodes(BOOK,"",tx(BOOK.title,""),dc);
    if(o.lede) hero.append(o.lede);if(o.more.length) hero.append(el("div",{class:"mhead-more"},...o.more));}
   main.append(hero);
+  /* the opening's sources, numbered from 1 on their own, close the screen as a module's close its screen */
+  const openNotes=dc.cite?endnotesFor("",[...BOOK.opening],dc):null;
+  if(openNotes) citeReopen(dc);
   /* One card per module. A module with one activity is its activity's card; a
      module with several gets one card that names them and opens the module's
      own page. */
@@ -9598,6 +9658,7 @@ function renderHome(main,dc){const u=strings("ui");
     add.append(addMod);
     if(shown.length) main.append(activities);
     main.append(add);}
+  if(openNotes) main.append(el("div",{class:"col"},openNotes));
   main.append(el("p",{class:"col",style:"margin-top:2rem"},
     el("button",{type:"button",class:"quietlink",onclick:()=>document.getElementById("veilClear").setAttribute("open","")},u.clearLink)));
   centreScreen(main);
@@ -9817,7 +9878,8 @@ function printWhole(){
   if(PRINT_COPY) printWholeEnd();
   if(typeof document==="undefined") return;
   const main=document.getElementById("main");
-  if(!main||!currentId||hasOwn(SCREENS,screen)||isModuleScreen(screen)) return;
+  if(!main||!currentId||hasOwn(SCREENS,screen)) return;
+  if(isModuleScreen(screen)) return printModuleWhole(main);
   const id=screen,m=activityOf(id),ts=tabsIn(m);
   if(!Array.isArray(m.pages)||(!(ts&&ts.length>1)&&m.pages.length<2)) return;
   const was=main.querySelector(ts&&ts.length>1?".tabpanel":".ap-body");if(!was||!was.parentNode) return;
@@ -9833,9 +9895,34 @@ function printWhole(){
   if(notes) copy.append(notes);
   copy.querySelectorAll("[id]").forEach(n=>n.removeAttribute("id"));
   was.classList.add("pr-skip");was.parentNode.insertBefore(copy,was.nextSibling);
-  PRINT_COPY={copy,was,x:window.scrollX||0,y:window.scrollY||0};}
+  PRINT_COPY={copy,skip:[was],x:window.scrollX||0,y:window.scrollY||0};}
+/* A module's own screen printed whole (SPEC.md section 7, "Printing"; a module's tabs, section 3): the screen draws the tab on show,
+   with what follows its line in the opening above that tab's activities; paper gets every tab, each under its name, with its
+   prose and its activities in the order the module lists them. The head and the opening, drawn above the tabs, print once as the
+   screen has them. The notes of all of it close the copy, numbered as the marks are (the screen's scope numbers the opening and then
+   every tab's prose), and the screen's own tab and its own notes are left out of the print. A module with one tab, or none, is
+   printed as the screen has it. */
+function printModuleWhole(main){
+  const mod=moduleForScreen(screen),mts=mod&&tabsIn(mod);
+  if(!mts||mts.length<2) return;
+  const was=main.querySelector(".tabpanel");if(!was||!was.parentNode) return;
+  const dc=newDraw();dc.cite=citeDraw(screen);dc.folds={open:true,n:0};
+  const acts=activitiesShown(mod),first=(mod.activities[0]||{}).id,copy=el("div",{class:"print-whole"});
+  mts.forEach(t=>{
+    const prose=Array.isArray(t.blocks)?t.blocks:[],grid=el("ol",{class:"modes",role:"list"});
+    acts.forEach((a,i)=>{if(moduleTabOf(mod,a)===t.id) grid.append(activityCard(a.id,activityName(a),tx(a.blurb,tx(a.lede,"")),activityStatus(a),i,a.icon));});
+    copy.append(el("section",{class:"pr-tab"},el("h3",{class:"pr-tabname"},...words(tx(t.title,t.id),true)),
+      prose.length?renderBlocks(prose,nullMap(),first||"",dc):null,
+      grid.children.length?grid:el("p",{class:"hint col"},strings("moduleView").noneShown)));});
+  const opening=Array.isArray(mod.opening)?mod.opening:[],notes=endnotesFor(first,[...opening,...mts.flatMap(t=>Array.isArray(t.blocks)?t.blocks:[])],dc);
+  if(notes) copy.append(notes);
+  copy.querySelectorAll("[id]").forEach(n=>n.removeAttribute("id"));
+  /* the screen's own notes (the opening's and the tab on show's) are the screen's part of the print too */
+  const skip=[was,...Array.from(main.children).filter(n=>n.querySelector&&n.querySelector(".rd-notes"))];
+  skip.forEach(n=>n.classList.add("pr-skip"));was.parentNode.insertBefore(copy,was.nextSibling);
+  PRINT_COPY={copy,skip,x:window.scrollX||0,y:window.scrollY||0};}
 function printWholeEnd(){if(!PRINT_COPY) return;
-  const {copy,was,x,y}=PRINT_COPY;PRINT_COPY=null;was.classList.remove("pr-skip");if(copy.parentNode) copy.parentNode.removeChild(copy);
+  const {copy,skip,x,y}=PRINT_COPY;PRINT_COPY=null;skip.forEach(n=>n.classList.remove("pr-skip"));if(copy.parentNode) copy.parentNode.removeChild(copy);
   /* the page is where it was: printing laid it out differently, and the browser moved the scroll with it */
   const back=()=>{if(typeof window.scrollTo==="function"&&(window.scrollX!==x||window.scrollY!==y)) window.scrollTo(x,y);};
   /* now, and again once the browser has laid the screen out again (it does that after the event, and moves the scroll as it does) */
