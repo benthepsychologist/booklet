@@ -2,7 +2,7 @@
  * Where a piece may stand: given a position in the design tree, which kinds of piece are legal there, and what each container's
  * "+ Add" lists. Plain TypeScript: nothing here imports Obsidian or the DOM.
  *
- * Today's panel puts a piece at the cursor and the linter objects afterwards. Here each rule is the format's own (SPEC v0.20), quoted
+ * Today's panel puts a piece at the cursor and the linter objects afterwards. Here each rule is the format's own (SPEC), quoted
  * where it is written, so a position offers only what the reader will read. Every rule answers a question about the text a piece
  * would make, not about the tree it is drawn in: a line placed at a position lands where the file's lines put it (a block under the
  * last tab of an activity is that tab's), so `placeCheck` reads both ways: the boundary the new line makes (`up`) and what it would

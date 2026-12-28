@@ -152,7 +152,7 @@ test("the front matter piece goes at the top of a note that has none, wherever t
 	const text = "Some words.\n\n> [!text|q] Q\n";
 	const r = insertPiece(text, positionIn(parseDesign(text)), piece("Structure - front matter.md"));
 	outside(text, r);
-	assert.ok(r.text.startsWith('---\nbooklet: "0.20"\nid: local/new-booklet\ntitle: Booklet title\nlang: en\nversion: "0.1"\n---\n\nSome words.'));
+	assert.ok(r.text.startsWith('---\nbooklet: "0.21"\nid: local/new-booklet\ntitle: Booklet title\nlang: en\nversion: "0.1"\n---\n\nSome words.'));
 	const has = insertPiece(FULL, positionIn(parseDesign(FULL)), piece("Structure - front matter.md"));
 	assert.equal(has.ok, false);
 	assert.match(has.reason, /properties already/);

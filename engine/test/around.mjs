@@ -3,11 +3,11 @@
  * module needs no built engine to be imported.
  *
  * Effects:
- *   - reads: core/reader.ts
+ *   - reads: core/linter-tables.ts
  */
 import { readFileSync } from "node:fs";
 
-const VERSION = /export const FORMAT_VERSION = "([^"]+)"/.exec(readFileSync(new URL("../core/reader.ts", import.meta.url), "utf8"))[1];
+const VERSION = /"FORMAT_VERSION": "([^"]+)"/.exec(readFileSync(new URL("../core/linter-tables.ts", import.meta.url), "utf8"))[1];
 
 /** A made-up booklet at the current format, front matter and all, around `body`. */
 export const bookletAround = (body, id = "made-up") =>

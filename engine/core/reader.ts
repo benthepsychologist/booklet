@@ -6,6 +6,7 @@
  * Everything else is recorded, by kind and title, as not yet supported. Plain TypeScript: nothing here
  * imports Obsidian.
  */
+import { LINTER_TABLES } from "./linter-tables";
 import {
 	CALLOUT_ANY,
 	CALLOUT_LINE,
@@ -52,7 +53,7 @@ export function isThematicBreak(line: string, textAbove: boolean): boolean {
 }
 
 /** The format this view reads: a note marked with it opens with nothing said of its marker (SPEC section 2). */
-export const FORMAT_VERSION = "0.20";
+export const FORMAT_VERSION = LINTER_TABLES.FORMAT_VERSION;
 
 export interface Option {
 	text: string;

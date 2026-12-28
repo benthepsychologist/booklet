@@ -436,7 +436,7 @@ const differing = (a, b) => {
 
 test("the front matter's form: the keys the format lists, the marker read-only, unknown keys kept and listed", () => {
 	const f = fmOf(FULL);
-	assert.equal(f.marker, "0.20");
+	assert.equal(f.marker, "0.21");
 	assert.deepEqual(f.fields.map((x) => x.key), ["id", "title", "description", "lang", "version", "start", "media-from", "copyright", "license", "source"]);
 	assert.equal(field(f, "id").value, "local/made-up");
 	assert.equal(field(f, "title").value, "A made-up booklet");

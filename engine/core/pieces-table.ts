@@ -250,7 +250,7 @@ export const PIECE_SOURCES: readonly PieceSource[] = [
 		"file": "Structure - front matter.md",
 		"group": "structure",
 		"label": "front matter",
-		"text": "---\nbooklet: \"0.20\"\nid: local/new-booklet\ntitle: Booklet title\nlang: en\nversion: \"0.1\"\n---\n\n"
+		"text": "---\nbooklet: \"0.21\"\nid: local/new-booklet\ntitle: Booklet title\nlang: en\nversion: \"0.1\"\n---\n\n"
 	},
 	{
 		"file": "Structure - module.md",
