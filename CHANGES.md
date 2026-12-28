@@ -2,6 +2,14 @@
 
 What changed in each version of the format, newest first. `SPEC.md` states the rules as they are now and carries no history; this file keeps it. Section numbers are those of `SPEC.md`. A version marked "wording only", "drawing only", "the reference renderer only" or "wording and the reference renderer" changed no file: the marker stayed as it was.
 
+## Unreleased (the engine)
+
+Nothing a file may say has changed: the format stays 0.21.
+
+- **`engine/`.** The TypeScript that reads, models and edits a booklet, with the piece texts and icon list it is built from and its tests, is kept in this repo. The root `package.json` makes it, with the linter, the examples and the shared cases, installable as `booklet-engine`; the Obsidian plugin installs it at one commit.
+- **Tables of its own.** `engine/core/linter-tables.ts` holds the format's tables. `engine/test/editor-tables.test.mjs` compares them with `lint-booklet.py` and fails when they differ.
+- **Checks.** `test/run.sh` runs the engine's type check and tests, and fails with what to install when its packages are missing. Run `npm ci` first.
+
 ## Unreleased (renderer, small gaps)
 
 Nothing a file may say has changed: the format stays 0.21. This block closed the eight small gaps `SPEC.md` section 13 listed: four are built (printing a module's tabs, earlier words, and the opening's links and notes), two are ruled by design, one is dropped, and one waits. Section 13 loses the line of every one of them but the one that waits, which is reworded.
