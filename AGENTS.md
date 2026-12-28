@@ -46,8 +46,11 @@ and `NOTICE`; `test/figures.test.js` checks the hash. Search the file with
 2. Create a feature branch off `main` for the change — never commit to `main`
    directly.
 3. Add or change modules in `booklet-registry`, not here.
-4. Run `test/run.sh`. It runs the generic engine fixtures, every
-   `test/*.test.js`, and the validator. Update `STATUS.md` on the branch when
+4. Run `test/run.sh`, after `npm ci` once. It runs the generic engine fixtures, every
+   `test/*.test.js`, the validator, and the type check and tests of `engine/`
+   (the TypeScript the Obsidian plugin installs from here; a change to the format
+   is made in its tables, `engine/core/linter-tables.ts`, as well as in the
+   validator). Update `STATUS.md` on the branch when
    capabilities, versions, inventory, or known gaps change.
 5. After any change to the renderer's scripts (the theme-boot script, the main script or a vendored library), run `node test/csp-hash.js --write booklet.html`: the renderer carries its own Content-Security-Policy as a meta tag, naming those scripts by sha256, and `test/run.sh` and CI fail on a stale one.
    After any change to `art/`, run `node test/art-sprite.js --write booklet.html` (the picture sprite is generated from that folder, and so is the list of icon names in `lint-booklet.py` between its `# icons:start` and `# icons:end` lines; `--check` is in `test/run.sh`). The renderer also carries two font families as `data:` fonts, so its policy allows `font-src data:` and nothing more.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Every check against ../booklet.html (the core) and against the one-file build of it. Needs node and python3; nothing to install.
+# Every check against ../booklet.html (the core) and against the one-file build of it, and the checks of the engine (engine/).
+# Needs node and python3, and for the engine's checks its packages (`npm ci` in this folder); the page's checks need no install.
 # Exits 1 if ANY check fails, so a person or CI can trust the exit code. A check
 # that fails prints its whole output, not just the last line.
 # Every test/*.test.js is found and run without being listed here. At the end it
@@ -37,6 +38,15 @@ for f in test/*.test.js; do
   [ -e "$f" ] || continue
   run "$(basename "$f" .test.js)" node "$f"
 done
+
+# the engine: its type check, then its tests
+if [ -d node_modules/typescript ] && [ -d node_modules/esbuild ] && [ -d node_modules/jsdom ]; then
+  run types npm run --silent typecheck
+  run engine npm test --silent
+else
+  printf '%-8s FAILED\n         %s\n' engine "the engine's packages are not installed: run 'npm ci' in this folder, then run this again"
+  fails=$((fails + 1))
+fi
 
 # the one-file build: made from the core and parts/, then held to the same checks as the core where they are about the parts
 run onefile  node test/one-file.js build/booklet.html

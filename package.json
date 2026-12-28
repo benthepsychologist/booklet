@@ -1,0 +1,26 @@
+{
+  "name": "booklet-engine",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The TypeScript that reads, models and edits a booklet, with the linter, examples and shared cases it is checked against.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/benthepsychologist/booklet.git"
+  },
+  "exports": {
+    ".": "./engine/core/index.ts",
+    "./booklet-icons": "./engine/booklet-icons.ts",
+    "./test/*": "./engine/test/*",
+    "./*": "./engine/core/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p engine/tsconfig.json",
+    "test": "node engine/test/build.mjs && node --test engine/test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.5",
+    "jsdom": "26.1.0",
+    "typescript": "5.9.3"
+  }
+}

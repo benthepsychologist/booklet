@@ -7,11 +7,16 @@ modules people can add live in a separate repo,
 [`booklet-registry`](https://github.com/benthepsychologist/booklet-registry);
 its `CONTRIBUTING.md` covers adding one.
 
+The TypeScript that reads, models and edits a booklet for the Obsidian plugin
+lives here too, in `engine/`: the plugin installs it from this repo at one
+commit. It imports nothing from outside its own folder.
+
 ## How a change goes in
 
 1. Branch off `main` (`feat/…`, `fix/…`).
-2. Run `test/run.sh` and `python3 lint-booklet.py`, and try `booklet.html` in a
-   browser (a `file://` open is enough).
+2. Run `npm ci` (once; only the checks of `engine/` need it), then `test/run.sh`
+   and `python3 lint-booklet.py`, and try `booklet.html` in a browser (a `file://`
+   open is enough).
 3. Open a pull request. CI's `check` must pass. Squash-merge.
 
 **Tests read `test/fixtures/`, never a registry module.** A test must not

@@ -34,6 +34,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
 
+      - name: The packages of engine/
+        run: npm ci
+
       - name: Every check, the same way a person runs them
         # test/run.sh runs the linter over every booklet and every
         # test/*.test.js it finds. It exits 1 if any of them fails and prints that one in full.
