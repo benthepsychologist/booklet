@@ -589,6 +589,58 @@
 			"line": 23,
 			"questions": [],
 			"notDrawn": []
+		},
+		{
+			"name": "data-id-in-a-note",
+			"refused": "id",
+			"line": 15,
+			"questions": [],
+			"notDrawn": [],
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"---",
+				"",
+				"> [!module|m] M",
+				"",
+				"> [!activity|a] A",
+				"",
+				"```booklet data",
+				"{\"rows\":[{\"a\":1}]}",
+				"```",
+				"^x",
+				"",
+				"> [!note] N",
+				"> ```booklet data",
+				"> {\"rows\":[{\"a\":1}]}",
+				"> ```",
+				"> ^x",
+				"",
+				"> [!module|m end]"
+			]
+		},
+		{
+			"name": "question-id-in-a-tip",
+			"refused": "id",
+			"line": 12,
+			"questions": [],
+			"notDrawn": [],
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"---",
+				"",
+				"> [!module|m] M",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!text|x] First?",
+				"",
+				"> [!tip] T",
+				"> > [!text|x] Again?",
+				"",
+				"> [!module|m end]"
+			]
 		}
 	]
 }
