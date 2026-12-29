@@ -120,3 +120,27 @@ test("pages of words with callouts cut the blocks where they cut the Markdown", 
 		],
 	);
 });
+
+/* two records sections with the booklet's own words between them; the planted word is only ever in a saved answer */
+const PLANTED = "xyzzy-planted";
+const records = ["> [!records] Saved", "```booklet answers", JSON.stringify({ q: PLANTED }), "```"];
+const twoRegions = (before) => note("> [!activity|a] A", "", "> [!text|q] Q", "", ...before, ...records, "", "Words between.", "", ...records);
+
+for (const [name, before, open] of [
+	["with no comment", [], []],
+	["with a comment left open just before the first section", ["%% an author's note", ""], [true]],
+]) {
+	test(`a saved answer never leaves its records section, ${name}`, () => {
+		const text = twoRegions(before);
+		assert.ok(!JSON.stringify(core.publishHazards(text)).includes(PLANTED));
+		const { text: without, comments } = core.withoutAuthorComments(text);
+		assert.deepEqual(
+			comments.map((c) => c.open),
+			open,
+		);
+		const book = core.parseBooklet(without, { answers: false });
+		const design = JSON.stringify([book.activities.map((a) => a.segments), book.openings, book.pageOpenings, book.problems, book.refusal], (k, v) => (k === "act" && v?.segments ? v.id : v));
+		assert.ok(!design.includes(PLANTED), design);
+		assert.deepEqual(norm(book.records.answers), {});
+	});
+}
