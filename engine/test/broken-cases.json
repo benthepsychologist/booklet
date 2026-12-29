@@ -318,9 +318,7 @@
 			],
 			"answers": {
 				"in-tip": "Typed in a tip",
-				"in-note": [
-					"One"
-				]
+				"in-note": 1
 			},
 			"shown": [
 				"Tip words.",
