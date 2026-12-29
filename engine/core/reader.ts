@@ -20,7 +20,7 @@ import {
 	visibleLines,
 	type Words,
 } from "./lines";
-import { KNOWN_KINDS, QUESTION_KINDS, findRegions, frontMatterOf, isPageBreak, isThematicBreak, kvLine, markerOf, mediaFromOf, parseNote, regionMask, unquote1, walkBlocks, withoutRegions, type Anchor, type LineBlock, type Option, type Parsed } from "./parse";
+import { asksKind, findRegions, frontMatterOf, isPageBreak, isTextAbove, isThematicBreak, knowsKind, kvLine, markerOf, mediaFromOf, parseNote, regionMask, unquote1, walkBlocks, withoutRegions, type Anchor, type LineBlock, type Option, type Parsed } from "./parse";
 import { BOOKLET_ICONS } from "../booklet-icons";
 import { looksLikeMistake, shortLine, type Unread } from "./unread";
 import { isRowObj, readDataRows, readFields, type DataRows } from "./data";
@@ -175,8 +175,6 @@ export interface Question {
 	 */
 	hint: string | null;
 	solution: string | null;
-	/** A listen's `>` lines, all of them as written: its media and its help. */
-	body?: string;
 }
 
 export interface Prose {
@@ -386,6 +384,8 @@ export interface Activity {
 	hidden: boolean;
 	/** No title is written for it: `title` is then a stand-in (its id, or "Activity"). */
 	untitled?: true;
+	/** No activity line opens it: the row or the question on its line does (`ReadOptions.asPage`). */
+	unopened?: true;
 	segments: Segment[];
 	/** The page lines that stand in an open row; absent when there are none. */
 	rowPages?: RowPage[];
@@ -644,6 +644,11 @@ function readEach(uses: readonly EachUse[], data: readonly DataBlock[], problems
 export interface ReadOptions {
 	/** False: the records region's contents are never read, so the result holds no saved answer, entry or draft. */
 	answers?: boolean;
+	/**
+	 * True: the note is read as `booklet.html` reads it, for a reader that draws the same page. A row before the first activity, or a
+	 * question in a module before its first, starts an activity there, with no title; a link definition (`[a]: address`) stays in the words it is written in; and `listen` is a kind the reading does not know.
+	 */
+	asPage?: boolean;
 }
 
 /** The note with what its records regions hold taken out before anything reads it. */
@@ -660,7 +665,8 @@ function withoutRecords(text: string): string {
  */
 export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 	const withAnswers = options.answers !== false;
-	const parsed = parseNote(withAnswers ? text : withoutRecords(text));
+	const asPage = options.asPage === true;
+	const parsed = parseNote(withAnswers ? text : withoutRecords(text), asPage);
 	const lines = parsed.lines;
 	const fm = { head: parsed.head, bodyStart: parsed.bodyStart };
 	const frontMatter: Record<string, string> = Object.create(null) as Record<string, string>;
@@ -1057,9 +1063,9 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			if (b.kind === "unreadable") problems.push(`${at(i)}: this line starts like a Booklet line but cannot be read, so it is shown as text.`);
 			if (b.why) return skip(b);
 			// outside every activity a page break is no page, and is not drawn (`---` under a line of text is its heading)
-			if (!act && b.place.section === "content" && b.kind === "break" && isThematicBreak(ln, !isBlank(ls[i - 1]))) return cut(b);
+			if (!act && b.place.section === "content" && b.kind === "break" && isThematicBreak(ln, asPage ? i > fm.bodyStart && isTextAbove(ls, i, true) : !isBlank(ls[i - 1]), asPage)) return cut(b);
 			// a page break ends the row it stands in: a row cannot run over pages
-			if (row && b.kind === "break" && isPageBreak(ls, i)) {
+			if (row && b.kind === "break" && isPageBreak(ls, i, asPage)) {
 				remarks.push(`Line ${row.mark.line}: the row opened here runs into a page break, so it was closed there.`);
 				endCells();
 			}
@@ -1076,7 +1082,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		for (const sp of ignoredSettings(kind, w)) noteUnread(i, sp.why, !looksLikeMistake(sp.name, known));
 		// a line of a kind that is none of the format's nor Obsidian's, with no words after the bar, is drawn as the callout it looks like:
 		// a newer format may mean more by it
-		if (!hasWords && !KNOWN_KINDS.has(kind) && kind !== "page" && !OBSIDIAN_CALLOUTS.has(kind))
+		if (!hasWords && !knowsKind(kind, asPage) && kind !== "page" && !OBSIDIAN_CALLOUTS.has(kind))
 		{
 			const said = `"${kind}" is not a kind this view reads, so it is drawn as an ordinary callout`;
 			viewRemarks.push({ line: i + 1, kind: "kind", name: kind, said });
@@ -1102,6 +1108,11 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			if (b.why) skip(b);
 			else pushText(ls.slice(i, end), b);
 			return;
+		}
+		if (!act && b.place.activity === i && kind !== "activity") {
+			flush();
+			act = { id: "", title: "Activity", scope: mod ? mod.id : "", line: i, repeat: false, daily: false, entriesFolded: false, hidden: false, segments: [], untitled: true, unopened: true };
+			activities.push(act);
 		}
 		if (kind === "module") {
 			if (w.flags.has("end") && w.set["icon"] !== undefined) remarks.push(`${at(i)}: a module's end line takes no \`icon:\`, so it was ignored.`);
@@ -1244,27 +1255,27 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			else act?.segments.push({ type: "copy", id: w.id, label: title, of, prompt: trimBlankLines(ls.slice(i + 1, end).map(stripQuote).join("\n")), line: i + 1 });
 			return;
 		}
-		if (kind === "menu" || QUESTION_KINDS.has(kind) || (!KNOWN_KINDS.has(kind) && hasWords)) {
+		if (kind === "menu" || asksKind(kind, asPage) || (!knowsKind(kind, asPage) && hasWords)) {
 			flush();
 			if (kind === "menu") {
 				readMenu(b); // a shared menu is never drawn: its list is kept for the questions that name it
 				return;
 			}
-			if (QUESTION_KINDS.has(kind)) claimId(w.id, i);
-			if (!KNOWN_KINDS.has(kind)) {
+			if (asksKind(kind, asPage)) claimId(w.id, i);
+			if (!knowsKind(kind, asPage)) {
 				const said = `"${kind}" is not a kind this view reads, so it is drawn as "not yet supported"`;
 				viewRemarks.push({ line: i + 1, kind: "kind", name: kind, said });
 				noteUnread(i, said, true);
 			}
-			if (b.why) return skip(b, w.id && QUESTION_KINDS.has(kind) && act ? { id: w.id, scope: act.scope, activity: act.id } : undefined);
+			if (b.why) return skip(b, w.id && asksKind(kind, asPage) && act ? { id: w.id, scope: act.scope, activity: act.id } : undefined);
 			if (!act) {
 				// a module's opening draws a callout of a kind the format does not define as the callout it looks like
-				if (!QUESTION_KINDS.has(kind))
+				if (!asksKind(kind, asPage))
 					addPart(b, { type: "callout", kind, title, fold: b.fold!, line: i + 1, help: null, unknown: true, markdown: ls.slice(i + 1, end).map(stripQuote).join("\n") });
 				return;
 			}
-			if (!(isCommon(kind) || kind === "widget") || !w.id) {
-				const held = QUESTION_KINDS.has(kind) ? {} : { callout: { fold: b.fold!, markdown: ls.slice(i + 1, end).map(stripQuote).join("\n") } };
+			if (!asksKind(kind, asPage) || !(isCommon(kind) || kind === "widget") || !w.id) {
+				const held = asksKind(kind, asPage) ? {} : { callout: { fold: b.fold!, markdown: ls.slice(i + 1, end).map(stripQuote).join("\n") } };
 				act.segments.push({ type: "unsupported", kind, id: w.id, title, line: i + 1, ...held });
 				return;
 			}
@@ -1308,7 +1319,6 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 				left,
 				hint: null,
 				solution: null,
-				...(kind === "listen" ? { body: body.join("\n") } : {}),
 			};
 			if (heard) {
 				// what the view cannot play or track is kept as written and said (SPEC section 5: one question, one piece of media, answered once)

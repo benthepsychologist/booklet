@@ -25,10 +25,10 @@ const MARKED = [
 	"```js", "```", "~~~", "~~~~ js", "```booklet query", "```booklet answers", "``` query", "```booklet-query",
 	"> [!tip] T", ">[!tip]", "> [!tip]- T", "> [!tip|wide] T", "> [!group]", "> [!choice|c] C", "> [!text|t] T", "> [!hint] H", "> [!page] P", "> [!row|end]",
 	"> [!module|m] M", "> [!module|m end]", "> [!activity|a] A", "> [!tab|t] T", "> [!data|d] D", "> [!records]", "> [!records|m] M", "> > [!tip] T", "> quoted",
-	"- item", "* item", "+ item", "  - item", "- [ ] task", "- [x] task", "1. item", "2) item", "---", "%%",
+	"- item", "* item", "+ item", "  - item", "- [ ] task", "- [x] task", "1. item", "2) item", "---", "---\nbooklet: x", "---\r\nbooklet: x", "%%",
 ];
 /** Lines that say nothing of the kind: a pattern that takes one of these too asks something else. */
-const PLAIN = ["", " ", "  indented words", "Words here.", "See [this] and [that](x).", "Words with `code`, **bold**, 50%% - a dash, a > b and 1.5.", "12", "2026-01-02", "a-b", "a--b-", "(x)", '"q"', "#x", "/a/b", "a: b"];
+const PLAIN = ["", " ", "  indented words", "Words here.", "See [this] and [that](x).", "Words with `code`, **bold**, 50%% - a dash, a > b and 1.5.", "12", "2026-01-02", "a-b", "a--b-", "(x)", '"q"', "#x", "/a/b", "a: b", "Two lines\nof words", "Two lines\r\nof words"];
 /** A mark that a line may be asked for as a plain string: one of these, or a string that begins with a longer one. */
 const MARKS = new Set([">", "> ", "- ", "* ", "+ ", "[!", "%%"]);
 const isMark = (text) => MARKS.has(text) || /^(?:```|~~~|> ?\[!|\[![a-z]|---$|- \[)/.test(text);
@@ -136,7 +136,7 @@ const MAY = {
 	},
 	"nav.ts": {
 		why: "reads the prose the parse gave: its words for a list of contents, its folded callouts and links, and its pages at the breaks the parse knows",
-		holds: [String.raw`/^ {0,3}(=+|-+)[ \t]*$/`, String.raw`/^(\d{1,9})([.)])(?=\s|$)/`, "\">\"", String.raw`/^(?:>[ \t]?)+/`, String.raw`/^\s*(?:[-*+]|\d+[.)])\s/`],
+		holds: [String.raw`/^ {0,3}(=+|-+)[ \t]*$/`, String.raw`/^(\d{1,9})([.)])(?=\s|$)/`, String.raw`/^(?:>[ \t]?)+/`, String.raw`/^\s*(?:[-*+]|\d+[.)])\s/`],
 	},
 	"reader.ts": {
 		why: "keeps the `>` of a callout's line when a link definition is taken out of it",
@@ -163,7 +163,7 @@ test("a file that reads one for itself is found, however it is written", () => {
 		"/^(`{3,}|~{3,})/", "/^([`~]{3,})/", "/^(```|~~~)/", "/^ {0,3}(`+)/", 'l.startsWith("```")',
 		"/^> \\[!/", "/^>\\s*\\[!(\\w+)/", "/^>\\s?\\[!records/", 'l.startsWith("> [!")', 'l.startsWith(">")', 'new RegExp("^> ?\\\\[!")',
 		"/^[-*+] /", "/^\\s*[-*]\\s+/", "/^\\s*[-+] /", "/^\\s*(-|\\*|\\+)\\s/", "/^\\s*\\d+\\.\\s/", "/^\\s*[0-9]+\\. /", "/^(\\d+)[.)] /", 'l.startsWith("- ")',
-		'l === "---"', "l === '---'", "l.trimEnd() === `---`", "/^---\\s*$/", "/^-{3}\\s*$/", "/^-{3,}$/",
+		'l === "---"', "l === '---'", "l.trimEnd() === `---`", "/^---\\s*$/", "/^---\\r?\\n/", "/^-{3}\\s*$/", "/^-{3,}$/",
 		'l.trim() === "%%"', "/^%%\\s*$/", "/^\\s*%%/",
 		"/^> \\[!activity\\b/", "/\\[!(\\w+)(?:\\|([^\\]]*))?\\]/", 'l.startsWith("> [!module")', 'l.includes("[!records")', "/^> \\[!\\w+\\|(\\w+) end\\]/",
 		'l.startsWith("```booklet")', "/^```\\s*query/", "/^```booklet[ \\t]+answers/",

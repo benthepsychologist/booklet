@@ -193,3 +193,78 @@ test("an entry that speaks of this view's drawing is named beside the words it i
 	assert.deepEqual(norm(book.viewRemarks.map((v) => [v.kind, v.name])), [["kind", "zork"], ["block", "zork"], ["tag", "video"]]);
 	for (const v of book.viewRemarks) assert.ok(book.problems.includes(v.said) || book.unread.some((u) => u.why === v.said), v.said);
 });
+
+/* shapes in which what an author's comment hides changes where a fence opens or closes */
+const MIXED = {
+	"a comment left open, then a tilde fence that holds a comment mark": ["%% left open", "", "~~~", "%%", "~~~"],
+	"a lone mark in a sentence, then a diagram with a comment": ["Half %% of it.", "", "```mermaid", "flowchart LR", "%% a note", "A-->B", "```"],
+	"a comment that hides the line a fence opens on": ["%%", "```js", "%%", "let a = 1;", "```"],
+	"a comment that hides half of a fence": ["```js", "let a = 1;", "```", "%% was:", "```js", "%%", "let b = 2;", "```"],
+};
+for (const [name, shape] of Object.entries(MIXED))
+	test(`a saved answer is in no text handed to a publisher: ${name}`, () => {
+		const text = note("> [!activity|a] A", "", ...shape, "", "%%", ...records, "%%");
+		const { text: without } = core.withoutAuthorComments(text);
+		assert.ok(!without.includes(PLANTED), without);
+		assert.equal(without.split("\n").length, text.split("\n").length);
+		for (const asPage of [false, true]) assert.ok(!JSON.stringify(core.parseBooklet(without, { answers: false, asPage }).pageOpenings).includes(PLANTED));
+	});
+
+test("a fence whose opening line a comment hides is named, since its closing line opens one that never closes", () => {
+	const hazards = (...lines) => core.publishHazards(note("> [!activity|a] A", "", ...lines, "", "%%", ...records, "%%"));
+	assert.deepEqual(hazards(...MIXED["a comment that hides the line a fence opens on"]).map((h) => h.kind), ["open-fence"]);
+	assert.deepEqual(hazards("```js", "let a = 1;", "```"), []);
+});
+
+/* ---- a reading for a page (`asPage`) ---- */
+
+const asPage = (...lines) => core.parseBooklet(note(...lines), { answers: false, asPage: true });
+
+test("on a page a question or a row in a module before its first activity starts one with no title; the plain reading has none", () => {
+	const inModule = (...lines) => ["> [!module|m] M", "", "Before.", "", ...lines, "", "> [!module|m end]"];
+	for (const [lines, kinds] of [
+		[["> [!text|q] Q", "", "After."], ["question", "prose"]],
+		[["> [!row]", "", "> [!text|q] Q", "", "> [!row|end]"], ["row", "question", "row-end"]],
+	]) {
+		const book = asPage(...inModule(...lines));
+		assert.deepEqual(norm(book.activities.map((a) => [a.id, a.untitled, a.unopened])), [["", true, true]]);
+		assert.equal(segments(book)[0].type, kinds[0]);
+		assert.equal(read(...inModule(...lines)).activities.length, 0);
+	}
+	assert.equal(asPage(...inModule("> [!text] No id")).activities.length, 0);
+	assert.equal(asPage(...inModule("> [!row|end]")).activities.length, 0);
+});
+
+test("on a page a listen line is a callout of a kind the page does not know", () => {
+	const lines = ["> [!activity|a] A", "", "> [!listen|l] Hear", "> Words."];
+	assert.deepEqual(segments(asPage(...lines)).map((s) => s.type), ["unsupported"]);
+	assert.deepEqual(segments(read(...lines)).map((s) => s.kind), ["listen"]);
+});
+
+test("on a page a link definition stays in the words it is written in", () => {
+	const lines = ["> [!activity|a] A", "", "See [x][r].", "", "[r]: https://example.org"];
+	assert.ok(segments(asPage(...lines))[0].markdown.includes("[r]: https://example.org"));
+	assert.ok(!segments(read(...lines))[0].markdown.includes("[r]:"));
+});
+
+test("on a page a line of hyphens straight under text breaks no page, however they are spaced", () => {
+	const pages = (above, line, page) => core.pagesOf([{ type: "prose", markdown: [above, line, "After."].join("\n"), line: 1 }], page).length;
+	for (const [above, line, onPage, plain] of [
+		["Words.", "- - -", 1, 2],
+		["> A quote", "---", 1, 2],
+		["> [!tip] T", "---", 2, 2],
+		["", "- - -", 2, 2],
+		["Words.", "***", 2, 2],
+		["Words.", "---", 1, 1],
+	]) {
+		const n = above ? 0 : 1; // with nothing above it the first part is empty, and an empty part is no page
+		assert.equal(pages(above, line, true), onPage - n, `${above} / ${line} on a page`);
+		assert.equal(pages(above, line, false), plain - n, `${above} / ${line}`);
+	}
+});
+
+test("the same text read both ways, one after the other, gives each its own reading", () => {
+	const lines = ["> [!module|m] M", "", "> [!text|q] Q", "", "> [!module|m end]"];
+	const counts = [read(...lines), asPage(...lines), read(...lines)].map((b) => b.activities.length);
+	assert.deepEqual(counts, [0, 1, 0]);
+});

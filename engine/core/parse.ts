@@ -138,10 +138,11 @@ export const THEMATIC_BREAK = /^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$/;
 
 /**
  * Is this line a thematic break, as Markdown reads it? A run of hyphens straight under a line of text is that line's heading
- * underline instead; `- - -` (spaces between the hyphens) is no underline, so it breaks even there.
+ * underline instead; `- - -` (spaces between the hyphens) is no underline, so it breaks even there. `booklet.html` takes no line of
+ * hyphens under text for a break, however they are spaced (`asPage`).
  */
-export function isThematicBreak(line: string, textAbove: boolean): boolean {
-	return THEMATIC_BREAK.test(line) && !(textAbove && /^ {0,3}-+[ \t]*$/.test(line));
+export function isThematicBreak(line: string, textAbove: boolean, asPage = false): boolean {
+	return THEMATIC_BREAK.test(line) && !(textAbove && (asPage ? /^ {0,3}-/ : /^ {0,3}-+[ \t]*$/).test(line));
 }
 
 /* ---- the records section and what holds a line ---- */
@@ -534,6 +535,12 @@ export const KNOWN_KINDS: ReadonlySet<string> = new Set([
 	"module", "activity", "row", "text", "lines", "scale", "matrix", "date", "menu", "hint", "solution", "data",
 	"records", "manifest", "notice", "group", "diff", "law", "opinion", "tab", "choice", "multi", "number", "widget", "listen", "copy",
 ]);
+/** The kinds a page does not know, of those the format defines: `booklet.html` draws a `listen` line as a callout of an unknown kind. */
+const PAGE_UNKNOWN: ReadonlySet<string> = new Set(["listen"]);
+/** Is `name` a question to this reading of the note? */
+export const asksKind = (name: string, asPage: boolean): boolean => QUESTION_KINDS.has(name) && !(asPage && PAGE_UNKNOWN.has(name));
+/** Is `name` a kind this reading of the note knows? */
+export const knowsKind = (name: string, asPage: boolean): boolean => KNOWN_KINDS.has(name) && !(asPage && PAGE_UNKNOWN.has(name));
 /** The kinds of line that make structure: none can go inside a callout's body (SPEC section 6, "A group holds blocks"). */
 const STRUCTURE_KINDS: ReadonlySet<string> = new Set(["module", "activity", "tab", "row", "data", "records"]);
 
@@ -621,6 +628,8 @@ export interface Parsed {
 	structured: boolean;
 	/** No module and no activity line, and something written: the note is one activity. */
 	implicit: boolean;
+	/** It is read as `booklet.html` reads it (`ReadOptions.asPage`). */
+	asPage: boolean;
 	/** The note's Markdown reference definitions, by the line each starts on. */
 	references: ReferenceSource;
 	/** The blocks of the whole note, in order: every line is in exactly one. */
@@ -651,12 +660,12 @@ export function quotedQuestionIds(p: Parsed, kinds: ReadonlySet<string>): string
 }
 
 /** Does a callout's body hold anything only a block can be: a question, a copy or menu line, or a `booklet` fence? */
-function holdsBlocks(lines: readonly string[], from: number, to: number, hidden: readonly boolean[]): boolean {
+function holdsBlocks(lines: readonly string[], from: number, to: number, hidden: readonly boolean[], asPage: boolean): boolean {
 	for (let i = from; i < to; i++) {
 		if (hidden[i]) continue;
 		const l = unquoteAll(lines[i] ?? "");
 		const kind = calloutHead(l)?.kind;
-		if (kind !== undefined && (QUESTION_KINDS.has(kind) || kind === "copy" || kind === "menu")) return true;
+		if (kind !== undefined && (asksKind(kind, asPage) || kind === "copy" || kind === "menu")) return true;
 		const f = FENCE_OPEN.exec(unquote1(l));
 		if (f && /^booklet(?:[ \t]|$)/i.test((f[2] ?? "").trim())) return true;
 	}
@@ -809,6 +818,13 @@ class Walk {
 		}
 	}
 
+	/** On a page, a row before the first activity, or a question with an id in a module before its first, starts an activity there, with no title. */
+	private opensActivity(name: string, w: Words): boolean {
+		const at = this.place;
+		if (!this.p.asPage || at.section !== "content" || at.past !== null || at.activity !== null) return false;
+		return name === "row" ? !w.flags.has("end") : at.module !== null && asksKind(name, true) && w.id !== null;
+	}
+
 	private callout(lines: readonly string[], i: number, h: { kind: string; bar: string | undefined; fold: "" | "-" | "+"; title: string }, within: readonly string[]): LineBlock {
 		const name = h.kind;
 		const words = calloutWords(name, h.bar);
@@ -816,7 +832,10 @@ class Walk {
 		const end = bodyEnd(lines, i);
 		const inside = within.length > 0;
 		const structure = inside && (STRUCTURE_KINDS.has(name) || name === "page");
-		if (!inside) this.enter(name, words, i);
+		if (!inside) {
+			this.enter(name, words, i);
+			if (this.opensActivity(name, words)) this.enter("activity", words, i);
+		}
 		const b = this.made("callout", i, c.end, within, {
 			name,
 			words,
@@ -863,7 +882,7 @@ class Walk {
 			else if (this.rowOpen) b.why = "a page line inside a row, which cannot hold one, so it was ignored.";
 		} else if (name === "copy") {
 			if (!inActivity) b.why = "a copy line belongs in an activity, so it is not drawn.";
-		} else if (QUESTION_KINDS.has(name)) {
+		} else if (asksKind(name, this.p.asPage)) {
 			if (!inActivity) b.why = "a question before the first activity belongs to no activity, so it is not drawn.";
 			else if (!words.id) b.why = `a ${name} question has no id, so it cannot hold an answer, and is not drawn.`;
 			else if ((name === "choice" || name === "multi") && !c.options.length && !words.set["menu"]) b.why = `the ${name} "${words.id}" has no options under it, so it is not drawn.`;
@@ -874,7 +893,7 @@ class Walk {
 				b.embed = WIDGET_EMBED.exec(lines.slice(i + 1, end).map(unquote1).join("\n"))?.[1] ?? null;
 				if (b.embed === null) b.why = `the widget "${words.id}" embeds no widget block (a ![[#^id]] line under it), so it is not drawn.`;
 			}
-		} else if (inActivity && (name === "group" || holdsBlocks(lines, i + 1, end, this.p.hidden))) {
+		} else if (inActivity && (name === "group" || holdsBlocks(lines, i + 1, end, this.p.hidden, this.p.asPage))) {
 			// a callout in an activity holds what a group holds: its body is read with one `>` less, as the activity's own text is
 			const body = lines.slice(0, end);
 			for (let j = i + 1; j < end; j++) body[j] = unquote1(body[j] ?? "");
@@ -932,7 +951,7 @@ export function withoutRegions(source: readonly Line[], regions: readonly Region
 	return out.join("");
 }
 
-function parse(text: string): Parsed {
+function parse(text: string, asPage: boolean): Parsed {
 	const source = splitLines(text);
 	const lines = source.map((l) => l.text);
 	const fm = frontMatterOf(lines);
@@ -942,7 +961,7 @@ function parse(text: string): Parsed {
 	// a file with no activity line and no module line is one activity (SPEC section 3)
 	const structured = hasStructureLine(lines, fm.bodyStart, inRegion, hidden);
 	const implicit = !structured && lines.some((l, n) => n >= fm.bodyStart && !inRegion[n] && l.trim() !== "");
-	const p: Parsed = { source, lines, head: fm.head, bodyStart: fm.bodyStart, regions, inRegion, hidden, seen, structured, implicit, references: referenceSource(withoutRegions(source, regions)), blocks: [] };
+	const p: Parsed = { source, lines, head: fm.head, bodyStart: fm.bodyStart, regions, inRegion, hidden, seen, structured, implicit, asPage, references: asPage ? { definitions: new Map() } : referenceSource(withoutRegions(source, regions)), blocks: [] };
 	const walk = new Walk(p);
 	if (fm.bodyStart > 0) p.blocks.push({ kind: "front", from: 0, to: fm.bodyStart, hidden: false, place: walk.place, within: [], why: "" });
 	p.blocks.push(...walk.blocks(lines, fm.bodyStart, []));
@@ -952,11 +971,11 @@ function parse(text: string): Parsed {
 }
 
 /** The last note read, so that the model, the tree and the scan of one text are made from one reading of it. */
-let last: { text: string; parsed: Parsed } | null = null;
+let last: { text: string; asPage: boolean; parsed: Parsed } | null = null;
 
 /** A note read into blocks. What it returns is shared: a reader of it changes nothing in it. */
-export function parseNote(text: string): Parsed {
-	if (last?.text !== text) last = { text, parsed: parse(text) };
+export function parseNote(text: string, asPage = false): Parsed {
+	if (last?.text !== text || last.asPage !== asPage) last = { text, asPage, parsed: parse(text, asPage) };
 	return last.parsed;
 }
 
@@ -972,9 +991,13 @@ export interface AuthorComment {
 const MARK = "%%";
 
 /**
- * The note with every `%%` … `%%` comment outside its records and its fenced code taken out. Every line keeps its number: a
- * line wholly inside a comment is left empty. A comment may run over several lines; one that nothing closes runs to the end,
- * as Obsidian hides it.
+ * The note's own text, to publish: without its records region, and with every `%%` … `%%` comment outside fenced code taken out.
+ * Every line keeps its number: a line of the region, or wholly inside a comment, is left empty. A comment may run over several
+ * lines; one that nothing closes runs to the end, as Obsidian hides it.
+ *
+ * The region is left out here, by the reading of the note as it is written, and not by a reading of the text that is given back:
+ * a comment can take the line that opens a code fence, and the fence's closing line then opens one that would run on over the
+ * records and make them words of the booklet.
  */
 export function withoutAuthorComments(text: string): { text: string; comments: AuthorComment[] } {
 	const parsed = parseNote(text);
@@ -1009,7 +1032,7 @@ export function withoutAuthorComments(text: string): { text: string; comments: A
 		while (to > open && !design[to]!.trim()) to--;
 		comments.push({ from: open + 1, to: to + 1, open: true });
 	}
-	return { text: parsed.source.map((l, i) => (parsed.inRegion[i] ? l.text : out[i]!) + l.eol).join(""), comments };
+	return { text: parsed.source.map((l, i) => out[i]! + l.eol).join(""), comments };
 }
 
 /**
@@ -1030,6 +1053,11 @@ export function publishHazards(text: string): PublishHazard[] {
 	const out: PublishHazard[] = [];
 	const open = unclosedFence(design, 0);
 	if (open !== null) out.push({ kind: "open-fence", line: open + 1 });
+	// a comment that hides the line a fence opens on leaves the fence's closing line to open one, which runs on into the records or to the end
+	else if (parsed.regions.length) {
+		const b = parsed.blocks.find((x) => x.kind === "fence" && (x.close! >= parsed.lines.length || parsed.inRegion[x.close!]));
+		if (b) out.push({ kind: "open-fence", line: b.from + 1 });
+	}
 	design.forEach((l, i) => {
 		if (calloutHead(l)?.kind === "records") out.push({ kind: "records-line", line: i + 1 });
 	});
@@ -1043,4 +1071,15 @@ export function publishHazards(text: string): PublishHazard[] {
 }
 
 /** Is line `i` a page break: a thematic break that is not the underline of a heading over it? */
-export const isPageBreak = (lines: readonly string[], i: number): boolean => isThematicBreak(lines[i] ?? "", !isBlank(lines[i - 1]) && !(lines[i - 1] ?? "").startsWith(">"));
+export const isPageBreak = (lines: readonly string[], i: number, asPage = false): boolean => isThematicBreak(lines[i] ?? "", isTextAbove(lines, i, asPage), asPage);
+
+/** Is the line above `i` text a hyphen line would underline? A quoted line is not; on a page (`asPage`) a plain quote is, and a callout is not. */
+export function isTextAbove(lines: readonly string[], i: number, asPage: boolean): boolean {
+	const above = lines[i - 1];
+	if (isBlank(above)) return false;
+	if (!above!.startsWith(">")) return true;
+	if (!asPage) return false;
+	let top = i - 1;
+	while (top > 0 && lines[top - 1]!.startsWith(">") && !startsCallout(lines[top]!)) top--;
+	return !startsCallout(lines[top]!);
+}
