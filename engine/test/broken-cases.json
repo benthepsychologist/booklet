@@ -305,11 +305,24 @@
 				"> > [!choice|in-note] In a note",
 				"> - [ ] One",
 				"> - [ ] Two",
+				">",
+				"> > [!hint]- Hint in a note",
+				"> > Note hint words.",
+				">",
+				"> ```booklet query",
+				"> from: e",
+				"> as: table",
+				"> ```",
 				"",
 				"```booklet data",
 				"{ \"rows\": [{ \"id\": \"r1\", \"name\": \"Rowname\" }] }",
 				"```",
-				"^d"
+				"^d",
+				"",
+				"```booklet data",
+				"{ \"rows\": [{ \"id\": \"r2\", \"name\": \"Othername\" }] }",
+				"```",
+				"^e"
 			],
 			"refused": null,
 			"questions": [
@@ -323,7 +336,43 @@
 			"shown": [
 				"Tip words.",
 				"Hint in a tip",
-				"Rowname"
+				"Rowname",
+				"Hint in a note",
+				"Othername"
+			],
+			"notDrawn": []
+		},
+		{
+			"name": "a-hint-that-holds-a-question",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!text|first] First",
+				"",
+				"> [!hint]- A hint with a question",
+				"> Hint text.",
+				">",
+				"> > [!text|in-hint] In a hint",
+				"",
+				"> [!text|last] Last"
+			],
+			"refused": null,
+			"questions": [
+				"first",
+				"in-hint",
+				"last"
+			],
+			"answers": {
+				"in-hint": "Typed in a hint"
+			},
+			"shown": [
+				"Hint text."
 			],
 			"notDrawn": []
 		},

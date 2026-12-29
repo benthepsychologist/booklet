@@ -66,6 +66,8 @@ export interface ScanItem {
 	inGroup?: boolean;
 	section?: string;
 	reads?: boolean;
+	/** A callout whose body holds blocks, so it stands for itself and is no question's hint or solution. */
+	holds?: boolean;
 	names?: string | null;
 	// a tab
 	tabId?: string;
@@ -292,7 +294,7 @@ export function scan(text: string): Scan {
 			} else if (kind === "activity") items.push({ type: "activity", ...base });
 			else if (LINTER_QUESTIONS.has(kind)) items.push({ type: "question", ...base });
 			else if (kind === "menu") items.push({ type: "menu", ...base });
-			else if (kind !== "group") items.push({ type: "callout", ...base });
+			else if (kind !== "group") items.push({ type: "callout", holds: b.inner !== undefined, ...base });
 			// the ids a module's activities, questions, menus and copy lines share (a module line's id is the file's, above)
 			if (w.id && (LINTER_QUESTIONS.has(kind) || kind === "activity" || kind === "copy")) claimIn(st.mod, w.id, i);
 			if (w.id && kind === "menu") claimIn((st.section === "data" ? st.dataScope : st.mod) ?? SHARED, w.id, i);

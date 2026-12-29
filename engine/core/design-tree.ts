@@ -345,13 +345,13 @@ class Builder {
 		}
 	}
 
-	/** A hint or a solution straight under a question is the question's own; its lines are inside the question's. Returns the atom index it reached. */
+	/** A hint or a solution straight under a question is the question's own, unless it holds blocks; its lines are inside the question's. Returns the atom index it reached. */
 	absorb(q: DesignNode, atoms: Atom[], k: number): number {
 		let j = k;
 		for (;;) {
 			const nx = atoms[j + 1];
 			const kind = nx?.item?.kind ?? "";
-			if (!nx || nx.kind !== "callout" || (kind !== "hint" && kind !== "solution")) return j;
+			if (!nx || nx.kind !== "callout" || (kind !== "hint" && kind !== "solution") || nx.item?.holds) return j;
 			q.parts?.push(kind);
 			q.end = nx.end;
 			q.headEnd = nx.end;
