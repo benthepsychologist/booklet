@@ -248,8 +248,8 @@ function openerKind(line: string): "comment" | "math" | "pre" {
 
 /**
  * The holders of a list of lines, found as the reader finds them: `visibleLines` (lines.ts) says which lines start inside a comment, a
- * `<pre>` or a `$$` block, and knows what the panel used to guess at: an inline code span holding `%%`, a mark with no closer after
- * it (which matches nothing), the other kinds of comment. `skip` marks the lines of the records section (see findRegions), which
+ * `<pre>` or a `$$` block, and knows an inline code span holding `%%`, a mark with no closer after
+ * it (which matches nothing) and both kinds of comment. `skip` marks the lines of the records section (see findRegions), which
  * are not scanned. `from` is the first line read (after the front matter).
  */
 export function holdersOf(lines: readonly string[], from = 0, regions: readonly Region[] = []): Holder[] {
@@ -919,6 +919,18 @@ function menuQuestions(blocks: readonly LineBlock[]): void {
 	}
 }
 
+/**
+ * The note's text with what its records regions hold taken out: each region keeps the lines that say where it is (its first line, its
+ * records line, its closing `%%`), and every other line of it is empty. The line numbers stay.
+ */
+export function withoutRegions(source: readonly Line[], regions: readonly Region[]): string {
+	const out = source.map((l) => l.text + l.eol);
+	for (const r of regions) {
+		for (let i = r.start + 1; i <= r.end && i < out.length; i++) if (i !== r.recordsLine && !(r.closed && i === r.end)) out[i] = source[i]!.eol;
+	}
+	return out.join("");
+}
+
 function parse(text: string): Parsed {
 	const source = splitLines(text);
 	const lines = source.map((l) => l.text);
@@ -929,7 +941,7 @@ function parse(text: string): Parsed {
 	// a file with no activity line and no module line is one activity (SPEC section 3)
 	const structured = hasStructureLine(lines, fm.bodyStart, inRegion, hidden);
 	const implicit = !structured && lines.some((l, n) => n >= fm.bodyStart && !inRegion[n] && l.trim() !== "");
-	const p: Parsed = { source, lines, head: fm.head, bodyStart: fm.bodyStart, regions, inRegion, hidden, seen, structured, implicit, references: referenceSource(text), blocks: [] };
+	const p: Parsed = { source, lines, head: fm.head, bodyStart: fm.bodyStart, regions, inRegion, hidden, seen, structured, implicit, references: referenceSource(withoutRegions(source, regions)), blocks: [] };
 	const walk = new Walk(p);
 	if (fm.bodyStart > 0) p.blocks.push({ kind: "front", from: 0, to: fm.bodyStart, hidden: false, place: walk.place, within: [], why: "" });
 	p.blocks.push(...walk.blocks(lines, fm.bodyStart, []));

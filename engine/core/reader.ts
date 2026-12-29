@@ -20,7 +20,7 @@ import {
 	visibleLines,
 	type Words,
 } from "./lines";
-import { KNOWN_KINDS, QUESTION_KINDS, findRegions, frontMatterOf, isThematicBreak, kvLine, markerOf, mediaFromOf, parseNote, regionMask, unquote1, walkBlocks, type Anchor, type LineBlock, type Option, type Parsed } from "./parse";
+import { KNOWN_KINDS, QUESTION_KINDS, findRegions, frontMatterOf, isThematicBreak, kvLine, markerOf, mediaFromOf, parseNote, regionMask, unquote1, walkBlocks, withoutRegions, type Anchor, type LineBlock, type Option, type Parsed } from "./parse";
 import { BOOKLET_ICONS } from "../booklet-icons";
 import { looksLikeMistake, shortLine, type Unread } from "./unread";
 import { isRowObj, readDataRows, readFields, type DataRows } from "./data";
@@ -567,17 +567,11 @@ export interface ReadOptions {
 	answers?: boolean;
 }
 
-/**
- * The note with what its records regions hold taken out before anything reads it: each region keeps the lines that say where it is
- * (its first line, its records line, its closing `%%`), and every other line of it is empty. The line numbers stay.
- */
+/** The note with what its records regions hold taken out before anything reads it. */
 function withoutRecords(text: string): string {
 	const source = splitLines(text);
 	const lines = source.map((l) => l.text);
-	for (const r of findRegions(lines, frontMatterOf(lines).bodyStart)) {
-		for (let i = r.start + 1; i <= r.end; i++) if (i !== r.recordsLine && !(r.closed && i === r.end)) source[i] = { text: "", eol: source[i]!.eol };
-	}
-	return source.map((l) => l.text + l.eol).join("");
+	return withoutRegions(source, findRegions(lines, frontMatterOf(lines).bodyStart));
 }
 
 /**
@@ -629,6 +623,11 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 	const skip = (b: LineBlock, question?: NotDrawn["question"]) => {
 		notDrawn.push({ line: b.from, why: b.why, ...(question ? { question } : {}) });
 		if (!b.quiet) problems.push(`${at(b.from)}: ${b.why}`);
+	};
+	/** Says why the block that starts at a line is not drawn, among the problems and on the block itself. */
+	const refuse = (i: number, why: string): void => {
+		problems.push(`Line ${i + 1}: ${why}`);
+		notDrawn.push({ line: i, why });
 	};
 	const unread: Unread[] = [];
 	const known = knownSettings();
@@ -840,7 +839,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 				if (b.why) skip(b);
 				else if (what === "query" && act) {
 					// a query is read where it stands in an activity's prose, and drawn there (booklet.html FENCE_KIND.query)
-					const query = readQuery(ls.slice(i + 1, Math.min(b.close!, ls.length)), i + 1, problems, noteUnread);
+					const query = readQuery(ls.slice(i + 1, Math.min(b.close!, ls.length)), i + 1, problems, refuse, noteUnread);
 					if (query) act.segments.push({ type: "query", line: i + 1, query, source: null });
 				}
 			} else if (b.why) skip(b);
@@ -1019,8 +1018,8 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			const of = raw.split(",").map((x) => x.trim());
 			claimId(w.id, i);
 			if (b.why) skip(b);
-			else if (!raw.trim()) problems.push(`${at(i)}: a copy line has no \`of:\` ids (\`of:a,b\`), so it is not drawn.`);
-			else if (of.some((x) => x === "")) problems.push(`${at(i)}: the copy line's \`of:${raw}\` has an empty place between its commas (\`of:a,b\`), so it is not drawn.`);
+			else if (!raw.trim()) refuse(i, "a copy line has no `of:` ids (`of:a,b`), so it is not drawn.");
+			else if (of.some((x) => x === "")) refuse(i, `the copy line's \`of:${raw}\` has an empty place between its commas (\`of:a,b\`), so it is not drawn.`);
 			else act?.segments.push({ type: "copy", id: w.id, label: title, of, prompt: trimBlankLines(ls.slice(i + 1, end).map(stripQuote).join("\n")), line: i + 1 });
 			return;
 		}
@@ -1255,7 +1254,7 @@ const LIMIT_RE = /^([1-9]\d*)([ \t]+days?)?$/;
  * does not have, a `limit:` that is neither a positive whole number nor a number of days (`7 days`), and a `summary:`
  * that is not `on` are ignored and reported.
  */
-function readQuery(body: readonly string[], line: number, problems: string[], unread: (i: number, why: string, newer: boolean) => void): Query | null {
+function readQuery(body: readonly string[], line: number, problems: string[], refuse: (i: number, why: string) => void, unread: (i: number, why: string, newer: boolean) => void): Query | null {
 	const at = `Line ${line}`;
 	const o = Object.create(null) as Record<string, string>;
 	/** The line (counting from 0) of each key written, for the notice. */
@@ -1267,7 +1266,7 @@ function readQuery(body: readonly string[], line: number, problems: string[], un
 		// `readonly` alone on its line is a key with no value (SPEC section 6): every field the view draws is read-only
 		const kv = /^(?:readonly|add|delete)$/i.test(ln) ? ([ln.toLowerCase(), ""] as [string, string]) : kvLine(ln);
 		if (!kv) {
-			problems.push(`${at}: the query block has a line that is not \`key: value\` (${ln}), so it was refused.`);
+			refuse(line - 1, `the query block has a line that is not \`key: value\` (${ln}), so it was refused.`);
 			return null;
 		}
 		o[kv[0].toLowerCase()] = kv[1];

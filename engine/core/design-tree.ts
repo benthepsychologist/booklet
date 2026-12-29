@@ -85,6 +85,8 @@ export interface DesignNode {
 	parts?: string[];
 	/** Why the Booklet view does not draw this block, in the words of its problems list; absent when it draws it. */
 	notDrawn?: string;
+	/** On a callout the Booklet view draws: why each block inside it that is not drawn is not, in the problems list's words. */
+	notDrawnInside?: string[];
 	/** On the booklet's own node: why the note is refused, when it is. */
 	refusal?: string;
 	/** On the booklet's own node: the refusal is the marker's, so nothing is edited here. */
@@ -574,7 +576,7 @@ class Builder {
 
 /**
  * Puts on the tree what the reading model says of the note: its refusal, and on each node whose own lines hold a block that is not
- * drawn, the reason. In a refused note a line that only the model reads (a module opened inside another, say) carries the refusal.
+ * drawn, the reason. A callout is one node, so it carries the reasons of the blocks inside it beside its own. In a refused note a line that only the model reads (a module opened inside another, say) carries the refusal.
  */
 function markNotDrawn(root: DesignNode, book: Booklet): void {
 	if (book.refusal !== null) {
@@ -595,7 +597,8 @@ function markNotDrawn(root: DesignNode, book: Booklet): void {
 		const to = isContainer(node) ? node.headEnd : node.end;
 		for (let k = node.start; k < to && node.notDrawn === undefined; k++) {
 			const why = whys.get(k);
-			if (why !== undefined) node.notDrawn = why;
+			if (why !== undefined && node.kind === "callout" && k > node.start) (node.notDrawnInside ??= []).push(why);
+			else if (why !== undefined) node.notDrawn = why;
 			else if (node.kind === "as-written" && modelLines.has(k)) node.notDrawn = book.refusal ?? undefined;
 		}
 	}

@@ -25,13 +25,16 @@ const lineOf=w=>Number((/^line (\d+):/.exec(w)||[])[1]);
 let n=0;
 for(const c of cases.filter(c=>c.text)){
   const r=lint(c.name,c.text);
-  assert.deepStrictEqual(r.errors,[],c.name);
   if(c.name==="a-callout-outside-every-activity-is-markdown"){
+    assert.deepStrictEqual(r.errors,[],c.name);
     assert.strictEqual(r.warns.length,1,c.name+": "+r.warns);
     assert.ok(/is drawn as text, not read/.test(r.warns[0]),r.warns[0]);
   }else{
-    assert.deepStrictEqual(r.warns.map(lineOf),c.notDrawn.map(x=>x[0]),c.name+": a warning at each line that is not drawn, and no other: "+r.warns);
-    for(const w of r.warns) assert.ok(/outside every module and activity, so it is not drawn/.test(w),w);
+    const outside=c.notDrawn.filter(x=>/outside every module and activity/.test(x[1])).map(x=>x[0]);
+    assert.deepStrictEqual(r.warns.filter(w=>/outside every module and activity, so it is not drawn/.test(w)).map(lineOf),outside,c.name+": a warning at each line out of bounds, and no other: "+r.warns);
+    const said=[...r.errors,...r.warns].map(lineOf).sort((a,b)=>a-b);
+    // `linted`: the lines the linter names, where it names a line inside a block and not only the first
+    assert.deepStrictEqual(said,c.linted||c.notDrawn.map(x=>x[0]),c.name+": each line that is not drawn is reported once, and no other: "+r.errors+r.warns);
   }
   n++;
 }
@@ -49,5 +52,9 @@ assert.deepStrictEqual(page.errors,[]);
 assert.ok(page.warns.length===1&&/a `\[!page\]` line inside a `\[!tip\]` is drawn as text/.test(page.warns[0]),page.warns.join());
 const act=lint("activity-in-a-tip",[...head,"> [!tip] Box","> > [!text|q] Q",">","> > [!activity|b] B"]);
 assert.ok(act.errors.length===1&&/cannot go inside a `\[!tip\]`/.test(act.errors[0]),act.errors.join());
+// a callout named with words after its bar is no callout a renderer knows: what it holds is not read
+const named=lint("named-note",[...head,"> [!note|wide] Box","> > [!text] No id"]);
+assert.deepStrictEqual(named.errors,[]);
+assert.ok(named.warns.some(w=>/is drawn as text, not read/.test(w)),named.warns.join());
 fs.rmSync(dir,{recursive:true,force:true});
-console.log("linter on the broken cases: "+(n+2)+" checked");
+console.log("linter on the broken cases: "+(n+3)+" checked");

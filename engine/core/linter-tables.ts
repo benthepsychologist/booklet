@@ -381,7 +381,7 @@ export const LINTER_TABLES: LinterTables = {
 	],
 	"patterns": {
 		"CALLOUT_LINE": {
-			"source": "^>[ \\t]?\\[!([A-Za-z0-9][A-Za-z0-9-]*)(?:\\|([^\\]]*))?\\]([+-]?)[ \\t]*(.*)$",
+			"source": "^>[ \\t]?\\[!([A-Za-z0-9][A-Za-z0-9-]*)(?:\\|([^\\]]*))?\\]([+-]?)[ \\t]*([^\\n\\r\\u2028\\u2029]*)$",
 			"flags": ""
 		},
 		"CALLOUT_ANY": {
@@ -409,7 +409,7 @@ export const LINTER_TABLES: LinterTables = {
 			"flags": ""
 		},
 		"NUMBERED": {
-			"source": "^[ \\t]*(\\d+)[.)][ \\t]+(.*)$",
+			"source": "^[ \\t]*([0-9]+)[.)][ \\t]+(.*)$",
 			"flags": ""
 		},
 		"NESTED_BULLET": {

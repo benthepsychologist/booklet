@@ -35,7 +35,7 @@ for (const c of cases) {
 		for (const [line, why] of c.notDrawn) assert.ok(book.problems.includes(`Line ${line}: ${why}`), why);
 		// the Design view shows each, on the node that holds the line, with the same words
 		const nodes = nodesOf(text);
-		for (const [line, why] of c.notDrawn) assert.ok(nodes.some((n) => n.notDrawn === why && n.start <= line - 1 && line - 1 < n.end), `line ${line} is not marked in the tree`);
+		for (const [line, why] of c.notDrawn) assert.ok(nodes.some((n) => (n.notDrawn === why || n.notDrawnInside?.includes(why)) && n.start <= line - 1 && line - 1 < n.end), `line ${line} is not marked in the tree`);
 		const shown = JSON.stringify(book.activities.map((a) => a.segments), (k, v) => (k === "act" && v?.segments ? v.id : v)) + JSON.stringify(book.openings);
 		for (const word of c.absent ?? []) assert.ok(!shown.includes(word), `"${word}" is drawn`);
 		for (const word of c.shown ?? []) assert.ok((shown + JSON.stringify(book.dataBlocks)).includes(word), `"${word}" is not drawn`);

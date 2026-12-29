@@ -401,6 +401,130 @@
 				"in"
 			],
 			"notDrawn": []
+		},
+		{
+			"name": "a-callout-with-broken-questions-is-drawn",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!tip] A tip",
+				"> Tip words.",
+				">",
+				"> > [!text|good] Good",
+				">",
+				"> > [!choice|none] No options",
+				">",
+				"> > [!scale|bare] No anchors"
+			],
+			"refused": null,
+			"questions": [
+				"good"
+			],
+			"shown": [
+				"Tip words."
+			],
+			"notDrawn": [
+				[
+					14,
+					"the choice \"none\" has no options under it, so it is not drawn."
+				],
+				[
+					16,
+					"the scale \"bare\" has no anchors under it, so it is not drawn."
+				]
+			]
+		},
+		{
+			"name": "a-query-and-copy-lines-that-are-refused",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!text|t] T",
+				"",
+				"```booklet query",
+				"from: a",
+				"no key here",
+				"```",
+				"",
+				"> [!copy|c1] Copy",
+				"",
+				"> [!copy|c2 of:t,,t] Copy"
+			],
+			"refused": null,
+			"questions": [
+				"t"
+			],
+			"shown": [],
+			"notDrawn": [
+				[
+					11,
+					"the query block has a line that is not `key: value` (no key here), so it was refused."
+				],
+				[
+					16,
+					"a copy line has no `of:` ids (`of:a,b`), so it is not drawn."
+				],
+				[
+					18,
+					"the copy line's `of:t,,t` has an empty place between its commas (`of:a,b`), so it is not drawn."
+				]
+			],
+			"linted": [
+				11,
+				13,
+				16,
+				18
+			]
+		},
+		{
+			"name": "marks-in-code-open-no-comment",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!module|m] Module",
+				"",
+				"> [!activity|a] A",
+				"",
+				"Type `%%` or `<!--` to hide words, 50%% of the time.",
+				"",
+				"> [!text|in] Inside",
+				"",
+				"> [!module|m end]",
+				"",
+				"Stray paragraph."
+			],
+			"refused": null,
+			"questions": [
+				"in"
+			],
+			"shown": [
+				"to hide words"
+			],
+			"notDrawn": [
+				[
+					17,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				]
+			],
+			"absent": [
+				"Stray paragraph."
+			]
 		}
 	]
 }

@@ -20,8 +20,19 @@ const CORE = join(ROOT, "core");
 
 /** The files that are the parse. */
 const PARSE = new Set(["parse.ts", "lines.ts", "linter-tables.ts"]);
-/** What says what a note's lines are: the parse's patterns by name, and a new pattern for a fence, a callout, a list or front matter. */
-const LINE_PATTERN = /\b(?:CALLOUT_LINE|CALLOUT_ANY|FENCE_OPEN|FENCE_CLOSE|BLOCK_ID_LINE|THEMATIC_BREAK|LINE_PATTERNS)\b|[`~]\{3|\\\[!|\[-\*\+\]|\[-\+\*\]|[!=]== "---"/;
+/** What says what a note's lines are: the parse's patterns by name, and a fence, a callout, a list, front matter or a records mark written out in a pattern or a string. */
+const LINE_PATTERN = new RegExp(
+	[
+		/\b(?:CALLOUT_LINE|CALLOUT_ANY|FENCE_OPEN|FENCE_CLOSE|BLOCK_ID_LINE|THEMATIC_BREAK|LINE_PATTERNS)\b/,
+		/[`~]\\?\{3|```|~~~/, // a fence
+		/\\\[!|["'`]>? ?\[!/, // a callout
+		/\[(?:-\*\+?|-\+\*|\*-\+?|\*\+-|\+\*-|\+-\*)\]|\\d(?:[+*]|\{[\d,]+\})\)?(?:\\\.(?![(?])|\[[.)]{1,2}\])/, // a list
+		/(?:["'`]|\/\^)---/, // front matter
+		/["'`/^]%%["'`/$]/, // the records
+	]
+		.map((r) => r.source)
+		.join("|")
+);
 /** The engine files that may, each with why: they read the words of one piece, never what a note's lines are. */
 const MAY = {
 	"blocks.ts": "reads a piece of Markdown: the paragraphs and lists of a block's words",
@@ -31,7 +42,24 @@ const MAY = {
 	"design-rich.ts": "reads the line being typed in the rich text field",
 	"design-options.ts": "edits the list lines of one question the tree found",
 	"design-helps.ts": "asks whether a hint's own words are plain words",
+	"pieces-table.ts": "holds the text of the pieces a person inserts",
 };
+/** Single lines elsewhere that may, each with why. */
+const MAY_LINES = [
+	["copy.ts", "why: `is a question with no", "a message"],
+	["design-form.ts", 'return no("The front matter is never closed', "a message"],
+	["design-tree.ts", 'this.asWritten(parent, a, "A line that starts', "a message"],
+	["design-catalogue.ts", "test(p.text)", "asks what a piece to insert holds"],
+	["editor-scan.ts", "prevProse = wasProse", "asks whether a line the parse gave as text holds words"],
+	["write.ts", "const RECORDS_HEADER =", "written into the note"],
+	["write.ts", "insertBlock(L, p, r, [`> [!records|", "written into the note"],
+	["write.ts", "const region = [", "written into the note"],
+	["write.ts", "const fenceOf =", "written into the note"],
+	["write.ts", "add.unshift(", "the blank line beside a mark of the region the parse found"],
+	["write.ts", "add.push(", "the blank line beside a mark of the region the parse found"],
+	["write.ts", "const prevOpens =", "the blank line beside a mark of the region the parse found"],
+	["write.ts", "const nextCloses =", "the blank line beside a mark of the region the parse found"],
+];
 
 /** Each line of the files of `dir` that is not a comment or an import and matches LINE_PATTERN, in files that may not. */
 function outside(dir) {
@@ -39,7 +67,7 @@ function outside(dir) {
 	for (const name of readdirSync(dir).filter((n) => n.endsWith(".ts"))) {
 		if (PARSE.has(name) || Object.hasOwn(MAY, name)) continue;
 		readFileSync(join(dir, name), "utf8").split("\n").forEach((line, i) => {
-			if (!/^\s*(?:\/\/|\/?\*|import )/.test(line) && LINE_PATTERN.test(line)) found.push(`${name}:${i + 1}: ${line.trim()}`);
+			if (!/^\s*(?:\/\/|\/?\*|import )/.test(line) && LINE_PATTERN.test(line) && !MAY_LINES.some(([file, part]) => file === name && line.includes(part))) found.push(`${name}:${i + 1}: ${line.trim()}`);
 		});
 	}
 	return found;
@@ -48,14 +76,19 @@ function outside(dir) {
 test("no engine file outside the parse uses the line patterns or defines its own for a fence, a callout, a list or front matter", () => {
 	assert.deepEqual(outside(CORE), []);
 	for (const name of Object.keys(MAY)) assert.ok(readdirSync(CORE).includes(name), `${name} is listed and is no engine file`);
+	for (const [file, part] of MAY_LINES) assert.equal(readFileSync(join(CORE, file), "utf8").split(part).length, 2, `${file} has "${part}" once`);
 });
 
 test("a file that reads a fence, a callout, a list or front matter for itself is found", () => {
 	const dir = mkdtempSync(join(tmpdir(), "planted-"));
 	try {
 		const planted = ["const F = /^(`{3,}|~{3,})/;", "const C = /^> \\[!/;", "const L = /^[-*+] /;", 'const front = (l) => l === "---";', "CALLOUT_LINE.exec(line);"];
+		planted.push('if (l.startsWith("```")) inFence = !inFence;', "const fence = /^(```|~~~)/;", 'if (l.startsWith("> [!")) kind = l.slice(4);', "const callout = /^>\\s*\\[!(\\w+)/;");
+		planted.push("const item = /^\\s*[-*]\\s+/;", "const num = /^\\s*\\d+\\.\\s/;", "const either = /^(\\d+)[.)] /;");
+		planted.push("if (l === '---') front = true;", "if (l.trimEnd() === `---`) front = true;", "if (/^---\\s*$/.test(l)) front = true;");
+		planted.push('if (l.trim() === "%%") inRecords = !inRecords;', "if (/^>\\s?\\[!records/.test(l)) records = true;");
 		writeFileSync(join(dir, "planted.ts"), planted.join("\n"));
-		assert.equal(outside(dir).length, planted.length);
+		assert.deepEqual(outside(dir).map((f) => f.replace(/^planted\.ts:\d+: /, "")), planted);
 	} finally {
 		rmSync(dir, { recursive: true });
 	}
@@ -207,4 +240,11 @@ test("a reading without saved answers holds none of them, whatever stands in the
 	assert.deepEqual(norm(core.parseBooklet(broken, { answers: false })).activities, norm(without).activities);
 	assert.deepEqual(norm(core.parseBooklet(broken, { answers: false })).problems, norm(without).problems);
 	for (const [name, text] of WRITTEN) assert.deepEqual(unread(core.parseBooklet(text, { answers: false })), unread(core.parseBooklet(text)), name);
+});
+
+test("what stands in the records changes no link definition after them", () => {
+	const text = ["---", 'booklet: "0.21"', "---", "> [!activity|a] A", "", "> [!text|q] Q", "", "%%", "> [!records] App record", "", "```booklet answers", "{", "%%", "```", "%%", "", "> [!activity|b] B", "[c]: https://example.org", ""].join("\n");
+	const defs = (book) => book.references.map((r) => r.text);
+	assert.deepEqual(defs(core.parseBooklet(text)), ["[c]: https://example.org"]);
+	assert.deepEqual(defs(core.parseBooklet(text, { answers: false })), ["[c]: https://example.org"]);
 });

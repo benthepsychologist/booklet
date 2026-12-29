@@ -133,7 +133,7 @@ def front_matter(text):
 # written `> [!kind|id words] Title`, with data in fenced blocks. These checks
 # mirror parseBooklet() in booklet.html, so the linter and the page agree on what is
 # wrong with a file. See SPEC.md for the format.
-CALLOUT_LINE = re.compile(r'^>[ \t]?\[!([A-Za-z0-9][A-Za-z0-9-]*)(?:\|([^\]]*))?\]([+-]?)[ \t]*(.*)$')
+CALLOUT_LINE = re.compile(r'^>[ \t]?\[!([A-Za-z0-9][A-Za-z0-9-]*)(?:\|([^\]]*))?\]([+-]?)[ \t]*([^\n\r\u2028\u2029]*)$')
 # the old way to close a row (before 0.13), which a reader does not read: a row closes with `> [!row|end]`
 OLD_ROW_END = re.compile(r'^>[ \t]?\[!row[ \t]+end\]', re.I)
 ID_PATTERN = re.compile(r'^[A-Za-z0-9][A-Za-z0-9-]*$')
@@ -1145,7 +1145,7 @@ def row_cells(rows):
 BULLET = re.compile(r'^[ \t]*[-*+][ \t]+(?:\[[ xX]\][ \t]+)?(.*)$')
 TASK = re.compile(r'^[ \t]*[-*+][ \t]+\[[ xX]\][ \t]+')
 OPTION = TASK
-NUMBERED = re.compile(r'^[ \t]*(\d+)[.)][ \t]+(.*)$')
+NUMBERED = re.compile(r'^[ \t]*([0-9]+)[.)][ \t]+(.*)$')
 
 
 def list_below(lines, i, pattern):
@@ -1253,7 +1253,7 @@ BOOKLET_KINDS = QUESTION_KINDS | {"hint", "solution", "activity", "module", "tab
 
 
 def quoted_queries(lines, i):
-    """What the body of the callout at i holds, at any depth of `>` and not inside a fence there, that only a group in an
+    """What the body of the callout at i holds, at any depth of `>` and not inside a fence there, that only a callout in an
     activity reads (SPEC.md section 6): the line numbers of its `booklet query` blocks, and (line number, kind) of its Booklet
     lines. In any other callout a renderer shows them as text (a query as code)."""
     out, lns, fence = [], [], None
@@ -1300,30 +1300,77 @@ def holds_blocks(lines: list[str], i: int) -> bool:
     return False
 
 
-def without_comments(line: str, open_mark: str | None) -> tuple[str, str | None]:
-    """Takes what stands in `<!-- -->` and `%% %%` comments out of a line. A comment may run over several lines.
+# what may open a stretch of a line that is not read as it stands: inline code, a comment of either kind, `<pre>` and `$$`
+OPENERS = re.compile(r'`+|<!--|%%|<pre[\s>]|\$\$', re.I)
+
+
+def closes(lines: list[str], i: int, col: int, mark: str, block: bool, stops: set[int]) -> tuple[int, int] | None:
+    """Finds where the comment, `<pre>` or `$$` opened by a mark ends.
 
     Args:
-        line: One line of the file.
-        open_mark: The closing mark of a comment still open from an earlier line, or None outside a comment.
+        lines: The file's lines.
+        i: The index of the opening mark's line.
+        col: The column just after the opening mark.
+        mark: The opening mark, in lower case.
+        block: Whether the mark starts its line, so that a fence line does not end the search.
+        stops: The indexes of the lines where a records region starts.
 
     Returns:
-        What is left of the line, and the closing mark still looked for after it (None outside a comment).
+        The closing mark's line index and the column just after it, or None when nothing closes it.
     """
-    out = ""
-    while line:
-        if open_mark:
-            at = line.find(open_mark)
-            if at < 0:
-                return out, open_mark
-            line, open_mark = line[at + len(open_mark):], None
+    close = {"<!--": "-->", "%%": "%%", "$$": "$$"}.get(mark, "</pre>")
+    for k in range(i, len(lines)):
+        if k in stops or (not block and k > i and FENCE_LINE.match(lines[k])):
+            return None
+        at = lines[k].lower().find(close, col if k == i else 0)
+        if at >= 0:
+            return k, at + len(close)
+    return None
+
+
+def seen_lines(lines: list[str], start: int, regions: dict[int, int]) -> tuple[set[int], list[str]]:
+    """Says what a reader sees of each line, as the renderer does: a comment is not seen, and a mark in inline code opens none.
+
+    Args:
+        lines: The file's lines.
+        start: The index of the first line read.
+        regions: The first and last line index of each records region, which is not read.
+
+    Returns:
+        The indexes of the lines that start inside a comment, a `<pre>` or a `$$` block, and each line without its comments.
+    """
+    inside, seen, stops, i = set[int](), list(lines), set(regions), start
+    while i < len(lines):
+        if i in regions:
+            i = regions[i] + 1
             continue
-        starts = [(line.find(a), a, b) for a, b in (("<!--", "-->"), ("%%", "%%")) if a in line]
-        if not starts:
-            return out + line, None
-        at, mark, close = min(starts)
-        out, line, open_mark = out + line[:at], line[at + len(mark):], close
-    return out, open_mark
+        fence = FENCE_LINE.match(lines[i])
+        if fence:
+            i = fence_end(lines, i, fence.group(1)) + 1
+            continue
+        col, kept = 0, ""
+        while m := OPENERS.search(lines[i], col):
+            mark, kept = m.group(0).lower(), kept + lines[i][col:m.start()]
+            if mark[0] == "`":
+                ends = [r.end() for r in re.finditer(r'`+', lines[i][m.end():]) if len(r.group(0)) == len(mark)]
+                col = m.end() + (ends[0] if ends else 0)
+                kept += lines[i][m.start():col]
+                continue
+            to = closes(lines, i, m.end(), mark, re.match(r'^ {0,3}$', lines[i][:m.start()]) is not None, stops)
+            words = mark not in ("<!--", "%%")                        # `<pre>` and `$$` hold what a reader sees
+            if to is None or (words and to[0] == i):
+                col, kept = (m.end() if to is None else to[1]), kept + lines[i][m.start():m.end() if to is None else to[1]]
+                continue
+            if to[0] > i:
+                seen[i] = kept + (lines[i][m.start():] if words else "")
+                inside.update(range(i + 1, to[0] + 1))
+                for k in range(i + 1, to[0]):
+                    seen[k] = lines[k] if words else ""
+                i, kept = to[0], lines[to[0]][:to[1]] if words else ""
+            col = to[1]
+        seen[i] = kept + lines[i][col:]
+        i += 1
+    return inside, seen
 
 
 def check_out_of_bounds(f: str, lines: list[str], start: int, regions: list[tuple[int, int, bool]]) -> None:
@@ -1338,7 +1385,8 @@ def check_out_of_bounds(f: str, lines: list[str], start: int, regions: list[tupl
         regions: The records regions, as `records_regions` gives them.
     """
     ends = {r[0]: r[1] for r in regions}
-    open_mod, past, comment, in_run, i = None, None, None, False, start
+    inside, seen = seen_lines(lines, start, ends)
+    open_mod, past, in_run, i = None, None, False, start
 
     def say(n: int) -> None:
         """Warns at one line.
@@ -1353,8 +1401,8 @@ def check_out_of_bounds(f: str, lines: list[str], start: int, regions: list[tupl
         if i in ends:
             past, in_run, i = None, False, ends[i] + 1
             continue
-        ln, was_comment = lines[i], comment
-        fence = None if was_comment else FENCE_LINE.match(ln)
+        ln, hidden = lines[i], i in inside
+        fence = None if hidden else FENCE_LINE.match(ln)
         if fence:
             k = fence_end(lines, i, fence.group(1))
             m = k + 1
@@ -1368,11 +1416,10 @@ def check_out_of_bounds(f: str, lines: list[str], start: int, regions: list[tupl
                 say(i)
             in_run, i = False, (m if has_id else k) + 1
             continue
-        seen, comment = without_comments(ln, comment)
-        if not seen.strip():
+        if not seen[i].strip():
             in_run, i = False, i + 1
             continue
-        mm = None if was_comment else CALLOUT_LINE.match(ln)
+        mm = None if hidden else CALLOUT_LINE.match(ln)
         if mm:
             kind, in_run = mm.group(1).lower(), False
             w = callout_words(kind, mm.group(2))
@@ -1387,7 +1434,7 @@ def check_out_of_bounds(f: str, lines: list[str], start: int, regions: list[tupl
                 say(i)
             i = claim_end(kind, lines, i) if past else body_end(lines, i)
             continue
-        if re.match(r'^ {0,3}\[\^[A-Za-z0-9][A-Za-z0-9_.:-]*\]:', ln) and not was_comment:
+        if re.match(r'^ {0,3}\[\^[A-Za-z0-9][A-Za-z0-9_.:-]*\]:', ln) and not hidden:
             in_run, i = False, i + 1
             while i < len(lines) and re.match(r'^[ \t]+\S', lines[i]):
                 i += 1
@@ -2079,7 +2126,8 @@ def check_format(f: str, text: str, fm: dict[str, str], folder: str | None = Non
             # in place, and read in turn); a callout outside every activity holds text
             activity = section == "content" and (in_act or implicit)
             reads = (kind == "group" and section == "content" and (in_act or not (open_mod or (not (seen_activity or any_module) and not implicit)))
-                     or activity and kind not in QUESTION_KINDS and holds_blocks(lines, i))
+                     or activity and kind not in QUESTION_KINDS and (kind in KIND_SETTINGS or not (mm.group(2) or "").strip())
+                     and holds_blocks(lines, i))
             if reads:
                 end = body_end(lines, i)
                 for k in range(i + 1, end):
