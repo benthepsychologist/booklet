@@ -3,6 +3,8 @@
 //   2. Screens: which empty ones are kept, and which lines of hyphens break a page.
 //   3. Link definitions, a link to a heading in a hidden activity, a file whose modules hold no activity, two activities of one id.
 //   4. Comments (`%%`) beside fences, with saved answers in the file.
+//
+// Effects: none
 // Run: npm run build && node test/compile-shapes.test.js
 const C=require("../compile/compile.js"),E=require("../compile/renderer.js");
 process.env.PLAYWRIGHT="/nonexistent/playwright-core";
