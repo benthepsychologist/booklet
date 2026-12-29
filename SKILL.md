@@ -238,6 +238,10 @@ Write one booklet line for each question (section 6) where `my-question` stands.
   modules.)
 - **Module end line.** Write `> [!module|my-module end]` with no title. Any words
   after `end]` are for whoever edits the file and are never shown.
+  **Write nothing for the reader after it** and before the next module,
+  activity, data or records line: a paragraph, a heading, a callout or a
+  question there is out of bounds, so it is never drawn, and the linter warns.
+  Put it in an activity.
 - **Notes for whoever edits the file** go in an HTML comment (`<!-- … -->`),
   which is never drawn.
 - **`media-from`** (optional, in the front matter) **declares** the origins a
@@ -880,6 +884,11 @@ between paragraphs for a new one. Section 4 says what a heading does.
   Outside an activity (in an opening) a group holds Markdown only. A question
   in a folded group is still answered and kept; the fold opens once it holds an
   answer.
+
+  In an activity a callout of any other kind (a note, a tip) holds the same
+  things, written the same way. **Use a group for a question or a query view all
+  the same:** the web page reads them only in a group, and draws them in any
+  other callout as text or code.
 - **A citation is an ordinary footnote** — `[^id]` in the text, and its
   definition anywhere in the file:
 
@@ -904,9 +913,8 @@ between paragraphs for a new one. Section 4 says what a heading does.
 - **Showing what was kept** — a `booklet query` block, in the prose of one
   activity, shows what the reader kept in another activity **of the same
   module**. Put it in the activity's own text, or in a group in the activity
-  (it is drawn there, folded or not). In any other callout (a note, a tip, a
-  group outside an activity) a query view is not read, by design (a callout
-  holds Markdown; only a group in an activity holds blocks): it is drawn as
+  (it is drawn there, folded or not). Outside every activity (in an opening) a
+  callout holds Markdown only, a group too: a query view in one is drawn as
   code, and the linter warns. It is read-only and takes no answer. The kind goes on the fence
   line and every setting is a `key: value` line:
 
@@ -1469,8 +1477,9 @@ nothing about what only a writer knows, so keep the media and `listen` items of 
 | a query with a bad `as:`, `limit:` or `summary:` | `the query's `as: x` is not one of cards, table, list, tiles, bars, line` / `must be a positive whole number, or a number of days` / `must be `on`` | use one of the six views; a whole number from 1 or `7 days`; `summary: on` |
 | a query with a setting it does not take | `a query has no setting 'x' (it takes from, as, fields, …)` | use the listed keys; a warning `does not draw` means the view ignores that key |
 | a query with a bad `from:` | `the query's `from: x` names no activity, question or data block in this file` (or `is in another module`, or `keeps no entries`) | name an activity that is `repeat`, a question, or a `booklet data` block, in the same module |
-| a query view inside a callout that holds Markdown only (a note, any other kind but a group, or a group outside an activity) | `warn line N: a query view inside a callout (here a `[!note]`) is not read: that callout holds Markdown only, so a renderer draws the `booklet query` block as code …` | put the query in a group in an activity, or in the activity's own text |
-| a question or another Booklet line inside a callout that holds Markdown only (the same callouts) | `warn line N: a `[!text]` line inside a `[!note]` is drawn as text, not read: only a `[!group]` in an activity holds Booklet lines …` | put it in a group in an activity, or outside the callout |
+| anything a reader would see after a module's end line, before the next module, activity, data or records line | `warn line N: this stands after the end of the module 'x', outside every module and activity, so it is not drawn …` | move it into an activity |
+| a query view inside a callout outside every activity (in a module's opening or the booklet's; a group too) | `warn line N: a query view inside a callout (here a `[!note]`) is not read: a callout outside every activity holds Markdown only, so a renderer draws the `booklet query` block as code …` | put the query in an activity |
+| a question or another Booklet line inside a callout outside every activity | `warn line N: a `[!text]` line inside a `[!note]` is drawn as text, not read: a callout holds Booklet lines only in an activity …` | put it in an activity, or outside the callout |
 | a question, a query or another Booklet line in a callout in a data section | `warn line N: this is inside a `[!group]` in a data section, which is not drawn …` | put it in a group in an activity |
 | a `module`, `activity`, `tab`, `page`, `row`, `data` or `records` line inside a group | `line N: a `[!tab]` line cannot go inside a group, so a renderer ignores it …` | move it out of the group |
 | a `menu:` naming no menu | `` `menu:x` names no menu in this file`` | write the `> [!menu|x]` line and its bulleted list, or fix the id |
