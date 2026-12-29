@@ -21,14 +21,26 @@ const PARSE = new Set(["parse.ts", "lines.ts", "linter-tables.ts", "references.t
 /** The parse's own patterns, by name. */
 const PATTERN_NAMES = new Set(["CALLOUT_LINE", "CALLOUT_ANY", "FENCE_OPEN", "FENCE_CLOSE", "BLOCK_ID_LINE", "THEMATIC_BREAK", "LINE_PATTERNS"]);
 /** Lines that say what a note's lines are: a fence, a callout and its body, a list item, front matter and the records marks. */
-const MARKED = ["```js", "```", "~~~", "~~~~ js", "> [!tip] T", ">[!tip]", "> [!records]", "> quoted", "- item", "* item", "+ item", "  - item", "1. item", "2) item", "---", "%%"];
+const MARKED = [
+	"```js", "```", "~~~", "~~~~ js", "```booklet query", "```booklet answers", "``` query", "```booklet-query",
+	"> [!tip] T", ">[!tip]", "> [!tip]- T", "> [!tip|wide] T", "> [!group]", "> [!choice|c] C", "> [!text|t] T", "> [!hint] H", "> [!page] P", "> [!row|end]",
+	"> [!module|m] M", "> [!module|m end]", "> [!activity|a] A", "> [!tab|t] T", "> [!data|d] D", "> [!records]", "> [!records|m] M", "> > [!tip] T", "> quoted",
+	"- item", "* item", "+ item", "  - item", "- [ ] task", "- [x] task", "1. item", "2) item", "---", "%%",
+];
 /** Lines that say nothing of the kind: a pattern that takes one of these too asks something else. */
-const PLAIN = ["", " ", "  indented words", "Words here.", "Words with `code`, **bold**, 50%% - a dash, a > b, 1.5 and [!x].", "12", "2026-01-02", "a-b", "a--b-", "-a", "(x)", '"q"', "#x", "/a/b", "a: b"];
-/** The marks a line may be asked for as a plain string. */
-const MARKS = new Set(["```", "~~~", "> [!", ">[!", "[!", ">", "> ", "- ", "* ", "+ ", "---", "%%"]);
-const ASKS = new Set(["startsWith", "endsWith", "indexOf", "includes", "has", "split"]);
+const PLAIN = ["", " ", "  indented words", "Words here.", "See [this] and [that](x).", "Words with `code`, **bold**, 50%% - a dash, a > b and 1.5.", "12", "2026-01-02", "a-b", "a--b-", "(x)", '"q"', "#x", "/a/b", "a: b"];
+/** A mark that a line may be asked for as a plain string: one of these, or a string that begins with a longer one. */
+const MARKS = new Set([">", "> ", "- ", "* ", "+ ", "[!", "%%"]);
+const isMark = (text) => MARKS.has(text) || /^(?:```|~~~|> ?\[!|\[![a-z]|---$|- \[)/.test(text);
+/** Marks of one character, which say something of a line only as its first. */
+const FIRST = new Set(["`", "~", "-", "*", "+"]);
+const ASKS = new Set(["startsWith", "endsWith", "indexOf", "lastIndexOf", "includes", "has", "split"]);
+const PATTERN_ASKS = new Set(["match", "matchAll", "search"]);
 
-/** A pattern written in the source as a literal or as `new RegExp("...")`, else null. */
+/** The name of the method that a node is an argument of, or "". */
+const methodOf = (n) => (ts.isCallExpression(n.parent) && n.parent.arguments.includes(n) && ts.isPropertyAccessExpression(n.parent.expression) ? n.parent.expression.name.text : "");
+
+/** A pattern written in the source as a literal, as `new RegExp("...")` or as the string given to `match` or `search`, else null. */
 function patternOf(n) {
 	const made = (source, flags) => {
 		try {
@@ -38,15 +50,25 @@ function patternOf(n) {
 		}
 	};
 	if (ts.isRegularExpressionLiteral(n)) return made(n.text.slice(1, n.text.lastIndexOf("/")), n.text.slice(n.text.lastIndexOf("/") + 1));
-	if (!ts.isStringLiteralLike(n) || !(ts.isNewExpression(n.parent) || ts.isCallExpression(n.parent))) return null;
-	return n.parent.expression.getText() === "RegExp" && n.parent.arguments[0] === n ? made(n.text, "") : null;
+	if (!ts.isStringLiteralLike(n)) return null;
+	if (PATTERN_ASKS.has(methodOf(n))) return made(n.text, "");
+	const p = n.parent;
+	return (ts.isNewExpression(p) || ts.isCallExpression(p)) && p.expression.getText() === "RegExp" && p.arguments[0] === n ? made(n.text, "") : null;
 }
 
-/** Is the string compared with something, or looked for in it? */
+/** Is the string compared with something, looked for in it, or given a name to be asked for by? */
 function isAsked(n) {
 	const p = n.parent;
 	if (ts.isBinaryExpression(p)) return /^[!=]==?$/.test(p.operatorToken.getText());
-	return ts.isCaseClause(p) || ts.isArrayLiteralExpression(p) || (ts.isCallExpression(p) && ts.isPropertyAccessExpression(p.expression) && ASKS.has(p.expression.name.text));
+	return ts.isCaseClause(p) || ts.isArrayLiteralExpression(p) || (ts.isVariableDeclaration(p) && p.initializer === n) || ASKS.has(methodOf(n));
+}
+
+/** Is the string compared with the first character of something, or asked for at its start? */
+function isAskedFirst(n) {
+	if (methodOf(n) === "startsWith") return true;
+	const p = n.parent;
+	if (!ts.isBinaryExpression(p) || !/^[!=]==?$/.test(p.operatorToken.getText())) return false;
+	return /(?:\[0\]|\.(?:charAt|at)\(0\))$/.test((p.left === n ? p.right : p.left).getText());
 }
 
 /** What in a source file reads a line's mark for itself, as it is written there: a pattern of the parse by name, a pattern that takes a marked line and no plain one, a mark asked for as a string. */
@@ -54,7 +76,7 @@ function readsMarks(name, source) {
 	const found = [];
 	const visit = (n) => {
 		const re = patternOf(n);
-		if (re ? MARKED.some((l) => re.test(l)) && !PLAIN.some((l) => re.test(l)) : ts.isStringLiteralLike(n) && MARKS.has(n.text) && isAsked(n)) found.push(n.getText());
+		if (re ? MARKED.some((l) => re.test(l)) && !PLAIN.some((l) => re.test(l)) : ts.isStringLiteralLike(n) && ((isMark(n.text) && isAsked(n)) || (FIRST.has(n.text) && isAskedFirst(n)))) found.push(n.getText());
 		else if (ts.isIdentifier(n) && PATTERN_NAMES.has(n.text) && !ts.isImportSpecifier(n.parent)) found.push(n.text);
 		ts.forEachChild(n, visit);
 	};
@@ -65,8 +87,8 @@ function readsMarks(name, source) {
 /** What the other engine files may hold of that, as it is written there, each with why it is no second reading of a note. */
 const MAY = {
 	"blocks.ts": {
-		why: "finds headings, list items and fences in the words of one block that is being moved or pasted, and fences a pasted run",
-		holds: ["\">\"", String.raw`/^ {0,3}-+[ \t]*$/`, String.raw`/^[ \t]*(?:[-*+]|\d+[.)])[ \t]/`, "/^[ \\t]*(`{3,}|~{3,})(.*)$/", String.raw`/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]/`],
+		why: "reads the words of one block (its headings, lists, figures and footnotes) as it is drawn, moved or pasted",
+		holds: ["\">\"", String.raw`/^ {0,3}-+[ \t]*$/`, String.raw`/^[ \t]*(?:[-*+]|\d+[.)])[ \t]/`, "/^[ \\t]*(`{3,}|~{3,})(.*)$/", String.raw`/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]/`, "\"`\""],
 	},
 	"design-catalogue.ts": {
 		why: "asks whether a template's own text shows a picture or a fence",
@@ -86,7 +108,7 @@ const MAY = {
 	},
 	"design-options.ts": {
 		why: "edits the list lines of one question the tree found",
-		holds: ["/^( *)([-*+])( +)(.*)$/", "/^( *)([0-9]+)([.)])( +)(.*)$/"],
+		holds: [String.raw`/^[ \t]*[-*+][ \t]+\[[ xX]\][ \t]+/`, String.raw`/^( *)([-*+])( +)\[( |x|X)\]( +)(.*)$/`, "/^( *)([-*+])( +)(.*)$/", "/^( *)([0-9]+)([.)])( +)(.*)$/"],
 	},
 	"design-parts.ts": {
 		why: "takes the `>` off the lines of one description the tree found",
@@ -97,11 +119,11 @@ const MAY = {
 		holds: [String.raw`/^ {0,3}([*_-])([ \t]*\1){2,}[ \t]*$/`, "/^ {0,3}>/", String.raw`/^ {0,3}[-+*]([ \t]|$)/`, String.raw`/^ {0,3}\d{1,9}[.)]([ \t]|$)/`, String.raw`/^([ \t]*)[-+*]([ \t])/`],
 	},
 	"editor-line.ts": {
-		why: "takes the `>` marks off one line to reach the callout words the parse reads",
-		holds: [String.raw`/^>[ \t]?/`, "\">\""],
+		why: "takes the `>` marks off one line to reach the callout words the parse reads, and keeps a title from reading as a fold mark",
+		holds: [String.raw`/^>[ \t]?/`, "\">\"", "/^[+-]/"],
 	},
 	"editor-place.ts": {
-		why: "walks up the `>` lines round the cursor, asking the parse which of them is the group's line",
+		why: "walks the `>` lines round the cursor to the group they belong to; the parse says which line is a callout's and what kind",
 		holds: ["\">\"", "\">\""],
 	},
 	"editor-scan.ts": {
@@ -110,10 +132,10 @@ const MAY = {
 	},
 	"gate.ts": {
 		why: "makes one piece of Markdown safe to show, after the parse has given it",
-		holds: ["/^( {0,3})(`{3,}|~{3,})(.*)$/", "/^[ \\t]*(`{3,}|~{3,})[ \\t]*$/", "/^ {0,3}(<!--|%%)/", String.raw`/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]/`, "\"%%\"", "\">\"", "\">\""],
+		holds: ["/^( {0,3})(`{3,}|~{3,})(.*)$/", "/^[ \\t]*(`{3,}|~{3,})[ \\t]*$/", "/^ {0,3}(<!--|%%)/", String.raw`/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]/`, "\"%%\"", "\"`\"", "\">\"", "\">\""],
 	},
 	"nav.ts": {
-		why: "makes words plain for a list of contents, and splits one tab's lines into pages at the breaks the parse knows",
+		why: "reads the prose the parse gave: its words for a list of contents, its folded callouts and links, and its pages at the breaks the parse knows",
 		holds: [String.raw`/^ {0,3}(=+|-+)[ \t]*$/`, String.raw`/^(\d{1,9})([.)])(?=\s|$)/`, "\">\"", String.raw`/^(?:>[ \t]?)+/`, String.raw`/^\s*(?:[-*+]|\d+[.)])\s/`],
 	},
 	"reader.ts": {
@@ -122,7 +144,7 @@ const MAY = {
 	},
 	"write.ts": {
 		why: "writes the records region, and keeps the blank lines round the `%%` lines the parse found",
-		holds: ["\"%%\"", "\"%%\"", "\"%%\"", "\"%%\"", "\"%%\"", "\"%%\"", "\"```\""],
+		holds: ["\"> [!records] App record — do not edit below this line\"", "\"%%\"", "\"%%\"", "\"%%\"", "\"%%\"", "\"%%\"", "\"%%\"", "\"```\""],
 	},
 };
 
@@ -143,6 +165,10 @@ test("a file that reads one for itself is found, however it is written", () => {
 		"/^[-*+] /", "/^\\s*[-*]\\s+/", "/^\\s*[-+] /", "/^\\s*(-|\\*|\\+)\\s/", "/^\\s*\\d+\\.\\s/", "/^\\s*[0-9]+\\. /", "/^(\\d+)[.)] /", 'l.startsWith("- ")',
 		'l === "---"', "l === '---'", "l.trimEnd() === `---`", "/^---\\s*$/", "/^-{3}\\s*$/", "/^-{3,}$/",
 		'l.trim() === "%%"', "/^%%\\s*$/", "/^\\s*%%/",
+		"/^> \\[!activity\\b/", "/\\[!(\\w+)(?:\\|([^\\]]*))?\\]/", 'l.startsWith("> [!module")', 'l.includes("[!records")', "/^> \\[!\\w+\\|(\\w+) end\\]/",
+		'l.startsWith("```booklet")', "/^```\\s*query/", "/^```booklet[ \\t]+answers/",
+		"/^\\s*[-*+] \\[[ xX]\\] /", 'l.startsWith("- [ ]")', "/^-/", 'l[0] === "-"', 'l.charAt(0) === "`"',
+		'l.match("^---$")', 'l.search("^```")', 'RegExp("^---$").test(l)', '{ const FENCE = "```"; return l.startsWith(FENCE); }',
 		"CALLOUT_LINE.exec(l)",
 	];
 	for (const p of planted) assert.equal(readsMarks("planted.ts", `const x = (l) => ${p};`).length, 1, p);
