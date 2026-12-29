@@ -1,0 +1,5 @@
+{
+	"extends": "../engine/tsconfig.json",
+	"compilerOptions": { "lib": ["ES2021"], "strict": false, "noImplicitReturns": false, "noUncheckedIndexedAccess": false },
+	"include": ["*.ts"]
+}

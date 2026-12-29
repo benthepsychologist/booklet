@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Every check against ../booklet.html (the core) and against the one-file build of it, and the checks of the engine (engine/).
-# Needs node and python3, and for the engine's checks its packages (`npm ci` in this folder); the page's checks need no install.
+# Needs node and python3, and the packages and build of this folder (`npm ci`, then `npm run build`) for the checks of the
+# engine (engine/), the drawing (web/) and the compiler; the page's own checks need neither.
 # Exits 1 if ANY check fails, so a person or CI can trust the exit code. A check
 # that fails prints its whole output, not just the last line.
 # Every test/*.test.js is found and run without being listed here. At the end it
