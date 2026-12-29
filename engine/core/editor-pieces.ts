@@ -5,8 +5,8 @@
  * Plain TypeScript: nothing here imports Obsidian.
  */
 import { PIECE_SOURCES, type PieceSource } from "./pieces-table";
-import { LP } from "./editor-patterns";
 import { scan } from "./editor-scan";
+import { calloutKinds } from "./parse";
 
 export type PieceGroup = PieceSource["group"];
 
@@ -29,15 +29,10 @@ export const PIECE_GROUPS: readonly { id: PieceGroup; title: string }[] = [
 ];
 
 function holds(text: string): { kinds: string[]; views: string[]; front: boolean } {
-	const kinds: string[] = [];
 	const views: string[] = [];
 	const s = scan(text);
 	const lines = text.split("\n");
-	for (const l of lines) {
-		const m = LP.CALLOUT_LINE.exec(l.replace(/^(?:>[ \t]?)+(?=>)/, ""));
-		const k = (m?.[1] ?? "").toLowerCase();
-		if (k && !kinds.includes(k)) kinds.push(k);
-	}
+	const kinds = calloutKinds(lines);
 	for (const it of s.items) {
 		if (it.type !== "fence" || !/^booklet[ \t]+query\b/i.test(it.info ?? "")) continue;
 		const body = lines.slice(it.line + 1, it.end ?? it.line + 1);

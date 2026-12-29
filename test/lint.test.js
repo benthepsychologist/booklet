@@ -306,10 +306,10 @@ for(const name of ["lint-theme-ok","lint-row-ok","lint-tone-ok","theme-and-rows.
   chk(`${what}: one error, as no marker`,r.status===1&&r.errors.length===1&&/front matter must say `booklet: "0\.21"`.*a marker is a 0\.x version/.test(r.errors[0]||"")&&r.warns.length===0,r.out);}
 }
 
-{// 0.15: a group in an activity holds blocks, read as the file is with one `>` less: a query view there is read as one, and
- // linted. In any other callout's body (a note, a tip, a hint, a group in a module's opening) a query view is not yet
- // supported: a renderer draws the block as code, so the linter warns, naming the block's line; one in the activity's own
- // text, or one shown as an example in a fence inside a callout, is no warning
+{// A callout in an activity holds blocks, read as the file is with one `>` less: a query view there is read as one, and
+ // linted. Outside every activity (a module's opening) a callout holds text: a renderer draws the query block as code, so the
+ // linter warns, naming the block's line; one in the activity's own text, or one shown as an example in a fence inside a
+ // callout, is no warning
  const Q="```booklet query\nfrom: log\nfields: hours\n```";
  const file=fold=>`---\nbooklet: "0.21"\ntitle: Q\nlang: en\n---\n\n> [!module|m] M\n\n> [!activity|log repeat] Log\n\n`+
    `> [!number|hours min:0 max:24] Hours slept\n\n> [!activity|look] Look\n\n${Q}\n\n${fold}\n\n> [!module|m end] End\n`;
@@ -321,10 +321,11 @@ for(const name of ["lint-theme-ok","lint-row-ok","lint-tone-ok","theme-and-rows.
  const gb=run(file(quote("> [!group]- More","```booklet query\nfrom: nothing-here\n```")));
  chk("...and linted as one: a `from:` that names nothing is an error at its line",gb.status===1&&gb.errors.length===1&&new RegExp(`line ${gb.at}: `).test(gb.errors[0]||""),gb.out);
  const n=run(file(quote("> [!note] A note",Q)));
- chk("a query view in any other callout's body (a note): one warning, at the block's line, that it is not read, as a callout holds Markdown only and is drawn as code",
-   n.status===0&&n.errors.length===0&&n.warns.length===1&&new RegExp(`line ${n.at}: a query view inside a callout \\(here a \`\\[!note\\]\`\\) is not read: that callout holds Markdown only, so a renderer draws the \`booklet query\` block as code`).test(n.warns[0]||""),n.out);
+ chk("a query view in a note in an activity is read as one: no warning",n.status===0&&/0 errors · 0 warnings/.test(n.out),n.out);
+ const nb=run(file(quote("> [!note] A note","```booklet query\nfrom: nothing-here\n```")));
+ chk("...and linted as one: a `from:` that names nothing is an error at its line",nb.status===1&&nb.errors.length===1&&new RegExp(`line ${nb.at}: `).test(nb.errors[0]||""),nb.out);
  const deep=run(file(quote("> [!group] Outer","> [!tip] Inner\n"+Q.split("\n").map(l=>"> "+l).join("\n"))));
- chk("...and in a callout inside a group",deep.errors.length===0&&deep.warns.length===1&&new RegExp(`line ${deep.at}: .*here a \`\\[!tip\\]\``).test(deep.warns[0]||""),deep.out);
+ chk("...and in a callout inside a group",deep.status===0&&/0 errors · 0 warnings/.test(deep.out),deep.out);
  const open=run(`---\nbooklet: "0.21"\ntitle: Q\nlang: en\n---\n\n> [!module|m] M\n\n${quote("> [!group]- In the opening",Q)}\n\n> [!activity|log repeat] Log\n\n> [!number|hours] Hours\n\n> [!module|m end] End\n`);
  chk("...and in a group in a module's opening, which holds text",open.errors.length===0&&open.warns.length===1&&new RegExp(`line ${open.at}: .*here a \`\\[!group\\]\``).test(open.warns[0]||""),open.out);
  const shown=run(file(quote("> [!note]- How to write one","````markdown\n"+Q+"\n````")));
@@ -332,9 +333,8 @@ for(const name of ["lint-theme-ok","lint-row-ok","lint-tone-ok","theme-and-rows.
  const top=run(file("Words."));
  chk("a query view in the activity's own text is no warning",top.status===0&&/0 errors · 0 warnings/.test(top.out),top.out);}
 
-{// 0.15: a group in an activity holds Booklet lines, written with one more `>`; they are linted as any others. Structure
- // (a module, activity, tab, row, data or records line) cannot go in a group. A Booklet line in any other callout is drawn
- // as text, and warned of
+{// A callout in an activity holds Booklet lines, written with one more `>`; they are linted as any others. Structure (a
+ // module, activity, tab, row, data or records line) cannot go in one
  const head=`---\nbooklet: "0.21"\ntitle: G\nlang: en\n---\n\n> [!activity|a] A\n\n`;
  const run=t=>{const f=path.join(require("os").tmpdir(),"lint-group-"+process.pid+".md");fs.writeFileSync(f,head+t);const r=lint(f);fs.unlinkSync(f);return r;};
  const ok=run("> [!group] Step one\n> Some words.\n>\n> > [!choice|q1] Pick?\n> - [ ] A\n> - [ ] B\n>\n> > [!hint]- A hint\n> > Think.\n\n> [!group]- Step two\n> > [!scale|q2] How much?\n>\n> 1. Little\n> 2. Lots\n");
@@ -348,7 +348,7 @@ for(const name of ["lint-theme-ok","lint-row-ok","lint-tone-ok","theme-and-rows.
  const after=run("> [!group] G\n> > [!text|q1] One?\n\n> [!hint]- A hint\n> Words.\n");
  chk("a hint after a group is not its last question's: warned as not directly under a question",after.status===0&&after.warns.length===1&&/this hint is not directly under a question/.test(after.warns[0]||""),after.out);
  const note=run("> [!note] A note\n> > [!text|q1] One?\n");
- chk("a question in a note: one warning, at its line, that it is drawn as text",note.status===0&&note.warns.length===1&&/line 10: a `\[!text\]` line inside a `\[!note\]` is drawn as text, not read/.test(note.warns[0]||""),note.out);
+ chk("a question in a note in an activity is a question: no warning",note.status===0&&/0 errors · 0 warnings/.test(note.out),note.out);
  const rule=run("> [!row]\n\n## One\n\n> [!group] G\n> Words.\n>\n> ***\n>\n> More.\n\n## Two\n\nWords.\n\n> [!row|end]\n");
  chk("a thematic break inside a group is a rule in it, not a page break: the row around it is not cut",rule.status===0&&rule.errors.length===0,rule.out);
  const dat=run("Words.\n\n> [!data]\n\n> [!group] G\n> > [!text|x] X?\n>\n> ```booklet query\n> from: a\n> ```\n");

@@ -96,6 +96,7 @@ export const DESIGN_STRINGS = {
 	"kind.as-written": tr("As written", "Tal como está", "Tel quel"),
 	"card.lines": tr("Its lines in the note", "Sus líneas en la nota", "Ses lignes dans la note"),
 	"card.records": tr("This is the booklet's kept data. This view never writes it.", "Estos son los datos guardados del cuadernillo. Esta vista nunca los modifica.", "Ce sont les données conservées du carnet. Cette vue ne les écrit jamais."),
+	"card.notDrawn": tr("Not drawn: {why}", "No se muestra: {why}", "Non affiché : {why}"),
 	"card.asWritten": tr("This view cannot draw this, so it is shown exactly as it is in the note.", "Esta vista no sabe mostrar esto, así que se ve exactamente como está en la nota.", "Cette vue ne sait pas afficher ceci ; c’est donc montré exactement comme dans la note."),
 	"card.untitled": tr("(no title)", "(sin título)", "(sans titre)"),
 

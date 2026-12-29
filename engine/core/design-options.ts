@@ -22,8 +22,8 @@
  */
 import { applyFormChange } from "./design-form";
 import { parseLine } from "./editor-line";
-import { LP } from "./editor-patterns";
 import { parseBooklet, questionsOf } from "./reader";
+import { bodyEnd } from "./lines";
 
 export type RowsKind = "choice" | "multi" | "menu" | "matrix" | "scale";
 
@@ -145,13 +145,6 @@ const quoted = (line: string): string => `“${line.trim().length > 40 ? `${line
 
 const unshown = (line: string): RowsRefused => refuse(`There is a line under the list that the rows cannot show: ${quoted(line)}. Edit it in the Markdown.`);
 
-/** The index past the first line and the `>` lines of its body (a `> [!` line ends them), as the reader's `bodyEnd`. */
-function headEnd(lines: readonly string[]): number {
-	let k = 1;
-	while (k < lines.length && (lines[k] ?? "").startsWith(">") && !LP.CALLOUT_ANY.test(lines[k] ?? "")) k++;
-	return k;
-}
-
 /**
  * Where the lines that are not the question's list start: a `hint` or a `solution` callout straight under a question is the question's
  * own (design-tree.ts), so its lines, and the blank lines before it, are inside the block's lines. They are kept as written and never
@@ -184,7 +177,7 @@ function read(lines: readonly string[], kind: RowsKind): Rows | RowsRefused {
 	if (p.flags.has("end")) return refuse("This is a closing line, which has no rows.");
 	for (const l of lines) if (l.includes("\t")) return refuse("A line holds a tab, which the rows would not keep as it is.");
 	for (const l of lines) if (l.includes("\r")) return refuse("A line holds a stray carriage return, which the rows would not keep as it is.");
-	const he = headEnd(lines);
+	const he = bodyEnd(lines, 0);
 	const head = lines.slice(0, he);
 	const after = lines.slice(he);
 	const cut = tailAt(after);

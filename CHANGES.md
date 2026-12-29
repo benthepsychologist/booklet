@@ -2,6 +2,14 @@
 
 What changed in each version of the format, newest first. `SPEC.md` states the rules as they are now and carries no history; this file keeps it. Section numbers are those of `SPEC.md`. A version marked "wording only", "drawing only", "the reference renderer only" or "wording and the reference renderer" changed no file: the marker stayed as it was.
 
+## Unreleased (out of bounds, and callouts that hold blocks)
+
+Two rules of format 0.21 say more than they did. The marker stays `booklet: "0.21"`, and no file needs touching.
+
+- **Out of bounds** (section 3). Anything a reader would see after a module's end line and before the next module, activity, data or records line is never drawn and is always reported. The linter warns at each such thing.
+- **A callout in an activity holds blocks** (section 6, "Callouts"). A callout of any kind in an activity holds what a group holds, questions, hints and query views among them; before, only a group did. The linter checks inside it as inside a group. A callout outside every activity still holds Markdown only. The web page does not do this yet (section 13).
+- **The engine reads a note once** (`engine/core/parse.ts`). The reading model, the Design tree and the editing panel are made from one reading, so a block that cannot be drawn (a question with no options, anchors, items or id) is left out of the model, listed with its reason, and marked with that reason in the Design tree. The engine can also read a note without reading its saved answers.
+
 ## Unreleased (renderer, small gaps)
 
 Nothing a file may say has changed: the format stays 0.21. This block closed the eight small gaps `SPEC.md` section 13 listed: four are built (printing a module's tabs, earlier words, and the opening's links and notes), two are ruled by design, one is dropped, and one waits. Section 13 loses the line of every one of them but the one that waits, which is reworded.

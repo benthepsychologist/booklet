@@ -11,7 +11,8 @@
 import { walkRows } from "./editor-guard";
 import { parseLine, setId, strayWords, type Edit, type ParsedLine } from "./editor-line";
 import { LP, settingsOf } from "./editor-patterns";
-import { claimEnd, heldBy, heldWords, keyOf, scan, stateBefore, type HeldBy, type Scan, type Scope } from "./editor-scan";
+import { heldBy, heldWords, keyOf, scan, stateBefore, type HeldBy, type Scan, type Scope } from "./editor-scan";
+import { anchorLine, claimEnd, taskMark, unquote1 } from "./parse";
 import { parseBooklet } from "./reader";
 import { removeMember, scanJson, splice, type JsonMember } from "./json-edit";
 import type { DataRow } from "./data";
@@ -325,7 +326,7 @@ export interface OptionList {
 const quoteCount = (s: string): number => (s.match(/>/g) ?? []).length;
 const stripQuotes = (line: string, n: number): string => {
 	let out = line;
-	for (let k = 0; k < n; k++) out = out.replace(/^>[ \t]?/, "");
+	for (let k = 0; k < n; k++) out = unquote1(out);
 	return out;
 };
 
@@ -346,13 +347,15 @@ export function optionsAt(doc: string, cursor: number, s: Scan = scan(doc)): Opt
 		const end = j + claimEnd(p.kind, rest, 0);
 		if (cursor >= end) return null;
 		const items: OptionItem[] = [];
-		const pattern = p.kind === "scale" ? LP.NUMBERED : LP.TASK;
 		for (let k = j + 1; k < end; k++) {
 			const l = rest[k - j] ?? "";
-			const m = pattern.exec(l);
-			if (!m) continue;
-			const text = p.kind === "scale" ? (m[2] ?? "") : l.slice(m[0].length);
-			items.push({ line: k, position: p.kind === "scale" ? Number(m[1]) : items.length + 1, text, end: k });
+			if (p.kind === "scale") {
+				const a = anchorLine(l);
+				if (a) items.push({ line: k, position: a.n, text: a.text, end: k });
+				continue;
+			}
+			const mark = taskMark(l);
+			if (mark !== null) items.push({ line: k, position: items.length + 1, text: l.slice(mark.length), end: k });
 		}
 		items.forEach((it, i) => (it.end = (items[i + 1]?.line ?? end) - 1));
 		return items.length ? { head: j, kind: p.kind, id: p.id, items } : null;

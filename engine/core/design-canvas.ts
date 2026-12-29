@@ -19,7 +19,7 @@
 import { pageTree, walkDesign, type DesignKind, type DesignNode, type PageEntry } from "./design-tree";
 import { addPosition, ancestorsOf, canPlacePiece, needsOf, positionIn, type DesignPosition, type PlaceKind, type PlaceResult } from "./design-places";
 import { crumbOf, nameOf, type Level } from "./design-model";
-import { frontMatterOf, kvLine } from "./reader";
+import { kvLine, parseNote } from "./parse";
 import type { Piece } from "./editor-pieces";
 
 // ---------------------------------------------------------------- the page a selection draws
@@ -100,7 +100,7 @@ export const KIND_WORDS: Readonly<Partial<Record<DesignKind, string>>> = {
 
 /** The booklet's `title:` as written in the front matter, or "". */
 export function bookletTitleOf(text: string): string {
-	const head = frontMatterOf(text.split("\n")).head ?? [];
+	const head = parseNote(text).head ?? [];
 	for (const l of head) {
 		const kv = kvLine(l.replace(/\r$/, ""));
 		if (kv && kv[0] === "title") return kv[1];

@@ -1,71 +1,9 @@
 /*
- * The records region (SPEC section 8): where it is, and what its blocks say.
- * Found the way booklet.html's splitItems and lint-booklet.py's records_regions find it, and read the
- * way booklet.html's onRecordFence reads it: answers, drafts and entries, each block on its own.
+ * The records region (SPEC section 8): what its blocks say, read the way booklet.html's onRecordFence reads them: answers, drafts
+ * and entries, each block on its own. Where the region is and which of its lines are what is the parse's (parse.ts).
  */
-import { CALLOUT_ANY, CALLOUT_LINE, FENCE_OPEN, bodyEnd, calloutWords, fenceEnd, isBlank, settingProblems } from "./lines";
-
-export interface Region {
-	/** First line: the `%%` before the records line, or the records line itself. */
-	start: number;
-	/** Last line: the closing `%%`, or the file's last line when nothing closes it. */
-	end: number;
-	openedByPercent: boolean;
-	closed: boolean;
-	/** The first records line of the region. */
-	recordsLine: number;
-}
-
-const RECORDS_AFTER_PERCENT = /^>[ \t]?\[!records\b/i;
-
-/**
- * Every records region from line `from` on. Fenced code is skipped first, so a `%%` or a records
- * line inside a fence is never one. A second region (two files pasted together) is found as well.
- */
-export function findRegions(lines: readonly string[], from: number): Region[] {
-	const regs: Region[] = [];
-	let rs: number | null = null;
-	let via = false;
-	let recAt = -1;
-	for (let i = from; i < lines.length; i++) {
-		const ln = lines[i] ?? "";
-		const f = FENCE_OPEN.exec(ln);
-		if (f && f[1]) {
-			i = fenceEnd(lines, i, f[1]);
-			continue;
-		}
-		if (ln.trim() === "%%") {
-			if (rs !== null) {
-				regs.push({ start: rs, end: i, openedByPercent: via, closed: true, recordsLine: recAt });
-				rs = null;
-			} else {
-				let j = i + 1;
-				while (j < lines.length && isBlank(lines[j])) j++;
-				if (j < lines.length && RECORDS_AFTER_PERCENT.test(lines[j] ?? "")) {
-					rs = i;
-					via = true;
-					recAt = j;
-				}
-			}
-			continue;
-		}
-		const m = CALLOUT_LINE.exec(ln);
-		if (m && m[1] && m[1].toLowerCase() === "records" && rs === null) {
-			rs = i;
-			via = false;
-			recAt = i;
-		}
-	}
-	if (rs !== null) regs.push({ start: rs, end: lines.length - 1, openedByPercent: via, closed: false, recordsLine: recAt });
-	return regs;
-}
-
-/** Which lines are inside a records region. */
-export function regionMask(n: number, regions: readonly Region[]): boolean[] {
-	const mask = new Array<boolean>(n).fill(false);
-	for (const r of regions) for (let k = r.start; k <= r.end && k < n; k++) mask[k] = true;
-	return mask;
-}
+import { settingProblems } from "./lines";
+import { recordItems, type Region } from "./parse";
 
 /** A records line inside a region: `> [!records]` or `> [!records|id] Title`. */
 export interface RecordsLine {
@@ -178,8 +116,11 @@ function own(o: Record<string, unknown>): Record<string, unknown> {
 	return out;
 }
 
+/** What a reading that never opens the records holds in their place. */
+export const noRecords = (regions: Region[]): RecordsRead => ({ regions, recordsLines: [], blocks: [], answers: nullMap(), drafts: nullMap(), entries: nullMap(), problems: [] });
+
 /** Reads every region: its records lines, its blocks (each parsed on its own), and the merged answers, drafts and entries. */
-export function readRecords(lines: readonly string[], from: number, ctx: RecordsContext, regions = findRegions(lines, from)): RecordsRead {
+export function readRecords(lines: readonly string[], ctx: RecordsContext, regions: Region[]): RecordsRead {
 	const recordsLines: RecordsLine[] = [];
 	const blocks: RecordBlock[] = [];
 	const problems: string[] = [];
@@ -190,21 +131,14 @@ export function readRecords(lines: readonly string[], from: number, ctx: Records
 		const closeGroup = (last: number) => {
 			if (current) current.groupEnd = last;
 		};
-		for (let i = r.start; i <= r.end; i++) {
-			const ln = lines[i] ?? "";
-			if (isBlank(ln)) continue;
-			if (ln.trim() === "%%" && ((i === r.start && r.openedByPercent) || (i === r.end && r.closed))) continue;
-			const f = FENCE_OPEN.exec(ln);
-			if (f && f[1]) {
-				const k = fenceEnd(lines, i, f[1]);
-				const end = Math.min(k, lines.length - 1);
-				const info = (f[2] ?? "").trim();
+		for (const item of recordItems(lines, r)) {
+			if (item.type === "fence") {
+				const i = item.start;
+				const { info, code, raw, end, closed } = item;
 				const words = info.split(/\s+/);
 				const isBooklet = /^booklet$/i.test(words[0] ?? "");
 				const what = isBooklet ? (words[1] ?? "").toLowerCase() : "";
 				const name = words[2] ?? "";
-				const code = lines.slice(i + 1, k).join("\n");
-				const raw = lines.slice(i, end + 1).join("\n");
 				let value: Record<string, unknown> | undefined;
 				if (isBooklet && (what === "answers" || what === "entries" || what === "draft")) {
 					if (what !== "answers" && !name) problems.push(`${at(i)}: the booklet ${what} block names no activity, so it is kept as written and not read.`);
@@ -219,28 +153,19 @@ export function readRecords(lines: readonly string[], from: number, ctx: Records
 				} else if (!isBooklet || !["sync", "answers", "entries", "draft"].includes(what)) {
 					problems.push(`${at(i)}: a block inside the records section that is not a record is kept as written.`);
 				}
-				blocks.push({ region: ri, start: i, end, closed: k < lines.length, info, what, name, scope, value, code, raw });
-				i = end;
-				continue;
-			}
-			const m = CALLOUT_LINE.exec(ln);
-			if (m && m[1] && m[1].toLowerCase() === "records") {
+				blocks.push({ region: ri, start: i, end, closed, info, what, name, scope, value, code, raw });
+			} else if (item.type === "records") {
+				const i = item.line;
 				closeGroup(i - 1);
-				const w = calloutWords("records", m[2]);
-				problems.push(...settingProblems("records", w, at(i)));
-				scope = scopeOfRecordsId(w.id, ctx);
-				if (scope === null) problems.push(`${at(i)}: the records line names "${w.id ?? ""}", which is no module of this file, so its records are kept and not read.`);
-				current = { line: i, groupEnd: r.end, region: ri, id: w.id, scope };
+				const w = item.words;
+				const id = w.id;
+				problems.push(...settingProblems("records", { ...w, flags: new Set(w.flags), set: { ...w.set } }, at(i)));
+				scope = scopeOfRecordsId(id, ctx);
+				if (scope === null) problems.push(`${at(i)}: the records line names "${id ?? ""}", which is no module of this file, so its records are kept and not read.`);
+				current = { line: i, groupEnd: r.end, region: ri, id, scope };
 				recordsLines.push(current);
-				i = bodyEnd(lines, i) - 1;
-				continue;
-			}
-			if (CALLOUT_ANY.test(ln)) {
-				problems.push(`${at(i)}: a line inside the records section that is not a record is kept as written.`);
-				i = bodyEnd(lines, i) - 1;
-				continue;
-			}
-			problems.push(`${at(i)}: text inside the records section is kept as written and not read.`);
+			} else if (item.type === "callout") problems.push(`${at(item.line)}: a line inside the records section that is not a record is kept as written.`);
+			else problems.push(`${at(item.line)}: text inside the records section is kept as written and not read.`);
 		}
 		closeGroup(r.end);
 	});

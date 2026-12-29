@@ -18,7 +18,7 @@ import { renameId, settingsModel } from "./editor-actions";
 import { LINTER_TABLES } from "./linter-tables";
 import { parseLine, removeWord, setFlag, setId, setTitle, setValue, type Edit } from "./editor-line";
 import { blockLines, changeLines, whyUnchangeable, type OpResult } from "./design-ops";
-import { kvLine } from "./reader";
+import { frontMatterOf, kvLine } from "./parse";
 import type { DesignNode } from "./design-tree";
 
 export type FormField =
@@ -221,14 +221,9 @@ interface FrontKey {
 
 /** The front matter's keys, in order, and the index of the closing `---` (-1 when there is none); `open` is false when the lines do not open with `---`. */
 function frontKeys(lines: readonly string[]): { open: boolean; close: number; keys: FrontKey[] } {
-	if (noCr(lines[0]).replace(/^\uFEFF/, "").trim() !== "---") return { open: false, close: -1, keys: [] };
-	let close = -1;
-	for (let i = 1; i < lines.length; i++) {
-		if (noCr(lines[i]).trim() === "---") {
-			close = i;
-			break;
-		}
-	}
+	const head = frontMatterOf(lines).head;
+	if (head === null) return { open: false, close: -1, keys: [] };
+	const close = head.length + 1 < lines.length ? head.length + 1 : -1;
 	const end = close < 0 ? lines.length : close;
 	const keys: FrontKey[] = [];
 	for (let i = 1; i < end; i++) {

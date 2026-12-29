@@ -24,9 +24,9 @@
  * imports Obsidian.
  */
 import { instantiate } from "./editor-ids";
-import { LP } from "./editor-patterns";
 import { bodyEnd } from "./lines";
-import { claimEnd, holdersOf, scan, stateBefore, type Holder } from "./editor-scan";
+import { scan, stateBefore } from "./editor-scan";
+import { blockIdOf, calloutHead, claimEnd, holdersOf, startsCallout, unquote1, type Holder } from "./parse";
 
 const NOT_IN_GROUP = new Set(["module", "activity", "tab", "page", "row", "data", "records"]);
 const at = (lines: readonly string[], i: number): string => lines[i] ?? "";
@@ -45,25 +45,24 @@ export function fitsInGroup(pieceText: string): boolean {
 
 /** The group whose body holds line c (its `>` lines after the group line), or null. */
 export function groupAround(lines: readonly string[], c: number): { head: number; end: number } | null {
-	if (c >= lines.length || !at(lines, c).startsWith(">") || LP.CALLOUT_ANY.test(at(lines, c))) return null;
+	if (c >= lines.length || !at(lines, c).startsWith(">") || startsCallout(at(lines, c))) return null;
 	let j = c;
-	while (j > 0 && at(lines, j).startsWith(">") && !LP.CALLOUT_ANY.test(at(lines, j))) j--;
-	const m = LP.CALLOUT_LINE.exec(at(lines, j));
-	if (!m || (m[1] ?? "").toLowerCase() !== "group") return null;
+	while (j > 0 && at(lines, j).startsWith(">") && !startsCallout(at(lines, j))) j--;
+	if (calloutHead(at(lines, j))?.kind !== "group") return null;
 	return { head: j, end: bodyEnd(lines, j) };
 }
 
 /** The index after the block that holds line c, among `lines` (one level of the document: the top, or a group's body). Not for a line a holder holds: `placement` asks the holders first. */
 export function blockEnd(lines: readonly string[], c: number): number {
-	if (LP.BLOCK_ID.test(at(lines, c).trim())) return c + 1;
+	if (blockIdOf(at(lines, c)) !== null) return c + 1;
 
 	// a Booklet line, or a line one claims (a blank line between a question and its list is the question's)
-	const here = LP.CALLOUT_LINE.exec(at(lines, c));
-	if (here) return claimEnd((here[1] ?? "").toLowerCase(), lines, c);
+	const here = calloutHead(at(lines, c));
+	if (here) return claimEnd(here.kind, lines, c);
 	for (let j = c - 1; j >= 0; j--) {
-		const m = LP.CALLOUT_LINE.exec(at(lines, j));
-		if (m) {
-			const end = claimEnd((m[1] ?? "").toLowerCase(), lines, j);
+		const above = calloutHead(at(lines, j));
+		if (above) {
+			const end = claimEnd(above.kind, lines, j);
 			if (end > c) return end;
 			break;
 		}
@@ -106,7 +105,7 @@ export function placement(lines: readonly string[], c: number, inGroup: boolean,
 	const g = inGroup ? around : null;
 	if (g) {
 		// the group's body, read with one `>` less, then placed recursively (a group inside a group)
-		const body = lines.slice(g.head + 1, g.end).map((l) => l.replace(LP.QUOTE, ""));
+		const body = lines.slice(g.head + 1, g.end).map(unquote1);
 		const inner = placement(body, c - g.head - 1, inGroup);
 		return { at: g.head + 1 + inner.at, depth: inner.depth + 1, local: body, localAt: inner.at, ...(inner.refused ? { refused: inner.refused } : {}) };
 	}

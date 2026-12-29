@@ -8,16 +8,10 @@
  */
 import { LINTER_TABLES } from "./linter-tables";
 import {
-	CALLOUT_ANY,
-	CALLOUT_LINE,
-	BLOCK_ID_LINE,
-	FENCE_OPEN,
 	ID_PATTERN,
-	bodyEnd,
 	KIND_SETTINGS,
 	calloutWords,
 	earlierValue,
-	fenceEnd,
 	ignoredSettings,
 	isBlank,
 	splitLines,
@@ -26,12 +20,13 @@ import {
 	visibleLines,
 	type Words,
 } from "./lines";
+import { KNOWN_KINDS, QUESTION_KINDS, findRegions, frontMatterOf, isThematicBreak, kvLine, markerOf, mediaFromOf, parseNote, regionMask, unquote1, walkBlocks, withoutRegions, type Anchor, type LineBlock, type Option, type Parsed } from "./parse";
 import { BOOKLET_ICONS } from "../booklet-icons";
 import { looksLikeMistake, shortLine, type Unread } from "./unread";
 import { isRowObj, readDataRows, readFields, type DataRows } from "./data";
 import { dataFilePath, dataKeyPathOk, type DataFileRef } from "./data-file";
-import { referenceSource, type ReferenceDefinition } from "./references";
-import { readRecords, regionMask, findRegions, type RecordsRead } from "./records";
+import { type ReferenceDefinition } from "./references";
+import { noRecords, readRecords, type RecordsRead } from "./records";
 import { shapeIssue } from "./shape";
 import { LISTEN_LEFT, leftValue, listenBody } from "./listen";
 import { copyTarget, trimBlankLines } from "./copy";
@@ -41,33 +36,8 @@ function inScope<T extends { id: string; module: string | null }>(list: readonly
 	return list.find((x) => x.id === id && x.module === module) ?? list.find((x) => x.id === id && x.module === null);
 }
 
-/** A thematic break line: three or more of one of `-`, `*`, `_`, with spaces between allowed. */
-export const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
-
-/**
- * Is this line a thematic break, as Markdown reads it? A run of hyphens straight under a line of text is that line's heading
- * underline instead; `- - -` (spaces between the hyphens) is no underline, so it breaks even there.
- */
-export function isThematicBreak(line: string, textAbove: boolean): boolean {
-	return THEMATIC_BREAK.test(line) && !(textAbove && /^ {0,3}-+[ \t]*$/.test(line));
-}
-
 /** The format this view reads: a note marked with it opens with nothing said of its marker (SPEC section 2). */
 export const FORMAT_VERSION = LINTER_TABLES.FORMAT_VERSION;
-
-export interface Option {
-	text: string;
-	/** `[x]`: a correct option in a study booklet. Never an answer given. */
-	correct: boolean;
-	/** The option's reply: the bullets nested under it, one line each, as inline Markdown. Content, never an answer. */
-	reply: string[];
-}
-
-export interface Anchor {
-	/** The number as written: it is the stored answer. */
-	n: number;
-	text: string;
-}
 
 /** The question kinds this plugin draws and answers besides a widget: the seven common ones, a matrix and a listen (SPEC section 5). */
 export const COMMON_KINDS = ["choice", "multi", "scale", "text", "lines", "number", "date", "matrix", "listen"] as const;
@@ -391,10 +361,22 @@ export interface Module {
 	endLine: number | null;
 }
 
+/** A block that is in the note and is not drawn. */
+export interface NotDrawn {
+	line: number;
+	why: string;
+	/** A question's id and module, when it is one with an id: its saved answers still belong to it. */
+	question?: { id: string; scope: string; activity: string };
+}
+
 export interface Booklet {
 	/** False when the file is not a booklet for this version, or is refused (SPEC sections 2 and 12). */
 	ok: boolean;
 	refusal: string | null;
+	/** The refusal is the marker's: not a 0.x version, or none. Nothing may be edited in such a note, only its Markdown. */
+	refusedMarker?: true;
+	/** What is not drawn, with why, by the line (0-based) it starts on; absent when all of the note is. Each is in `problems` too, as "Line N: why". */
+	notDrawn?: NotDrawn[];
 	marker: string;
 	frontMatter: Record<string, string>;
 	/** The origins `media-from` declares, normalised (`https://media.example.org`), in the order written, none twice. A declaration is never a permission (SPEC section 2). */
@@ -424,113 +406,6 @@ export interface Booklet {
 	records: RecordsRead;
 }
 
-/* ---- front matter ---- */
-
-export interface FrontMatter {
-	head: string[] | null;
-	bodyStart: number;
-}
-
-/** The lines between an opening `---` on line 1 and the next `---` (booklet.html frontMatter). */
-export function frontMatterOf(lines: readonly string[]): FrontMatter {
-	const first = (lines[0] ?? "").replace(/^\uFEFF/, "");
-	if (first.trim() !== "---") return { head: null, bodyStart: 0 };
-	let j = 1;
-	while (j < lines.length && (lines[j] ?? "").trim() !== "---") j++;
-	return { head: lines.slice(1, j), bodyStart: Math.min(j + 1, lines.length) };
-}
-
-/** One `key: value` line, quotes off (booklet.html kvLine). */
-export function kvLine(ln: string): [string, string] | null {
-	const m = /^([A-Za-z][A-Za-z0-9_-]*):[ \t]*(.*)$/.exec(ln);
-	if (!m || m[1] === undefined) return null;
-	let v = (m[2] ?? "").trim();
-	if (/^".*"$/.test(v)) {
-		try {
-			const parsed: unknown = JSON.parse(v);
-			v = typeof parsed === "string" ? parsed : v.slice(1, -1);
-		} catch {
-			v = v.slice(1, -1);
-		}
-	} else if (/^'.*'$/.test(v)) v = v.slice(1, -1).replace(/''/g, "'");
-	return [m[1], v];
-}
-
-/** The marker as text, quotes off, or "" when there is no `booklet:` line. */
-export function markerOf(head: readonly string[] | null): string {
-	for (const l of head ?? []) {
-		const m = /^booklet:[ \t]*(.*?)[ \t]*$/.exec(l);
-		if (m) return (m[1] ?? "").replace(/^(["'])(.*)\1$/, "$2");
-	}
-	return "";
-}
-
-/** A front matter value with its quotes off (a YAML string in double or single quotes), as kvLine reads a whole value. */
-function unquote(v: string): string {
-	const t = v.trim();
-	if (/^".*"$/.test(t)) {
-		try {
-			const parsed: unknown = JSON.parse(t);
-			return typeof parsed === "string" ? parsed : t.slice(1, -1);
-		} catch {
-			return t.slice(1, -1);
-		}
-	}
-	return /^'.*'$/.test(t) ? t.slice(1, -1).replace(/''/g, "'") : t;
-}
-
-/**
- * One `media-from` value as an origin (SPEC section 2): `https:`, a host, a port if it is not the usual one, and nothing after it. A
- * trailing slash is taken off. Anything else (`http:`, a user name, a path, a query, a fragment, a wildcard, a space) is null. The origin
- * returned is the browser's own spelling of it (the host in lower case, a name in punycode), which is how the allow list compares.
- */
-function originOfValue(v: string): string | null {
-	if (!/^https:\/\/(?:\[[0-9a-f:.]+\]|[^/?#@*\s:[\]]+)(?::[0-9]{1,5})?\/?$/i.test(v)) return null;
-	try {
-		const u = new URL(v);
-		return u.protocol === "https:" && u.hostname && !u.username && !u.password ? u.origin : null;
-	} catch {
-		return null;
-	}
-}
-
-/**
- * What the front matter's `media-from` declares (SPEC section 2): one origin, several separated by commas, or a YAML list of them
- * (`head` is the lines between the `---` lines; the first is line 2 of the file). Nothing here allows anything: a declaration is only what
- * a reader may ask about when the booklet opens. A value that is not an origin is in `bad`, with the line it stands on (counting from 1)
- * and the value as written, and is left out; the other origins still count. An empty value declares nothing and is not bad.
- */
-export function mediaFromOf(head: readonly string[] | null): { origins: string[]; bad: { line: number; text: string }[] } {
-	const origins: string[] = [];
-	const bad: { line: number; text: string }[] = [];
-	const take = (value: string, line: number) => {
-		const text = unquote(value);
-		if (!text) return;
-		const o = originOfValue(text);
-		if (o === null) bad.push({ line, text });
-		else if (!origins.includes(o)) origins.push(o);
-	};
-	const lines = head ?? [];
-	for (const [n, l] of lines.entries()) {
-		const m = /^media-from:[ \t]*(.*?)[ \t]*$/.exec(l);
-		if (!m) continue;
-		const value = m[1] ?? "";
-		if (value && !value.startsWith("#")) {
-			// one value, or several in it separated by commas (a quoted value is read whole, then split)
-			for (const part of unquote(value.replace(/[ \t]+#.*$/, "")).split(",")) take(part, n + 2);
-		} else {
-			// a YAML list: the lines under the key that start with a dash, up to the first line that does not (blank lines and comments between are skipped)
-			for (let j = n + 1; j < lines.length; j++) {
-				const item = /^[ \t]*-(?:[ \t]+(.*?))?[ \t]*$/.exec(lines[j] ?? "");
-				if (item) take((item[1] ?? "").replace(/[ \t]+#.*$/, ""), j + 2);
-				else if ((lines[j] ?? "").trim() && !(lines[j] ?? "").trim().startsWith("#")) break;
-			}
-		}
-		break; // a key written twice: the first is read
-	}
-	return { origins, bad };
-}
-
 /** [major, minor] for a marker like "0.16", else null. 0.10 is later than 0.9. */
 export function versionOf(v: string): [number, number] | null {
 	const m = /^(\d+)\.(\d+)$/.exec(v.trim());
@@ -558,13 +433,6 @@ export const designKey = (text: string): string => designText(text).replace(/\s+
 
 /* ---- the design ---- */
 
-const QUESTION_KINDS = new Set(["text", "lines", "widget", "choice", "multi", "scale", "number", "date", "matrix", "listen"]);
-/** Every kind the format defines (SPEC section 4's table). */
-const KNOWN_KINDS = new Set([
-	"module", "activity", "row", "text", "lines", "scale", "matrix", "date", "menu", "hint", "solution", "data",
-	"records", "manifest", "notice", "group", "diff", "law", "opinion", "tab", "choice", "multi", "number", "widget", "listen", "copy",
-]);
-
 /** The callout kinds Obsidian itself draws (and its aliases): a line of one of these is an ordinary callout, never a kind of a newer format. */
 const OBSIDIAN_CALLOUTS = new Set([
 	"note", "abstract", "summary", "tldr", "info", "todo", "tip", "hint", "important", "success", "check", "done", "question", "help", "faq",
@@ -578,10 +446,6 @@ function knownSettings(): ReadonlySet<string> {
 }
 let knownNames: Set<string> | null = null;
 
-/** The kinds of line that make structure: none can go inside a callout's body (SPEC section 6, "A group holds blocks"). */
-const STRUCTURE_KINDS = new Set(["module", "activity", "tab", "row", "data", "records"]);
-/** A footnote's definition line: `[^id]: words`. */
-const NOTE_DEF = /^ {0,3}\[\^([A-Za-z0-9][A-Za-z0-9_.:-]*)\]:[ \t]*(.*)$/;
 /** A page or a place in a footnote's details: `p. 12`, `pp. 12-14`, `art. 14`. */
 const PLACE_WORDS = /^(?:p|pp|art|sec|ch|para)\.[ \t]*\S|^§/i;
 
@@ -601,91 +465,7 @@ export function sourceOfNote(text: string): Note["source"] {
 
 const isCommon = (k: string): k is QuestionKind => (COMMON_KINDS as readonly string[]).includes(k);
 
-const OPTION_RE = /^[ \t]*[-*+][ \t]+\[([ xX])\][ \t]+(.*)$/;
-const ANCHOR_RE = /^[ \t]*(\d+)[.)][ \t]+(.*)$/;
-const BULLET_RE = /^[ \t]*[-*+][ \t]+(?:\[[ xX]\][ \t]+)?(.*)$/;
-
-const colOf = (s: string) => s.replace(/\t/g, "    ").length;
-const indentOf = (ln: string) => colOf((/^[ \t]*/.exec(ln) ?? [""])[0]);
-const textColOf = (ln: string) => {
-	const m = /^([ \t]*[-*+][ \t]+)\[/.exec(ln);
-	return m && m[1] !== undefined ? colOf(m[1]) : indentOf(ln) + 2;
-};
-
-/** The task list under a choice or multi, with nested replies skipped (booklet.html optionsUnder). */
-function optionsUnder(lines: readonly string[], i: number): { items: Option[]; next: number } | null {
-	let j = i;
-	let blanks = 0;
-	while (j < lines.length && isBlank(lines[j])) {
-		j++;
-		if (++blanks > 1) return null;
-	}
-	const items: Option[] = [];
-	let at = 0;
-	let bullet = -1;
-	for (; j < lines.length; j++) {
-		const ln = lines[j] ?? "";
-		const m = OPTION_RE.exec(ln);
-		if (m) {
-			items.push({ text: (m[2] ?? "").trim(), correct: /[xX]/.test(m[1] ?? ""), reply: [] });
-			at = textColOf(ln);
-			bullet = -1;
-			continue;
-		}
-		const b = /^[ \t]*[-*+][ \t]+(.*)$/.exec(ln);
-		const ind = indentOf(ln);
-		if (!items.length || !ln.trim()) break;
-		const reply = items[items.length - 1]!.reply;
-		if (b && ind >= at) {
-			bullet = ind;
-			reply.push((b[1] ?? "").trim()); // each nested bullet is one line of the reply
-			continue;
-		}
-		if (!b && bullet >= 0 && ind > bullet) {
-			if (reply.length) reply[reply.length - 1] += " " + ln.trim(); // a deeper line goes on with the line above
-			continue;
-		}
-		break;
-	}
-	return items.length ? { items, next: j } : null;
-}
-
-/** A list right under a line, zero or one blank line above it (booklet.html listUnder). */
-function listUnder<T>(lines: readonly string[], i: number, re: RegExp, item: (m: RegExpExecArray) => T): { items: T[]; next: number } | null {
-	let j = i;
-	let blanks = 0;
-	while (j < lines.length && isBlank(lines[j])) {
-		j++;
-		if (++blanks > 1) return null;
-	}
-	const items: T[] = [];
-	while (j < lines.length) {
-		const m = re.exec(lines[j] ?? "");
-		if (!m) break;
-		items.push(item(m));
-		j++;
-	}
-	return items.length ? { items, next: j } : null;
-}
-
-/** The index past everything a Booklet line claims: its `>` body and the list a kind takes under it. */
-function claimEnd(kind: string, lines: readonly string[], i: number): number {
-	const k = bodyEnd(lines, i);
-	if (kind === "choice" || kind === "multi") return optionsUnder(lines, k)?.next ?? k;
-	if (kind === "scale") return listUnder(lines, k, ANCHOR_RE, () => 0)?.next ?? k;
-	if (kind === "menu") return listUnder(lines, k, BULLET_RE, () => 0)?.next ?? k;
-	if (kind === "matrix") {
-		const b = listUnder(lines, k, BULLET_RE, () => 0);
-		if (!b) return k;
-		return listUnder(lines, b.next, ANCHOR_RE, () => 0)?.next ?? b.next;
-	}
-	return k;
-}
-
-const stripQuote = (l: string) => l.replace(/^>[ \t]?/, "");
-
-/** The embed in a widget line's body that names its data block (booklet.html's widget question). */
-const WIDGET_EMBED = /!\[\[[^\]#|]*#\^([A-Za-z0-9-]+)[^\]]*\]\]/;
+const stripQuote = unquote1;
 /** A heading line's words, trailing spaces and marks off (booklet.html HEADING_WORDS). */
 export const HEADING_WORDS = /^ {0,3}#{1,6}[ \t]+(.+?)[ \t#]*$/;
 /** The scope of the ids of menus shared by every module (outside every fence, or in the plain data section). */
@@ -700,24 +480,6 @@ const plainWords = (md: string): string =>
 		.replace(/\\(.)/g, "$1")
 		.trim()
 		.toLowerCase();
-
-/**
- * Does the body hold a module line or an activity line, outside fences, the records region and the lines a reader does not see (`hidden`: a
- * line that starts inside a closed comment (HTML or `%%`), `<pre>` or `$$` block, as `visibleLines` says)?
- */
-function hasStructureLine(lines: readonly string[], from: number, inRegion: readonly boolean[], hidden: readonly boolean[]): boolean {
-	for (let i = from; i < lines.length; i++) {
-		if (inRegion[i] || hidden[i]) continue;
-		const f = FENCE_OPEN.exec(lines[i] ?? "");
-		if (f && f[1]) {
-			i = fenceEnd(lines, i, f[1]);
-			continue;
-		}
-		const kind = CALLOUT_LINE.exec(lines[i] ?? "")?.[1]?.toLowerCase();
-		if (kind === "activity" || kind === "module") return true;
-	}
-	return false;
-}
 
 /** An opening's lines as Markdown: the blank lines around it off, and a leading heading that repeats `title` off too. */
 export function openingMarkdown(ls: readonly string[], title: string): string {
@@ -748,7 +510,7 @@ const SOURCE_KINDS = new Set(["choice", "multi", "widget"]);
  * What each copy line's `of:` names (SPEC section 6, "Copy"). A word that names nothing a copy can use is said, with the line, and is left out of the
  * copy; a copy line with no word left is said and not drawn.
  */
-function readCopies(activities: readonly Activity[], blocks: readonly FencedBlock[], problems: string[]): void {
+function readCopies(activities: readonly Activity[], blocks: readonly FencedBlock[], problems: string[], notDrawn: NotDrawn[]): void {
 	for (const act of activities) {
 		act.segments = act.segments.filter((s) => {
 			if (s.type !== "copy") return true;
@@ -757,7 +519,10 @@ function readCopies(activities: readonly Activity[], blocks: readonly FencedBloc
 				if ("why" in t) problems.push(`Line ${s.line}: the copy line's \`${word}\` ${t.why}, so it is left out of what is copied.`);
 				return !("why" in t);
 			});
-			if (!kept.length) problems.push(`Line ${s.line}: a copy line with nothing left to copy is not drawn.`);
+			if (!kept.length) {
+				problems.push(`Line ${s.line}: a copy line with nothing left to copy is not drawn.`);
+				notDrawn.push({ line: s.line - 1, why: "a copy line with nothing left to copy is not drawn." });
+			}
 			return kept.length > 0;
 		});
 	}
@@ -796,18 +561,17 @@ function readEach(uses: readonly EachUse[], data: readonly DataBlock[], problems
 	}
 }
 
-/**
- * In an activity with tab lines, what comes before the first one is the activity's opening, drawn above every tab, so it cannot be a
- * page of any one tab: a page line there is said and ignored, and what follows it is drawn as the opening it is in.
- */
-function dropOpeningPages(act: Activity, problems: string[]): void {
-	const firstTab = act.segments.findIndex((s) => s.type === "tab");
-	if (firstTab <= 0) return;
-	act.segments = act.segments.filter((s, n) => {
-		if (n >= firstTab || s.type !== "page") return true;
-		problems.push(`Line ${s.line}: a page line in the opening that every tab shows, before the activity's first tab line, belongs to no tab, so it was ignored.`);
-		return false;
-	});
+/** How a note is read. */
+export interface ReadOptions {
+	/** False: the records region's contents are never read, so the result holds no saved answer, entry or draft. */
+	answers?: boolean;
+}
+
+/** The note with what its records regions hold taken out before anything reads it. */
+function withoutRecords(text: string): string {
+	const source = splitLines(text);
+	const lines = source.map((l) => l.text);
+	return withoutRegions(source, findRegions(lines, frontMatterOf(lines).bodyStart));
 }
 
 /**
@@ -815,10 +579,11 @@ function dropOpeningPages(act: Activity, problems: string[]): void {
  * file it must refuse (no marker, a non-0.x marker, broken module fences, an id used twice in a
  * module) comes back with `ok: false` and the reason, still with whatever structure was found.
  */
-export function parseBooklet(text: string): Booklet {
-	/** The file's lines; while a callout's body is read it is the file's lines with that body's `>` taken off, down to the body's end. */
-	let lines = splitLines(text).map((l) => l.text);
-	const fm = frontMatterOf(lines);
+export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
+	const withAnswers = options.answers !== false;
+	const parsed = parseNote(withAnswers ? text : withoutRecords(text));
+	const lines = parsed.lines;
+	const fm = { head: parsed.head, bodyStart: parsed.bodyStart };
 	const frontMatter: Record<string, string> = Object.create(null) as Record<string, string>;
 	/** The index in the file's lines of the front matter's `start:` line, or -1. */
 	let startAt = -1;
@@ -833,33 +598,42 @@ export function parseBooklet(text: string): Booklet {
 	const marker = markerOf(fm.head);
 	const media = mediaFromOf(fm.head);
 	const ver = versionOf(marker);
+	const refusedMarker = !marker || !ver || ver[0] !== 0;
 	if (!marker) refusals.push("This note has no booklet: marker in its front matter, so it is not a booklet.");
 	else if (!ver || ver[0] !== 0) refusals.push(`This note says booklet: ${marker}, which is not a 0.x version, so it is not a booklet for format ${FORMAT_VERSION}.`);
 	// any other 0.x marker, earlier or later, opens as it is; the notice made from the marker says so (notice.ts)
 
-	const regions = findRegions(lines, fm.bodyStart);
-	const inRegion = regionMask(lines.length, regions);
+	const { regions, inRegion } = parsed;
 	const modules: Module[] = [];
 	const activities: Activity[] = [];
 	const idsByScope = new Map<string, Set<string>>();
 	const notes: Note[] = [];
 	const references: ReferenceDefinition[] = [];
-	const referenceTokens = referenceSource(text);
+	const referenceTokens = parsed.references;
 	const widgets: WidgetBlock[] = [];
 	const blocks: FencedBlock[] = [];
 	const menus: MenuBlock[] = [];
 	const dataBlocks: DataBlock[] = [];
-	const menuUses: { q: Question; act: Activity; menu: string; module: string | null; line: number }[] = [];
+	const notDrawn: NotDrawn[] = [];
+	const menuUses: { q: Question; act: Activity; menu: string; module: string | null }[] = [];
 	const eachUses: EachUse[] = [];
 	const openingLines = new Map<string | null, { lines: string[]; line: number }>();
 	const at = (i: number) => `Line ${i + 1}`;
-	/** The file's own lines: the notice shows a line as written, not with a callout's `>` taken off. */
-	const fileLines = lines;
+	/** A block that is not drawn: its reason is kept by its line, and said among the problems. */
+	const skip = (b: LineBlock, question?: NotDrawn["question"]) => {
+		notDrawn.push({ line: b.from, why: b.why, ...(question ? { question } : {}) });
+		if (!b.quiet) problems.push(`${at(b.from)}: ${b.why}`);
+	};
+	/** Says why the block that starts at a line is not drawn, among the problems and on the block itself. */
+	const refuse = (i: number, why: string): void => {
+		problems.push(`Line ${i + 1}: ${why}`);
+		notDrawn.push({ line: i, why });
+	};
 	const unread: Unread[] = [];
 	const known = knownSettings();
-	/** Records that line `i` holds something this view does not read. `newer`: could a later version of the plugin read it? */
-	const noteUnread = (i: number, why: string, newer: boolean, text = fileLines[i] ?? "") => {
-		if (!unread.some((u) => u.line === i + 1 && u.why === why)) unread.push({ line: i + 1, text: shortLine(text), why, newer });
+	/** Records that line `i` holds something this view does not read. `newer`: could a later version of the plugin read it? The notice shows the line as written. */
+	const noteUnread = (i: number, why: string, newer: boolean) => {
+		if (!unread.some((u) => u.line === i + 1 && u.why === why)) unread.push({ line: i + 1, text: shortLine(lines[i] ?? ""), why, newer });
 	};
 	// a setting with a fixed set of values: any other value is reported and ignored (SPEC sections 2 and 3)
 	if (startAt >= 0 && (frontMatter["start"] ?? "").trim() !== "home") noteUnread(startAt, "`start:` takes only the value `home`, so it was ignored", false);
@@ -875,18 +649,10 @@ export function parseBooklet(text: string): Booklet {
 
 	let mod: Module | null = null;
 	let act: Activity | null = null;
-	let section: "content" | "data" = "content";
-	/** The module a data section's blocks belong to (`> [!data|module-id]`), or null for the plain data section. */
-	let dataMod: Module | null = null;
-	/** The data section names a module this file does not open: its image definitions belong to no one. */
-	let dataGhost = false;
-	/** A module or an activity line has been met: text outside every activity is no longer the booklet's opening. */
-	let started = false;
 	let buf: string[] = [];
 	let bufAt = 0;
 
-	/** The module a block or a menu here belongs to, or null for a shared one (booklet.html scopeMod). */
-	const blockModule = (): string | null => (section === "content" ? (mod ? mod.id : null) : dataMod ? dataMod.id : null);
+	/** The scope of the ids a block here claims: its module's, "" outside every module. */
 	const claimId = (id: string | null, i: number, scope: string = mod ? mod.id : "") => {
 		if (!id) return;
 		const set = idsByScope.get(scope) ?? new Set<string>();
@@ -895,18 +661,20 @@ export function parseBooklet(text: string): Booklet {
 		if (set.has(id)) refusals.push(`${at(i)}: the id "${id}" is used twice in ${where}.`);
 		set.add(id);
 	};
-	const readMenu = (id: string | null, i: number) => {
-		const module = blockModule();
-		claimId(id, i, module ?? SHARED);
-		const r = listUnder(lines, bodyEnd(lines, i), BULLET_RE, (m) => (m[1] ?? "").trim());
+	/** The module a block or a menu here belongs to, or null for a shared one (booklet.html scopeMod). */
+	const blockModule = (b: LineBlock): string | null => (b.place.section === "content" ? b.place.module : b.place.dataModule);
+	const readMenu = (b: LineBlock) => {
+		const id = b.words!.id;
+		const module = b.menuModule ?? null;
+		claimId(id, b.from, module ?? SHARED);
 		// a menu with no bullets under it holds nothing a question could take (booklet.html onMenu)
-		if (id && r) menus.push({ id, module, items: r.items, line: i + 1 });
+		if (id && b.items!.length) menus.push({ id, module, items: [...b.items!], line: b.from + 1 });
 	};
-	const readWidget = (i: number, close: number, id: string | null) => {
-		const where = at(i);
+	const readWidget = (b: LineBlock, code: string) => {
+		const where = at(b.from);
 		let data: unknown;
 		try {
-			data = JSON.parse(lines.slice(i + 1, Math.min(close, lines.length)).join("\n"));
+			data = JSON.parse(code);
 		} catch {
 			problems.push(`${where}: a widget block that is not JSON, so nothing can draw it.`);
 			return;
@@ -915,32 +683,32 @@ export function parseBooklet(text: string): Booklet {
 			problems.push(`${where}: a widget block that is not a JSON object, so nothing can draw it.`);
 			return;
 		}
-		if (!id) {
+		if (!b.blockId) {
 			problems.push(`${where}: a widget block with no block id (^id) after it, so no widget line can embed it.`);
 			return;
 		}
-		widgets.push({ id, module: blockModule(), data: data as Record<string, unknown>, line: i + 1 });
+		widgets.push({ id: b.blockId, module: blockModule(b), data: data as Record<string, unknown>, line: b.from + 1 });
 	};
 	/** A data block's rows: JSON read as SPEC section 7 says; a block that cannot be read is reported and no query can name it. */
-	const readData = (i: number, close: number, id: string, inner?: { from: number; to: number }) => {
+	const readData = (b: LineBlock, code: string, id: string, inner?: { from: number; to: number }) => {
 		let json: unknown;
 		try {
-			json = JSON.parse(lines.slice(i + 1, Math.min(close, lines.length)).join("\n"));
+			json = JSON.parse(code);
 		} catch {
-			problems.push(`${at(i)}: the data block "${id}" is not JSON, so no query can draw it.`);
+			problems.push(`${at(b.from)}: the data block "${id}" is not JSON, so no query can draw it.`);
 			return;
 		}
 		const r = readDataRows(json);
-		if ("bad" in r) problems.push(`${at(i)}: the data block "${id}" ${r.bad}, so no query can draw it.`);
-		else dataBlocks.push({ id, module: blockModule(), line: i + 1, ...(inner ? { inner } : {}), ...r });
+		if ("bad" in r) problems.push(`${at(b.from)}: the data block "${id}" ${r.bad}, so no query can draw it.`);
+		else dataBlocks.push({ id, module: blockModule(b), line: b.from + 1, ...(inner ? { inner } : {}), ...r });
 	};
 	/**
 	 * A data block whose fence line names a file (`booklet data dashboard.json inbox.requests`, SPEC section 7, "Rows from a file"):
 	 * the fence is empty or holds only `fields`, and the rows come from the file when the view reads it. A name or a key path that is
 	 * never read is said, and the block keeps its place, marked so, so that a query that names it draws the quiet box and not nothing.
 	 */
-	const readDataFile = (i: number, close: number, id: string, name: string, keys: string) => {
-		const body = lines.slice(i + 1, Math.min(close, lines.length)).join("\n");
+	const readDataFile = (b: LineBlock, body: string, id: string, name: string, keys: string) => {
+		const i = b.from;
 		let o: Record<string, unknown> = {};
 		if (body.trim()) {
 			let json: unknown;
@@ -975,7 +743,7 @@ export function parseBooklet(text: string): Booklet {
 		const badPath = !badName && !dataKeyPathOk(keys);
 		if (badName) problems.push(`${at(i)}: the data block "${id}" names the file “${name.slice(0, 80)}”, which is not a plain name of a .json file beside the note (letters, digits, _ . / and -, no part that starts with a dot), so it is never read.`);
 		else if (badPath) problems.push(`${at(i)}: the data block "${id}" names the key path “${keys.slice(0, 80)}”, which is not keys of letters, digits, _ and - joined by dots, so it is never read.`);
-		dataBlocks.push({ id, module: blockModule(), line: i + 1, rows: [], fields, edits, ...ids, file: { name, path: keys, bad: badName || badPath } });
+		dataBlocks.push({ id, module: blockModule(b), line: i + 1, rows: [], fields, edits, ...ids, file: { name, path: keys, bad: badName || badPath } });
 	};
 	/** The question a `hint` or `solution` callout read now would belong to: the one straight above it, nothing else read since. */
 	let lastQ: Question | null = null;
@@ -989,12 +757,13 @@ export function parseBooklet(text: string): Booklet {
 		}
 		buf = [];
 	};
-	const pushText = (ls: readonly string[], i: number) => {
+	const pushText = (ls: readonly string[], b: LineBlock, i: number = b.from) => {
 		if (!helping && ls.some((l) => l.trim())) lastQ = null;
-		if (!act && section === "content") {
+		if (b.place.section !== "content") return;
+		if (!act) {
 			// before a module's first activity, the module's opening; before the file's first module or activity
 			// line, the booklet's; text anywhere else outside every activity belongs to nothing that is drawn
-			const key = mod ? mod.id : !started ? null : undefined;
+			const key = mod ? mod.id : !b.place.started ? null : undefined;
 			if (key === undefined) return;
 			const o = openingLines.get(key) ?? { lines: [], line: i + 1 };
 			if (!o.lines.some((l) => l.trim())) o.line = i + 1;
@@ -1002,27 +771,26 @@ export function parseBooklet(text: string): Booklet {
 			openingLines.set(key, o);
 			return;
 		}
-		if (!act || section !== "content") return;
 		if (!buf.length) bufAt = i;
 		buf.push(...ls);
 	};
 	/** The scope an image definition here is given to: a module, the bare activities (""), the booklet's opening (null), or undefined for none. */
-	const definitionScope = (): string | null | undefined => {
-		if (section === "data") return dataGhost ? undefined : dataMod ? dataMod.id : null;
-		return mod ? mod.id : act ? "" : started ? undefined : null;
+	const definitionScope = (b: LineBlock): string | null | undefined => {
+		if (b.place.section === "data") return b.place.dataGhost ? undefined : b.place.dataModule;
+		return mod ? mod.id : act ? "" : b.place.started ? undefined : null;
 	};
-	const addDefinition = (text: string): void => {
-		const module = definitionScope();
-		if (module !== undefined) references.push({ text, module, section });
+	const addDefinition = (b: LineBlock, words: string): void => {
+		const module = definitionScope(b);
+		if (module !== undefined) references.push({ text: words, module, section: b.place.section });
 	};
 	/** Collect definitions inside a Markdown-only callout without exposing its other content twice. */
-	const calloutText = (start: number, end: number): string[] => {
+	const calloutText = (ls: readonly string[], b: LineBlock, end: number): string[] => {
 		const kept: string[] = [];
-		for (let n = start; n < end; n++) {
+		for (let n = b.from; n < end; n++) {
 			const ref = referenceTokens.definitions.get(n);
-			if (!ref) { kept.push(lines[n] ?? ""); continue; }
-			addDefinition(ref.text.replace(/\n(?:>[ \t]?)+/g, "\n"));
-			for (let j = n; j <= ref.end; j++) kept.push((lines[j] ?? "").match(/^(?:>[ \t]?)+/)?.[0] ?? "");
+			if (!ref) { kept.push(ls[n] ?? ""); continue; }
+			addDefinition(b, ref.text.replace(/\n(?:>[ \t]?)+/g, "\n"));
+			for (let j = n; j <= ref.end; j++) kept.push((ls[j] ?? "").match(/^(?:>[ \t]?)+/)?.[0] ?? "");
 			n = ref.end;
 		}
 		return kept;
@@ -1035,452 +803,357 @@ export function parseBooklet(text: string): Booklet {
 	};
 	const endActivity = () => {
 		flush();
-		if (act) dropOpeningPages(act, problems);
 		act = null;
 	};
-	/** The footnote ids by scope are said once each (a repeat is ignored: the first wins, booklet.html registries). */
-	const noteScope = (): string | null => (section === "content" ? (mod ? mod.id : "") : dataMod ? dataMod.id : null);
-	/** The callouts being read: where to go on in the file's own lines once a callout's body is read (the body's segments are in the activity's). */
-	const open: { lines: string[]; resume: number; kind: string }[] = [];
-
-	// where a line starts inside an HTML or `%%` comment, a `<pre>` block or a `$$` block that really closes (in the body, never looking into the records
-	// section): no Booklet line there is read (a reader sees none of it). Index i is the same line of the file at every depth, for the body of a
-	// callout is read from the file's own lines with its `>` off
-	const hiddenStart = visibleLines(lines, fm.bodyStart, inRegion).hidden;
 
 	// a file with no activity line and no module line is one activity, named by the front matter title (SPEC section 3): its prose, its tab
 	// and page lines and its questions are that activity's, and it has no id, so it keeps no entries.
-	// A hidden line needs no check among the words: the line that opens its region comes first, is seen, and is not blank.
-	if (!hasStructureLine(lines, fm.bodyStart, inRegion, hiddenStart) && lines.some((l, n) => n >= fm.bodyStart && !inRegion[n] && l.trim())) {
-		started = true;
+	if (parsed.implicit) {
 		act = { id: "", title: frontMatter["title"] || "Activity", scope: "", line: -1, repeat: false, daily: false, entriesFolded: false, hidden: false, segments: [] };
 		activities.push(act);
 	}
 
-	for (let i = fm.bodyStart; ; i++) {
-		if (i >= lines.length) {
-			// the end of a callout's body: what it held is closed, and the file's own lines go on after it
-			const was = open.pop();
-			if (!was) break;
-			flush();
-			// a row line cannot go inside a callout, so a row open here was opened outside it and ends at its own end line
-			if (act) act.segments.push({ type: "callout-end" });
-			lines = was.lines;
-			i = was.resume - 1;
-			continue;
-		}
-		if (inRegion[i]) {
-			flush();
-			continue;
-		}
-		const ln = lines[i] ?? "";
-		const ref = referenceTokens.definitions.get(i);
-		if (ref) { addDefinition(open.length ? lines.slice(i, ref.end + 1).join("\n") : ref.text); i = ref.end; continue; }
-		// a fence line that starts inside a comment (either kind), a `<pre>` or a `$$` block is part of it, not a fence (the same reading as `visibleLines`)
-		const f = !open.length && hiddenStart[i] ? null : FENCE_OPEN.exec(ln);
-		if (f && f[1]) {
-			const k = fenceEnd(lines, i, f[1]);
-			let n = k + 1;
-			while (n < lines.length && isBlank(lines[n])) n++;
-			const hasId = n < lines.length && BLOCK_ID_LINE.test((lines[n] ?? "").trim());
-			const last = hasId ? n : Math.min(k, lines.length - 1);
-			if (hasId) blocks.push({ id: (lines[n] ?? "").trim().slice(1), module: blockModule(), line: i + 1, text: lines.slice(i + 1, Math.min(k, lines.length)).join("\n") });
-			const info = (f[2] ?? "").trim().split(/\s+/);
+	/** One block's part of the model. `ls` are the lines it is read from (inside a callout, the file's with the body's `>` off). */
+	const readBlock = (b: LineBlock, ls: readonly string[]): void => {
+		const i = b.from;
+		if (b.kind === "fence") {
+			const info = (b.info ?? "").split(/\s+/);
+			const code = ls.slice(i + 1, Math.min(b.close!, ls.length)).join("\n");
+			if (b.blockId) blocks.push({ id: b.blockId, module: blockModule(b), line: i + 1, text: ls.slice(i + 1, Math.min(b.close!, ls.length)).join("\n") });
 			if (/^booklet$/i.test(info[0] ?? "")) {
 				flush();
 				const what = (info[1] ?? "").toLowerCase();
 				// a widget's data is read wherever it sits, and drawn only where a widget line embeds it
-				if (what === "widget") readWidget(i, k, hasId ? (lines[n] ?? "").trim().slice(1) : null);
-				if (what === "data" && hasId) {
-					const id = (lines[n] ?? "").trim().slice(1);
+				if (what === "widget") readWidget(b, code);
+				if (what === "data" && b.blockId) {
 					// `booklet data <file.json> [key.path]`: the rows come from a file beside the note (SPEC section 7)
-					if (info[2]) readDataFile(i, k, id, info[2], info[3] ?? "");
+					if (info[2]) readDataFile(b, code, b.blockId, info[2], info[3] ?? "");
 					// the fence's own lines, when the fence stands in the note itself and not in a callout: where an applied add or edit writes (apply.ts, fenceInner)
-					else readData(i, k, id, open.length ? undefined : { from: i + 1, to: Math.min(k, lines.length) });
+					else readData(b, code, b.blockId, b.within.length ? undefined : { from: i + 1, to: Math.min(b.close!, ls.length) });
 				}
 				if (what !== "widget" && what !== "data" && what !== "query") {
 					// a block this view does not define: shown where it stands in an activity as not yet supported, and kept as written
 					noteUnread(i, `${what ? `"booklet ${what}"` : "a booklet block with no type"} is not a block this view reads, so it is drawn as "not yet supported"`, true);
-					if (act && section === "content") act.segments.push({ type: "unsupported", kind: what ? `booklet ${what}` : "booklet", id: null, title: "", line: i + 1, block: true });
+					if (!b.why && act && b.place.section === "content") act.segments.push({ type: "unsupported", kind: what ? `booklet ${what}` : "booklet", id: null, title: "", line: i + 1, block: true });
 				}
-				if (what === "query") {
+				if (b.why) skip(b);
+				else if (what === "query" && act) {
 					// a query is read where it stands in an activity's prose, and drawn there (booklet.html FENCE_KIND.query)
-					if (section === "data") problems.push(`${at(i)}: a query belongs in an activity's prose, not in the data section, so it was ignored.`);
-					else if (!act) problems.push(`${at(i)}: a query belongs in an activity's prose, so it was refused.`);
-					else {
-						const query = readQuery(lines.slice(i + 1, Math.min(k, lines.length)), i + 1, problems, noteUnread);
-						if (query) act.segments.push({ type: "query", line: i + 1, query, source: null });
-					}
+					const query = readQuery(ls.slice(i + 1, Math.min(b.close!, ls.length)), i + 1, problems, refuse, noteUnread);
+					if (query) act.segments.push({ type: "query", line: i + 1, query, source: null });
 				}
-			} else if (hasId) {
+			} else if (b.why) skip(b);
+			else if (b.blockId) {
 				flush(); // a figure or data block placed by reference: drawn at its embed, not here
-			} else pushText(lines.slice(i, Math.min(k + 1, lines.length)), i);
-			i = last;
-			continue;
+			} else pushText(ls.slice(i, Math.min(b.close! + 1, ls.length)), b);
+			return;
 		}
-		const m = CALLOUT_LINE.exec(ln);
-		if (m && m[1]) {
-			const kind = m[1].toLowerCase();
-			if (hiddenStart[i]) {
-				// a commented-out line (or one in a `%%` comment, a `<pre>` or a `$$` block) of any kind starts nothing and draws nothing a reader sees: it stays text, and is not a problem
-				const k = bodyEnd(lines, i);
-				pushText(lines.slice(i, k), i);
-				i = k - 1;
-				continue;
+		if (b.kind === "footnote") {
+			const text = b.noteText ?? "";
+			// never drawn as prose; the footnote ids by scope are said once each (the first wins, booklet.html registries)
+			notes.push({ id: b.noteId!, scope: b.place.section === "content" ? (mod ? mod.id : "") : b.place.dataModule, text, line: i + 1, source: sourceOfNote(text) });
+			return;
+		}
+		if (b.kind !== "callout") {
+			const ln = ls[i] ?? "";
+			if (b.hidden && b.to > i + 1) {
+				// a commented-out Booklet line (or one in a `%%` comment, a `<pre>` or a `$$` block) starts nothing and draws nothing a reader sees: it stays text
+				pushText(ls.slice(i, b.to), b);
+				return;
 			}
-			const w = calloutWords(kind, m[2]);
-			const title = (m[4] ?? "").trim();
-			const hasWords = !!(w.id || w.flags.size || Object.keys(w.set).length);
-			// a setting the line's kind does not take is ignored and listed in the notice; whether a newer plugin might read it depends on the name
-			for (const sp of ignoredSettings(kind, w)) noteUnread(i, sp.why, !looksLikeMistake(sp.name, known));
-			// a line of a kind that is none of the format's nor Obsidian's, with no words after the bar, is drawn as the callout it looks like:
-			// a newer format may mean more by it
-			if (!hasWords && !KNOWN_KINDS.has(kind) && kind !== "page" && !OBSIDIAN_CALLOUTS.has(kind))
-				noteUnread(i, `"${kind}" is not a kind this view reads, so it is drawn as an ordinary callout`, true);
-			// a listen's `left:` is a whole number of seconds in digits only; any other value is ignored and said, and the default holds (SPEC section 4)
-			let left = LISTEN_LEFT;
-			if (kind === "listen" && w.set["left"] !== undefined) {
-				const v = leftValue(w.set["left"]);
-				if (v === null) noteUnread(i, `\`left:\` takes a whole number of seconds written in digits only, so \`left:${w.set["left"]}\` was ignored and ${LISTEN_LEFT} is used`, false);
-				else left = v;
-			}
-			const earlier = w.set["earlier"];
-			if (earlier !== undefined && earlierValue(earlier) === null) {
-				// a whole number in digits only; anything else is ignored and said, and the question keeps its default
-				problems.push(`${at(i)}: \`earlier:${earlier}\` is not a whole number written in digits, so it was ignored and the question offers its default.`);
-				delete w.set["earlier"];
-			}
-			if (open.length && (STRUCTURE_KINDS.has(kind) || kind === "page")) {
-				// a line that makes structure cannot go inside a callout's body: ignored, with its own lines. A page line in a group is the same
-				// (SPEC section 3: a group cannot hold one); in another callout it is that body's text, not a page: a page is a part of a tab,
-				// and a callout is a part of a page (the body is read with one `>` less, so a `> > [!page]` there looks like a page line)
-				const k = bodyEnd(lines, i);
-				if (kind === "page" && open[open.length - 1]?.kind !== "group") pushText(lines.slice(i, k), i);
-				else problems.push(`${at(i)}: a ${kind} line cannot go inside ${kind === "page" ? "a group" : "a callout"}, so it was ignored.`);
-				i = k - 1;
-				continue;
-			}
-			if (kind === "module") {
-				closeRow("when the module line came", i);
-				endActivity();
-				section = "content";
-				dataMod = null;
-				started = true;
-				if (w.flags.has("end")) {
-					if (!mod) refusals.push(`${at(i)}: a module is closed that was never opened.`);
-					else if (w.id !== mod.id) refusals.push(`${at(i)}: the module "${mod.id}" is closed by a line naming "${w.id ?? ""}".`);
-					else mod.endLine = i;
-					mod = null;
-					modTabs = [];
-				} else {
-					if (mod) refusals.push(`${at(i)}: a module opens inside the module "${mod.id}", which is not closed.`);
-					const id = w.id ?? "";
-					if (!id) problems.push(`${at(i)}: a module line has no id.`);
-					if (modules.some((x) => x.id === id && id)) refusals.push(`${at(i)}: the module id "${id}" is used twice in this file.`);
-					mod = { id, title: title || id, line: i, endLine: null };
-					modules.push(mod);
-					modTabs = [];
-					noteIcon(i, w);
-				}
-				i = bodyEnd(lines, i) - 1;
-				continue;
-			}
-			if (kind === "activity") {
-				closeRow("when the activity line came", i);
-				endActivity();
-				section = "content";
-				dataMod = null;
-				started = true;
-				if (!w.id) problems.push(`${at(i)}: an activity line has no id, so it cannot keep entries here.`);
-				claimId(w.id, i);
-				const repeat = w.flags.has("repeat");
-				if (w.flags.has("daily") && !repeat) problems.push(`${at(i)}: \`daily\` needs \`repeat\`, so it was ignored.`);
-				// `entries:` takes the one value `folded`; any other is reported and ignored (SPEC section 3, "Kept entries, folded")
-				const entries = w.set["entries"];
-				const status = w.set["status"];
-				if (status !== undefined && status.toLowerCase() !== "off") noteUnread(i, `\`status:\` takes only the value \`off\`, so \`status:${status}\` was ignored`, false);
-				const tab = w.set["tab"];
-				if (tab !== undefined && !uniqueIds(modTabs).includes(tab)) noteUnread(i, `\`tab:${tab}\` names no tab of its module, so it was ignored`, false);
+			if (b.kind === "unreadable") problems.push(`${at(i)}: this line starts like a Booklet line but cannot be read, so it is shown as text.`);
+			if (b.why) return skip(b);
+			// outside every activity a page break is no page, and is not drawn (`---` under a line of text is its heading)
+			if (!act && b.place.section === "content" && b.kind === "break" && isThematicBreak(ln, !isBlank(ls[i - 1]))) return;
+			pushText([ln], b);
+			return;
+		}
+
+		const kind = b.name!;
+		const w: Words = { id: b.words!.id, flags: new Set(b.words!.flags), set: { ...b.words!.set } };
+		const title = b.title!;
+		const hasWords = !!(w.id || w.flags.size || Object.keys(w.set).length);
+		// a setting the line's kind does not take is ignored and listed in the notice; whether a newer plugin might read it depends on the name
+		for (const sp of ignoredSettings(kind, w)) noteUnread(i, sp.why, !looksLikeMistake(sp.name, known));
+		// a line of a kind that is none of the format's nor Obsidian's, with no words after the bar, is drawn as the callout it looks like:
+		// a newer format may mean more by it
+		if (!hasWords && !KNOWN_KINDS.has(kind) && kind !== "page" && !OBSIDIAN_CALLOUTS.has(kind))
+			noteUnread(i, `"${kind}" is not a kind this view reads, so it is drawn as an ordinary callout`, true);
+		// a listen's `left:` is a whole number of seconds in digits only; any other value is ignored and said, and the default holds (SPEC section 4)
+		let left = LISTEN_LEFT;
+		if (kind === "listen" && w.set["left"] !== undefined) {
+			const v = leftValue(w.set["left"]);
+			if (v === null) noteUnread(i, `\`left:\` takes a whole number of seconds written in digits only, so \`left:${w.set["left"]}\` was ignored and ${LISTEN_LEFT} is used`, false);
+			else left = v;
+		}
+		const earlier = w.set["earlier"];
+		if (earlier !== undefined && earlierValue(earlier) === null) {
+			// a whole number in digits only; anything else is ignored and said, and the question keeps its default
+			problems.push(`${at(i)}: \`earlier:${earlier}\` is not a whole number written in digits, so it was ignored and the question offers its default.`);
+			delete w.set["earlier"];
+		}
+		const end = b.bodyEnd!;
+		const structure = kind === "module" || kind === "activity" || kind === "tab" || kind === "row" || kind === "data" || kind === "records";
+		if (b.within.length && (structure || kind === "page")) {
+			// a line that makes structure cannot go inside a callout's body: ignored, with its own lines
+			if (b.why) skip(b);
+			else pushText(ls.slice(i, end), b);
+			return;
+		}
+		if (kind === "module") {
+			closeRow("when the module line came", i);
+			endActivity();
+			if (w.flags.has("end")) {
+				if (!mod) refusals.push(`${at(i)}: a module is closed that was never opened.`);
+				else if (w.id !== mod.id) refusals.push(`${at(i)}: the module "${mod.id}" is closed by a line naming "${w.id ?? ""}".`);
+				else mod.endLine = i;
+				mod = null;
+				modTabs = [];
+			} else {
+				if (mod) refusals.push(`${at(i)}: a module opens inside the module "${mod.id}", which is not closed.`);
+				const id = w.id ?? "";
+				if (!id) problems.push(`${at(i)}: a module line has no id.`);
+				if (modules.some((x) => x.id === id && id)) refusals.push(`${at(i)}: the module id "${id}" is used twice in this file.`);
+				mod = { id, title: title || id, line: i, endLine: null };
+				modules.push(mod);
+				modTabs = [];
 				noteIcon(i, w);
-				if (entries !== undefined && entries !== "folded") problems.push(`${at(i)}: \`entries:${entries}\` is not a setting an activity line takes (only \`entries:folded\`, which starts the kept-entries list folded), so it was ignored.`);
-				act = {
-					id: w.id ?? "",
-					title: title || w.id || "Activity",
-					scope: mod ? mod.id : "",
-					line: i,
-					repeat,
-					daily: repeat && w.flags.has("daily"),
-					entriesFolded: entries === "folded",
-					hidden: w.flags.has("hidden"),
-					segments: [],
-				};
-				activities.push(act);
-				i = bodyEnd(lines, i) - 1; // the `>` lines under it are its card's status line, drawn nowhere else
-				continue;
 			}
-			if (kind === "data") {
-				closeRow("when the data section came", i);
-				endActivity();
-				section = "data";
-				// the module id on a data line says whose its blocks are, until the next data, module or activity line;
-				// a module this file does not open is said, and its blocks are read as shared (booklet.html onData)
-				dataMod = w.id ? (modules.find((x) => x.id === w.id) ?? null) : null;
-				dataGhost = !!w.id && !dataMod;
-				if (w.id && !dataMod) problems.push(`${at(i)}: a data section for the module "${w.id}", which this file does not open; its blocks are read as shared.`);
-				i = bodyEnd(lines, i) - 1;
-				continue;
-			}
-			if (section === "data") {
-				// in a data section only its blocks are read: a shared menu among them
-				if (kind === "menu") readMenu(w.id, i);
-				if (kind === "page") problems.push(`${at(i)}: a page line in a data section, where only blocks are read, so it was ignored.`);
-				i = claimEnd(kind, lines, i) - 1;
-				continue;
-			}
-			if (kind === "row") {
-				flush();
-				// a row's two marker lines: what is between them is laid side by side where there is room (SPEC section 3, "Rows")
-				if (act) {
-					if (w.flags.has("end")) {
-						if (!rowOpen) problems.push(`${at(i)}: a row is closed that was never opened, so its line was ignored.`);
-						else act.segments.push({ type: "row", end: true, line: i + 1 });
-						rowOpen = false;
-					} else if (rowOpen) problems.push(`${at(i)}: a row opens inside a row (rows do not nest), so its line was ignored.`);
-					else {
-						act.segments.push({ type: "row", end: false, line: i + 1 });
-						rowOpen = true;
-					}
-				}
-				i = bodyEnd(lines, i) - 1;
-				continue;
-			}
-			if (kind === "notice" || kind === "manifest" || kind === "records") {
-				flush();
-				i = bodyEnd(lines, i) - 1;
-				continue;
-			}
-			if (kind === "tab") {
-				flush();
-				closeRow("when the tab line came", i);
-				if (act) act.segments.push({ type: "tab", title: title || w.id || "Tab", line: i + 1 });
-				else if (mod) modTabs.push(w.id ?? tabIdOf(title || "Tab", modTabs.length + 1));
-				const k = bodyEnd(lines, i);
-				pushText(lines.slice(i + 1, k).map(stripQuote), i + 1); // a tab line's `>` lines are the tab's first prose
-				i = k - 1;
-				continue;
-			}
-			if (kind === "page") {
-				flush();
-				const where = at(i);
-				let id = w.id;
-				if (id && !ID_PATTERN.test(id)) {
-					problems.push(`${where}: the page id "${id}" is not letters, digits and dashes, so the page's id is made from its title.`);
-					id = null;
-				}
-				// a page is never folded: the marker means nothing on a page line
-				if (m[3]) problems.push(`${where}: a page is never folded, so the \`${m[3]}\` after its bracket was ignored.`);
-				const k = bodyEnd(lines, i);
-				if (!act) problems.push(`${where}: a page line belongs in an activity, so it was ignored.`);
-				else if (rowOpen) problems.push(`${where}: a page line inside a row, which cannot hold one, so it was ignored.`);
+			return;
+		}
+		if (kind === "activity") {
+			closeRow("when the activity line came", i);
+			endActivity();
+			if (!w.id) problems.push(`${at(i)}: an activity line has no id, so it cannot keep entries here.`);
+			claimId(w.id, i);
+			const repeat = w.flags.has("repeat");
+			if (w.flags.has("daily") && !repeat) problems.push(`${at(i)}: \`daily\` needs \`repeat\`, so it was ignored.`);
+			// `entries:` takes the one value `folded`; any other is reported and ignored (SPEC section 3, "Kept entries, folded")
+			const entries = w.set["entries"];
+			const status = w.set["status"];
+			if (status !== undefined && status.toLowerCase() !== "off") noteUnread(i, `\`status:\` takes only the value \`off\`, so \`status:${status}\` was ignored`, false);
+			const tab = w.set["tab"];
+			if (tab !== undefined && !uniqueIds(modTabs).includes(tab)) noteUnread(i, `\`tab:${tab}\` names no tab of its module, so it was ignored`, false);
+			noteIcon(i, w);
+			if (entries !== undefined && entries !== "folded") problems.push(`${at(i)}: \`entries:${entries}\` is not a setting an activity line takes (only \`entries:folded\`, which starts the kept-entries list folded), so it was ignored.`);
+			act = {
+				id: w.id ?? "",
+				title: title || w.id || "Activity",
+				scope: mod ? mod.id : "",
+				line: i,
+				repeat,
+				daily: repeat && w.flags.has("daily"),
+				entriesFolded: entries === "folded",
+				hidden: w.flags.has("hidden"),
+				segments: [],
+			};
+			activities.push(act);
+			return; // the `>` lines under it are its card's status line, drawn nowhere else
+		}
+		if (kind === "data") {
+			closeRow("when the data section came", i);
+			endActivity();
+			if (w.id && b.place.dataGhost) problems.push(`${at(i)}: a data section for the module "${w.id}", which this file does not open; its blocks are read as shared.`);
+			return;
+		}
+		if (b.place.section === "data") {
+			// in a data section only its blocks are read: a shared menu among them
+			if (kind === "menu") readMenu(b);
+			if (b.why) skip(b);
+			return;
+		}
+		if (kind === "row") {
+			flush();
+			if (b.why) return skip(b);
+			// a row's two marker lines: what is between them is laid side by side where there is room (SPEC section 3, "Rows")
+			if (act) {
+				if (w.flags.has("end")) {
+					if (!rowOpen) problems.push(`${at(i)}: a row is closed that was never opened, so its line was ignored.`);
+					else act.segments.push({ type: "row", end: true, line: i + 1 });
+					rowOpen = false;
+				} else if (rowOpen) problems.push(`${at(i)}: a row opens inside a row (rows do not nest), so its line was ignored.`);
 				else {
-					act.segments.push({ type: "page", id, title, parent: w.set["parent"] || null, icon: w.set["icon"] || null, line: i + 1 });
-					noteIcon(i, w);
+					act.segments.push({ type: "row", end: false, line: i + 1 });
+					rowOpen = true;
 				}
-				pushText(lines.slice(i + 1, k).map(stripQuote), i + 1); // a page line's `>` lines are the page's first prose
-				i = k - 1;
-				continue;
 			}
-			if (kind === "copy") {
-				flush();
-				const k = bodyEnd(lines, i);
-				const raw = w.set["of"] ?? "";
-				const of = raw.split(",").map((x) => x.trim());
-				claimId(w.id, i);
-				if (!act) problems.push(`${at(i)}: a copy line belongs in an activity, so it is not drawn.`);
-				else if (!raw.trim()) problems.push(`${at(i)}: a copy line has no \`of:\` ids (\`of:a,b\`), so it is not drawn.`);
-				else if (of.some((x) => x === "")) problems.push(`${at(i)}: the copy line's \`of:${raw}\` has an empty place between its commas (\`of:a,b\`), so it is not drawn.`);
-				else act.segments.push({ type: "copy", id: w.id, label: title, of, prompt: trimBlankLines(lines.slice(i + 1, k).map(stripQuote).join("\n")), line: i + 1 });
-				i = k - 1;
-				continue;
-			}
-			if (kind === "menu" || QUESTION_KINDS.has(kind) || (!KNOWN_KINDS.has(kind) && hasWords)) {
-				flush();
-				const k = claimEnd(kind, lines, i);
-				if (kind === "menu") {
-					readMenu(w.id, i); // a shared menu is never drawn: its list is kept for the questions that name it
-					i = k - 1;
-					continue;
-				}
-				if (QUESTION_KINDS.has(kind)) claimId(w.id, i);
-				if (!KNOWN_KINDS.has(kind)) noteUnread(i, `"${kind}" is not a kind this view reads, so it is drawn as "not yet supported"`, true);
-				if (!act) {
-					if (QUESTION_KINDS.has(kind)) problems.push(`${at(i)}: a question before the first activity belongs to no activity, so it is not drawn.`);
-					i = k - 1;
-					continue;
-				}
-				if ((isCommon(kind) || kind === "widget") && w.id) {
-					const body = lines.slice(i + 1, bodyEnd(lines, i)).map(stripQuote);
-					// a listen's `>` lines hold its media (the one embed, or else the one link) and, besides, its help
-					const heard = kind === "listen" ? listenBody(body) : null;
-					const num = (x: string | undefined) => (x !== undefined && x.trim() !== "" && Number.isFinite(Number(x)) ? Number(x) : null);
-					const q: Question = {
-						type: "question",
-						kind: kind,
-						id: w.id,
-						title,
-						// a widget line's embed is not its help (booklet.html helpOf)
-						help: heard ? heard.help : (kind === "widget" ? body.filter((l) => !/^\s*!\[\[/.test(l)) : body).join("\n").trim(),
-						line: i + 1,
-						options: [],
-						anchors: [],
-						items: [],
-						long: kind === "text" && w.flags.has("long"),
-						open: (kind === "choice" || kind === "multi") && w.flags.has("open"),
-						min: kind === "number" ? num(w.set["min"]) : null,
-						max: kind === "number" ? num(w.set["max"]) : null,
-						step: kind === "number" ? num(w.set["step"]) : null,
-						menu: null,
-						embed: null,
-						widget: null,
-						readonly: kind === "widget" && w.flags.has("readonly"),
-						describe: kind === "widget" && w.flags.has("describe"),
-						each: null,
-						earlier: w.set["earlier"] !== undefined ? earlierValue(w.set["earlier"]) : null,
-						media: heard ? heard.media : null,
-						left,
-						hint: null,
-						solution: null,
-					};
-					if (heard) {
-						// what the view cannot play or track is kept as written and said (SPEC section 5: one question, one piece of media, answered once)
-						if (act.repeat) noteUnread(i, "a `listen` is answered once and cannot be in a `repeat` activity, so it is kept as written and drawn without a tick", false);
-						if (heard.embeds > 1) noteUnread(i, `a \`listen\` holds ${heard.embeds} embeds, and only the first is the media that is played and tracked`, false);
-						if (!heard.media) noteUnread(i, "a `listen` holds no embed and no link, so there is nothing to play, and the tick is all it has", false);
-					}
-					if (w.set["each"] !== undefined) eachUses.push({ q, act, source: w.set["each"].trim(), line: i + 1 });
-					const after = bodyEnd(lines, i);
-					let drawn = true;
-					if (kind === "choice" || kind === "multi") {
-						// options of its own are its options; with none, `menu:` names the shared menu they come from
-						// (booklet.html choiceBlock), found once the whole file is read
-						const r = optionsUnder(lines, after);
-						if (r) q.options = r.items;
-						else if (w.set["menu"]) menuUses.push({ q, act, menu: w.set["menu"], module: mod ? mod.id : null, line: i + 1 });
-						else problems.push(`${at(i)}: the ${kind} "${w.id}" has no options under it.`);
-					} else if (kind === "scale") {
-						const r = listUnder(lines, after, ANCHOR_RE, (mm) => ({ n: Number(mm[1]), text: (mm[2] ?? "").trim() }));
-						if (!r) problems.push(`${at(i)}: the scale "${w.id}" has no anchors under it.`);
-						q.anchors = r?.items ?? [];
-					} else if (kind === "matrix") {
-						// the bulleted list of items, then the numbered list of anchors (booklet.html's matrix line)
-						const r = listUnder(lines, after, BULLET_RE, (mm) => (mm[1] ?? "").trim());
-						const an = r ? listUnder(lines, r.next, ANCHOR_RE, (mm) => ({ n: Number(mm[1]), text: (mm[2] ?? "").trim() })) : null;
-						if (!r) problems.push(`${at(i)}: the matrix "${w.id}" has no items under it (a bulleted list).`);
-						else if (!an) problems.push(`${at(i)}: the matrix "${w.id}" has no anchors under its items (a numbered list).`);
-						q.items = r?.items ?? [];
-						q.anchors = an?.items ?? [];
-					} else if (kind === "widget") {
-						const emb = WIDGET_EMBED.exec(body.join("\n"));
-						if (emb) q.embed = emb[1] ?? null;
-						else {
-							problems.push(`${at(i)}: the widget "${w.id}" embeds no widget block (a ![[#^id]] line under it), so it is not drawn.`);
-							drawn = false;
-						}
-					}
-					if (drawn) {
-						act.segments.push(q);
-						lastQ = q;
-					}
-				} else {
-					if (!w.id && QUESTION_KINDS.has(kind)) problems.push(`${at(i)}: a ${kind} question has no id, so it cannot hold an answer.`);
-					act.segments.push({ type: "unsupported", kind, id: w.id, title, line: i + 1 });
-				}
-				i = k - 1;
-				continue;
-			}
-			// a reading callout (note, tip, hint, solution, group, diff, law, opinion, …): Obsidian draws it
-			const k = bodyEnd(lines, i);
-			if (act && section === "content") {
-				const nested = lines.slice(i + 1, k).some((l, n) => {
-					if (hiddenStart[i + 1 + n]) return false; // a question line a reader does not see makes the callout no container
-					const mm = CALLOUT_LINE.exec(l.replace(/^(?:>[ \t]?)+/, "> "));
-					return !!mm && QUESTION_KINDS.has((mm[1] ?? "").toLowerCase());
-				});
-				// a group is always a container (it is how steps are made); another callout is one when a question is inside it
-				if (kind === "group" || nested) {
-					flush();
-					act.segments.push({ type: "callout", kind, title, fold: (m[3] ?? "") as "" | "-" | "+", line: i + 1 });
-					// its body is read with one `>` less, from here to its end, as the activity's own text is
-					open.push({ lines, resume: k, kind });
-					lines = lines.slice(0, k);
-					for (let j = i + 1; j < k; j++) lines[j] = stripQuote(lines[j] ?? "");
-					continue;
-				}
-				helping = kind === "hint" || kind === "solution";
-				if (helping && lastQ && m[3] === "-" && lastQ[kind as "hint" | "solution"] === null) {
-					// a folded hint or solution straight after a question is that question's own: the first of each kind (SPEC section 6)
-					const body = lines.slice(i + 1, k).map(stripQuote).join("\n").trim();
-					lastQ[kind as "hint" | "solution"] = body; // an empty body is kept as "": a copy of it is the label alone
-				}
-				pushText(calloutText(i, k), i);
-				helping = false;
-				i = k - 1;
-				continue;
-			}
-			pushText(calloutText(i, k), i);
-			i = k - 1;
-			continue;
+			return;
 		}
-		if (CALLOUT_ANY.test(ln) && !hiddenStart[i]) problems.push(`${at(i)}: this line starts like a Booklet line but cannot be read, so it is shown as text.`);
-		const def = NOTE_DEF.exec(ln);
-		if (def && def[1] && !open.length && !hiddenStart[i]) {
-			// a footnote's definition: one paragraph, its first line and the indented lines straight after it; never drawn as prose
-			const words = [(def[2] ?? "").trim()];
-			let j = i + 1;
-			while (j < lines.length && !inRegion[j] && /^[ \t]+\S/.test(lines[j] ?? "")) {
-				words.push((lines[j] ?? "").trim());
-				j++;
-			}
-			const text = words.filter(Boolean).join(" ");
-			notes.push({ id: def[1], scope: noteScope(), text, line: i + 1, source: sourceOfNote(text) });
-			i = j - 1;
-			continue;
+		if (kind === "notice" || kind === "manifest" || kind === "records") {
+			flush();
+			// a misplaced notice is the Design view's to show; after a module's end line it is text out of bounds as any other is
+			if (b.place.past !== null && b.why) skip(b);
+			return;
 		}
-		if (section !== "content") continue;
-		// outside every activity a page break is no page, and is not drawn (`---` under a line of text is its heading)
-		if (!act && isThematicBreak(ln, !isBlank(lines[i - 1]))) continue;
-		pushText([ln], i);
-	}
+		if (kind === "tab") {
+			flush();
+			closeRow("when the tab line came", i);
+			if (b.why) return skip(b);
+			if (act) act.segments.push({ type: "tab", title: title || w.id || "Tab", line: i + 1 });
+			else if (mod) modTabs.push(w.id ?? tabIdOf(title || "Tab", modTabs.length + 1));
+			pushText(ls.slice(i + 1, end).map(stripQuote), b, i + 1); // a tab line's `>` lines are the tab's first prose
+			return;
+		}
+		if (kind === "page") {
+			flush();
+			const where = at(i);
+			let id = w.id;
+			if (id && !ID_PATTERN.test(id)) {
+				problems.push(`${where}: the page id "${id}" is not letters, digits and dashes, so the page's id is made from its title.`);
+				id = null;
+			}
+			// a page is never folded: the marker means nothing on a page line
+			if (b.fold) problems.push(`${where}: a page is never folded, so the \`${b.fold}\` after its bracket was ignored.`);
+			if (b.why) skip(b);
+			else if (act) {
+				act.segments.push({ type: "page", id, title, parent: w.set["parent"] || null, icon: w.set["icon"] || null, line: i + 1 });
+				noteIcon(i, w);
+			}
+			pushText(ls.slice(i + 1, end).map(stripQuote), b, i + 1); // a page line's `>` lines are the page's first prose
+			return;
+		}
+		if (kind === "copy") {
+			flush();
+			const raw = w.set["of"] ?? "";
+			const of = raw.split(",").map((x) => x.trim());
+			claimId(w.id, i);
+			if (b.why) skip(b);
+			else if (!raw.trim()) refuse(i, "a copy line has no `of:` ids (`of:a,b`), so it is not drawn.");
+			else if (of.some((x) => x === "")) refuse(i, `the copy line's \`of:${raw}\` has an empty place between its commas (\`of:a,b\`), so it is not drawn.`);
+			else act?.segments.push({ type: "copy", id: w.id, label: title, of, prompt: trimBlankLines(ls.slice(i + 1, end).map(stripQuote).join("\n")), line: i + 1 });
+			return;
+		}
+		if (kind === "menu" || QUESTION_KINDS.has(kind) || (!KNOWN_KINDS.has(kind) && hasWords)) {
+			flush();
+			if (kind === "menu") {
+				readMenu(b); // a shared menu is never drawn: its list is kept for the questions that name it
+				return;
+			}
+			if (QUESTION_KINDS.has(kind)) claimId(w.id, i);
+			if (!KNOWN_KINDS.has(kind)) noteUnread(i, `"${kind}" is not a kind this view reads, so it is drawn as "not yet supported"`, true);
+			if (b.why) return skip(b, w.id && QUESTION_KINDS.has(kind) && act ? { id: w.id, scope: act.scope, activity: act.id } : undefined);
+			if (!act) return;
+			if (!(isCommon(kind) || kind === "widget") || !w.id) {
+				act.segments.push({ type: "unsupported", kind, id: w.id, title, line: i + 1 });
+				return;
+			}
+			const body = ls.slice(i + 1, end).map(stripQuote);
+			// a listen's `>` lines hold its media (the one embed, or else the one link) and, besides, its help
+			const heard = kind === "listen" ? listenBody(body) : null;
+			const num = (x: string | undefined) => (x !== undefined && x.trim() !== "" && Number.isFinite(Number(x)) ? Number(x) : null);
+			const q: Question = {
+				type: "question",
+				kind: kind,
+				id: w.id,
+				title,
+				// a widget line's embed is not its help (booklet.html helpOf)
+				help: heard ? heard.help : (kind === "widget" ? body.filter((l) => !/^\s*!\[\[/.test(l)) : body).join("\n").trim(),
+				line: i + 1,
+				options: b.options!.map((o) => ({ text: o.text, correct: o.correct, reply: [...o.reply] })),
+				anchors: b.anchors!.map((a) => ({ ...a })),
+				items: kind === "matrix" ? [...b.items!] : [],
+				long: kind === "text" && w.flags.has("long"),
+				open: (kind === "choice" || kind === "multi") && w.flags.has("open"),
+				min: kind === "number" ? num(w.set["min"]) : null,
+				max: kind === "number" ? num(w.set["max"]) : null,
+				step: kind === "number" ? num(w.set["step"]) : null,
+				menu: null,
+				embed: b.embed ?? null,
+				widget: null,
+				readonly: kind === "widget" && w.flags.has("readonly"),
+				describe: kind === "widget" && w.flags.has("describe"),
+				each: null,
+				earlier: w.set["earlier"] !== undefined ? earlierValue(w.set["earlier"]) : null,
+				media: heard ? heard.media : null,
+				left,
+				hint: null,
+				solution: null,
+			};
+			if (heard) {
+				// what the view cannot play or track is kept as written and said (SPEC section 5: one question, one piece of media, answered once)
+				if (act.repeat) noteUnread(i, "a `listen` is answered once and cannot be in a `repeat` activity, so it is kept as written and drawn without a tick", false);
+				if (heard.embeds > 1) noteUnread(i, `a \`listen\` holds ${heard.embeds} embeds, and only the first is the media that is played and tracked`, false);
+				if (!heard.media) noteUnread(i, "a `listen` holds no embed and no link, so there is nothing to play, and the tick is all it has", false);
+			}
+			if (w.set["each"] !== undefined) eachUses.push({ q, act, source: w.set["each"].trim(), line: i + 1 });
+			// options of its own are a choice's options; with none, `menu:` names the shared menu they come from
+			// (booklet.html choiceBlock), found once the whole file is read
+			if ((kind === "choice" || kind === "multi") && !q.options.length && w.set["menu"]) menuUses.push({ q, act, menu: w.set["menu"], module: mod ? mod.id : null });
+			act.segments.push(q);
+			lastQ = q;
+			return;
+		}
+		// a reading callout (note, tip, hint, solution, group, diff, law, opinion, …): Obsidian draws it
+		if (b.why) return skip(b);
+		if (act && b.place.section === "content") {
+			// a callout that holds blocks is opened; its body is read as the activity's own text is
+			if (b.inner) {
+				flush();
+				act.segments.push({ type: "callout", kind, title, fold: b.fold!, line: i + 1 });
+				readBlocks(b.inner.blocks, b.inner.lines);
+				flush();
+				// a row line cannot go inside a callout, so a row open here was opened outside it and ends at its own end line
+				act.segments.push({ type: "callout-end" });
+				return;
+			}
+			helping = kind === "hint" || kind === "solution";
+			if (helping && lastQ && b.fold === "-" && lastQ[kind as "hint" | "solution"] === null) {
+				// a folded hint or solution straight after a question is that question's own: the first of each kind (SPEC section 6)
+				const body = ls.slice(i + 1, end).map(stripQuote).join("\n").trim();
+				lastQ[kind as "hint" | "solution"] = body; // an empty body is kept as "": a copy of it is the label alone
+			}
+			pushText(calloutText(ls, b, end), b);
+			helping = false;
+			return;
+		}
+		pushText(calloutText(ls, b, end), b);
+	};
+	const readBlocks = (list: readonly LineBlock[], ls: readonly string[]): void => {
+		/** The lines up to here belong to a reference definition. */
+		let defined = -1;
+		for (const b of list) {
+			if (b.kind === "front" || b.from <= defined) continue;
+			if (b.kind === "records") {
+				flush();
+				continue;
+			}
+			const ref = referenceTokens.definitions.get(b.from);
+			if (ref) {
+				addDefinition(b, b.within.length ? ls.slice(b.from, ref.end + 1).join("\n") : ref.text);
+				defined = ref.end;
+				continue;
+			}
+			readBlock(b, ls);
+		}
+	};
+	readBlocks(parsed.blocks, lines);
 	closeRow("at the end of the file", lines.length);
 	endActivity();
-	if (mod) refusals.push(`The module "${mod.id}" is opened and never closed.`);
+	// (read through a call: the closures above are what set it)
+	const leftOpen = ((): Module | null => mod)();
+	if (leftOpen) refusals.push(`The module "${leftOpen.id}" is opened and never closed.`);
 	problems.push(...rawMediaTags(lines, fm.bodyStart, inRegion));
 
 	// a question that names a shared menu takes its options from it: from its own module's menus first, then
 	// from the shared ones, never from another module's (SPEC section 4; booklet.html resolveMenus)
 	for (const u of menuUses) {
 		const hit = inScope(menus, u.menu, u.module);
-		if (!hit) {
-			const sees = u.module ? `the module "${u.module}"` : "the activities outside every module";
-			problems.push(`Line ${u.line}: the ${u.q.kind} "${u.q.id}" takes its options from the menu "${u.menu}", which ${sees} cannot see, so it is not drawn.`);
-			u.act.segments = u.act.segments.filter((s) => s !== u.q);
-			continue;
-		}
+		if (!hit) continue; // the parse marks a question whose menu cannot be seen
 		u.q.options = hit.items.map((text) => ({ text, correct: false, reply: [] }));
 		u.q.menu = hit.id;
 	}
 	readEach(eachUses, dataBlocks, problems);
-	readCopies(activities, blocks, problems);
+	readCopies(activities, blocks, problems, notDrawn);
 	// a widget line's block: in its own module first (its fence, then its data section), then a shared one (booklet.html widgetOf)
 	for (const a of activities)
 		for (const s of a.segments)
 			if (s.type === "question" && s.kind === "widget" && s.embed)
 				s.widget = inScope(widgets, s.embed, a.scope || null) ?? null;
-	linkQueries(activities, dataBlocks, problems);
+	linkQueries(activities, dataBlocks, problems, notDrawn);
 
 	// a file with no module and no activity line is one activity, and so has no opening (SPEC section 3)
 	const openings: Opening[] = [];
-	if (started)
+	if (parsed.structured)
 		for (const [key, o] of openingLines) {
 			const title = key === null ? (frontMatter["title"] ?? "") : (modules.find((x) => x.id === key)?.title ?? "");
 			const markdown = openingMarkdown(o.lines, title);
@@ -1489,7 +1162,7 @@ export function parseBooklet(text: string): Booklet {
 
 	const moduleIds = new Set(modules.map((x) => x.id).filter(Boolean));
 	const bareActivityIds = new Set(activities.filter((a) => !a.scope && a.id).map((a) => a.id));
-	const records = readRecords(lines, fm.bodyStart, { moduleIds, bareActivityIds }, regions);
+	const records = withAnswers ? readRecords(lines, { moduleIds, bareActivityIds }, regions) : noRecords(regions);
 	problems.push(...records.problems);
 	for (const r of regions.slice(1)) problems.push(`Line ${r.start + 1}: a second records section; its records are read as if they sat in the first.`);
 	const afterRegion = regions[0] && regions[0].closed ? lines.slice(regions[0].end + 1).some((l, n) => !inRegion[regions[0]!.end + 1 + n] && l.trim()) : false;
@@ -1505,6 +1178,8 @@ export function parseBooklet(text: string): Booklet {
 	return {
 		ok: !refusal,
 		refusal,
+		...(refusedMarker ? { refusedMarker } : {}),
+		...(notDrawn.length ? { notDrawn: notDrawn.sort((a, b) => a.line - b.line) } : {}),
 		marker,
 		frontMatter,
 		mediaFrom: media.origins,
@@ -1579,7 +1254,7 @@ const LIMIT_RE = /^([1-9]\d*)([ \t]+days?)?$/;
  * does not have, a `limit:` that is neither a positive whole number nor a number of days (`7 days`), and a `summary:`
  * that is not `on` are ignored and reported.
  */
-function readQuery(body: readonly string[], line: number, problems: string[], unread: (i: number, why: string, newer: boolean) => void): Query | null {
+function readQuery(body: readonly string[], line: number, problems: string[], refuse: (i: number, why: string) => void, unread: (i: number, why: string, newer: boolean) => void): Query | null {
 	const at = `Line ${line}`;
 	const o = Object.create(null) as Record<string, string>;
 	/** The line (counting from 0) of each key written, for the notice. */
@@ -1591,7 +1266,7 @@ function readQuery(body: readonly string[], line: number, problems: string[], un
 		// `readonly` alone on its line is a key with no value (SPEC section 6): every field the view draws is read-only
 		const kv = /^(?:readonly|add|delete)$/i.test(ln) ? ([ln.toLowerCase(), ""] as [string, string]) : kvLine(ln);
 		if (!kv) {
-			problems.push(`${at}: the query block has a line that is not \`key: value\` (${ln}), so it was refused.`);
+			refuse(line - 1, `the query block has a line that is not \`key: value\` (${ln}), so it was refused.`);
 			return null;
 		}
 		o[kv[0].toLowerCase()] = kv[1];
@@ -1673,13 +1348,17 @@ function checkDataIds(activities: readonly Activity[], data: readonly DataBlock[
 	});
 }
 
-function linkQueries(activities: readonly Activity[], data: readonly DataBlock[], problems: string[]): void {
+function linkQueries(activities: readonly Activity[], data: readonly DataBlock[], problems: string[], notDrawn: NotDrawn[]): void {
 	checkDataIds(activities, data, problems);
 	for (const act of activities)
 		act.segments = act.segments.filter((s) => {
 			if (s.type !== "query") return true;
 			const why = linkQuery(s, act, activities, data, problems);
-			if (why) problems.push(`Line ${s.line}: a query in "${act.id || act.title}" ${why}, so it is not drawn.`);
+			if (why) {
+				const said = `a query in "${act.id || act.title}" ${why}, so it is not drawn.`;
+				problems.push(`Line ${s.line}: ${said}`);
+				notDrawn.push({ line: s.line - 1, why: said });
+			}
 			return !why;
 		});
 }

@@ -1,0 +1,570 @@
+{
+	"cases": [
+		{
+			"name": "lint13-line-order",
+			"file": "test/fixtures/lint13-line-order.md",
+			"refused": null,
+			"questions": [
+				"note"
+			],
+			"notDrawn": [
+				[
+					17,
+					"the choice \"mood\" has no options under it, so it is not drawn."
+				],
+				[
+					19,
+					"a text question has no id, so it cannot hold an answer, and is not drawn."
+				]
+			]
+		},
+		{
+			"name": "lint13-choice-no-options",
+			"file": "test/fixtures/lint13-choice-no-options.md",
+			"refused": null,
+			"questions": [],
+			"notDrawn": [
+				[
+					13,
+					"the choice \"mood\" has no options under it, so it is not drawn."
+				]
+			]
+		},
+		{
+			"name": "lint13-choice-plain-bullets",
+			"file": "test/fixtures/lint13-choice-plain-bullets.md",
+			"refused": null,
+			"questions": [],
+			"notDrawn": [
+				[
+					13,
+					"the choice \"mood\" has no options under it, so it is not drawn."
+				]
+			]
+		},
+		{
+			"name": "lint13-multi-no-options",
+			"file": "test/fixtures/lint13-multi-no-options.md",
+			"refused": null,
+			"questions": [],
+			"notDrawn": [
+				[
+					13,
+					"the multi \"felt\" has no options under it, so it is not drawn."
+				]
+			]
+		},
+		{
+			"name": "lint13-scale-no-anchors",
+			"file": "test/fixtures/lint13-scale-no-anchors.md",
+			"refused": null,
+			"questions": [],
+			"notDrawn": [
+				[
+					13,
+					"the scale \"energy\" has no anchors under it, so it is not drawn."
+				]
+			]
+		},
+		{
+			"name": "lint13-scale-plain-bullets",
+			"file": "test/fixtures/lint13-scale-plain-bullets.md",
+			"refused": null,
+			"questions": [],
+			"notDrawn": [
+				[
+					13,
+					"the scale \"energy\" has no anchors under it, so it is not drawn."
+				]
+			]
+		},
+		{
+			"name": "lint-matrix-no-anchors",
+			"file": "test/fixtures/lint-matrix-no-anchors.md",
+			"refused": null,
+			"questions": [],
+			"notDrawn": [
+				[
+					13,
+					"the matrix \"phq\" has no anchors under its items (a numbered list), so it is not drawn."
+				]
+			]
+		},
+		{
+			"name": "lint-matrix-no-items",
+			"file": "test/fixtures/lint-matrix-no-items.md",
+			"refused": null,
+			"questions": [],
+			"notDrawn": [
+				[
+					13,
+					"the matrix \"phq\" has no items under it (a bulleted list), so it is not drawn."
+				]
+			]
+		},
+		{
+			"name": "lint-marker-words",
+			"file": "test/fixtures/lint-marker-words.md",
+			"refused": "marker",
+			"questions": [],
+			"notDrawn": []
+		},
+		{
+			"name": "lint-marker-1-0",
+			"file": "test/fixtures/lint-marker-1-0.md",
+			"refused": "marker",
+			"questions": [],
+			"notDrawn": []
+		},
+		{
+			"name": "out-of-bounds-after-the-end",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!module|m] Module",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!text|in] Inside",
+				"",
+				"> [!module|m end]",
+				"",
+				"Stray paragraph.",
+				"",
+				"## Stray heading",
+				"",
+				"> [!tip] Stray tip",
+				"> Stray tip words.",
+				"",
+				"> [!group] Stray group",
+				"> Stray group words.",
+				"",
+				"> [!text|stray] Stray question",
+				""
+			],
+			"refused": null,
+			"questions": [
+				"in"
+			],
+			"absent": [
+				"Stray"
+			],
+			"notDrawn": [
+				[
+					15,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				],
+				[
+					17,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				],
+				[
+					19,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				],
+				[
+					22,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				],
+				[
+					25,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				]
+			]
+		},
+		{
+			"name": "out-of-bounds-between-modules",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!module|m] Module",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!text|in] Inside",
+				"",
+				"> [!module|m end]",
+				"",
+				"Stray paragraph.",
+				"",
+				"## Stray heading",
+				"",
+				"> [!tip] Stray tip",
+				"> Stray tip words.",
+				"",
+				"> [!group] Stray group",
+				"> Stray group words.",
+				"",
+				"> [!text|stray] Stray question",
+				"",
+				"> [!module|n] Next",
+				"",
+				"> [!activity|b] B",
+				"",
+				"> [!text|later] Later",
+				"",
+				"> [!module|n end]"
+			],
+			"refused": null,
+			"questions": [
+				"in",
+				"later"
+			],
+			"absent": [
+				"Stray"
+			],
+			"notDrawn": [
+				[
+					15,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				],
+				[
+					17,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				],
+				[
+					19,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				],
+				[
+					22,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				],
+				[
+					25,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				]
+			]
+		},
+		{
+			"name": "nothing-out-of-bounds",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!module|m] Module",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!text|in] Inside",
+				"",
+				"> [!module|m end]",
+				"",
+				"%% A comment. %%",
+				"<!-- Another. -->",
+				"",
+				"```booklet theme",
+				"accent: #336699",
+				"```",
+				"",
+				"> [!activity|b] B",
+				"",
+				"> [!text|later] Later"
+			],
+			"refused": null,
+			"questions": [
+				"in",
+				"later"
+			],
+			"notDrawn": []
+		},
+		{
+			"name": "callouts-hold-questions",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!tip] A tip",
+				"> Tip words.",
+				"> > [!text|in-tip] In a tip",
+				"> > [!hint]- Hint in a tip",
+				"> > Hint words.",
+				">",
+				"> ```booklet query",
+				"> from: d",
+				"> as: table",
+				"> ```",
+				"",
+				"> [!note] A note",
+				"> > [!choice|in-note] In a note",
+				"> - [ ] One",
+				"> - [ ] Two",
+				">",
+				"> > [!hint]- Hint in a note",
+				"> > Note hint words.",
+				">",
+				"> ```booklet query",
+				"> from: e",
+				"> as: table",
+				"> ```",
+				"",
+				"```booklet data",
+				"{ \"rows\": [{ \"id\": \"r1\", \"name\": \"Rowname\" }] }",
+				"```",
+				"^d",
+				"",
+				"```booklet data",
+				"{ \"rows\": [{ \"id\": \"r2\", \"name\": \"Othername\" }] }",
+				"```",
+				"^e"
+			],
+			"refused": null,
+			"questions": [
+				"in-tip",
+				"in-note"
+			],
+			"answers": {
+				"in-tip": "Typed in a tip",
+				"in-note": 1
+			},
+			"shown": [
+				"Tip words.",
+				"Hint in a tip",
+				"Rowname",
+				"Hint in a note",
+				"Othername"
+			],
+			"notDrawn": []
+		},
+		{
+			"name": "a-hint-that-holds-a-question",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!text|first] First",
+				"",
+				"> [!hint]- A hint with a question",
+				"> Hint text.",
+				">",
+				"> > [!text|in-hint] In a hint",
+				"",
+				"> [!text|last] Last"
+			],
+			"refused": null,
+			"questions": [
+				"first",
+				"in-hint",
+				"last"
+			],
+			"answers": {
+				"in-hint": "Typed in a hint"
+			},
+			"shown": [
+				"Hint text."
+			],
+			"notDrawn": []
+		},
+		{
+			"name": "a-callout-outside-every-activity-is-markdown",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!module|m] Module",
+				"",
+				"> [!tip] A tip",
+				"> > [!text|quoted] Not a question here",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!text|in] Inside",
+				"",
+				"> [!module|m end]"
+			],
+			"refused": null,
+			"questions": [
+				"in"
+			],
+			"notDrawn": []
+		},
+		{
+			"name": "a-callout-with-broken-questions-is-drawn",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!tip] A tip",
+				"> Tip words.",
+				">",
+				"> > [!text|good] Good",
+				">",
+				"> > [!choice|none] No options",
+				">",
+				"> > [!scale|bare] No anchors"
+			],
+			"refused": null,
+			"questions": [
+				"good"
+			],
+			"shown": [
+				"Tip words."
+			],
+			"notDrawn": [
+				[
+					14,
+					"the choice \"none\" has no options under it, so it is not drawn."
+				],
+				[
+					16,
+					"the scale \"bare\" has no anchors under it, so it is not drawn."
+				]
+			]
+		},
+		{
+			"name": "a-query-and-copy-lines-that-are-refused",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!text|t] T",
+				"",
+				"```booklet query",
+				"from: a",
+				"no key here",
+				"```",
+				"",
+				"> [!copy|c1] Copy",
+				"",
+				"> [!copy|c2 of:t,,t] Copy"
+			],
+			"refused": null,
+			"questions": [
+				"t"
+			],
+			"shown": [],
+			"notDrawn": [
+				[
+					11,
+					"the query block has a line that is not `key: value` (no key here), so it was refused."
+				],
+				[
+					16,
+					"a copy line has no `of:` ids (`of:a,b`), so it is not drawn."
+				],
+				[
+					18,
+					"the copy line's `of:t,,t` has an empty place between its commas (`of:a,b`), so it is not drawn."
+				]
+			],
+			"linted": [
+				11,
+				13,
+				16,
+				18
+			]
+		},
+		{
+			"name": "marks-in-code-open-no-comment",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!module|m] Module",
+				"",
+				"> [!activity|a] A",
+				"",
+				"Type `%%` or `<!--` to hide words, 50%% of the time.",
+				"",
+				"> [!text|in] Inside",
+				"",
+				"> [!module|m end]",
+				"",
+				"Stray paragraph."
+			],
+			"refused": null,
+			"questions": [
+				"in"
+			],
+			"shown": [
+				"to hide words"
+			],
+			"notDrawn": [
+				[
+					17,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				]
+			],
+			"absent": [
+				"Stray paragraph."
+			]
+		},
+		{
+			"name": "a-lone-mark-hides-nothing-and-is-nothing",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!module|m] Module",
+				"",
+				"> [!activity|a] A",
+				"",
+				"Words here.",
+				"",
+				"> [!text|in] Inside",
+				"",
+				"> [!module|m end]",
+				"",
+				"%%",
+				"",
+				"Stray paragraph."
+			],
+			"refused": null,
+			"questions": [
+				"in"
+			],
+			"shown": [
+				"Words here."
+			],
+			"notDrawn": [
+				[
+					19,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				]
+			],
+			"absent": [
+				"Stray paragraph."
+			]
+		}
+	]
+}
