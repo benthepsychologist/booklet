@@ -104,6 +104,18 @@ test("a place where records would be published is named by its line and never qu
 	assert.deepEqual(core.publishHazards(note("> [!activity|a] A", "", "Words.")), []);
 });
 
+test("a record block is one wherever its line stands, and an example inside another fence is not", () => {
+	const kinds = (...lines) => core.publishHazards(note("> [!activity|a] A", "", ...lines)).map((h) => [h.kind, h.line]);
+	const block = (before) => ["```booklet answers", '{"a": "a secret"}', "```"].map((l) => before + l);
+	for (const before of ["  ", "    ", "\t", "> ", "> > ", "  > "]) assert.deepEqual(kinds("Words.", ...block(before)), [["record-block", 9]], JSON.stringify(before));
+	for (const first of ["[^n]: ", "- ", "1. "]) assert.ok(kinds(first + "```booklet answers", "  {}", "  ```").some((h) => h[0] === "record-block" && h[1] === 8), first);
+	assert.deepEqual(kinds("[^n]: Source note", ...block("  ")), [["record-block", 9]]);
+	assert.deepEqual(kinds("````md", ...block(""), "````"), []);
+	assert.deepEqual(kinds("~~~md", ...block(""), "~~~"), []);
+	assert.deepEqual(kinds("```md", ...block("")), [["record-block", 9]], "the outer fence is not longer, so the block's own last line closes it");
+	assert.deepEqual(kinds("Write `booklet answers` or ```booklet answers``` in a sentence."), []);
+});
+
 test("a language tag is spelled one way", () => {
 	assert.equal(core.languageTag("FR-ca"), "fr-CA");
 	assert.equal(core.languageTag("nonsense"), "");
@@ -256,11 +268,45 @@ test("on a page a line of hyphens straight under text breaks no page, however th
 		["", "- - -", 2, 2],
 		["Words.", "***", 2, 2],
 		["Words.", "---", 1, 1],
+		["Words.\n***", "- - -", 2, 2],
 	]) {
 		const n = above ? 0 : 1; // with nothing above it the first part is empty, and an empty part is no page
 		assert.equal(pages(above, line, true), onPage - n, `${above} / ${line} on a page`);
 		assert.equal(pages(above, line, false), plain - n, `${above} / ${line}`);
 	}
+});
+
+test("on a page a hint reaches past what draws nothing to the question above it", () => {
+	const owned = (read, ...between) => {
+		const q = segments(read("> [!activity|a] A", "", "> [!row]", "", "> [!text|q] Q", "", "> [!row|end]", "", ...between, "", "> [!hint]- H", "> own")).find((s) => s.type === "question");
+		return q.hint;
+	};
+	assert.equal(owned(asPage), "own");
+	assert.equal(owned(asPage, "> [!menu|m]", "- x"), "own");
+	assert.equal(owned(asPage, "> [!text] No id"), "own");
+	assert.equal(owned(asPage, "Words."), null);
+	assert.equal(owned(asPage, "[^n]: A note."), null);
+	assert.equal(owned(read), null);
+});
+
+test("on a page a footnote ends at a Booklet fence, a fence with a block id and a page break", () => {
+	const notes = (read, ...lines) => norm(read("> [!activity|a] A", "", "[^n]: Source", ...lines).notes.map((f) => f.text));
+	const fence = (info) => ["  ```" + info, "  x", "  ```"];
+	assert.deepEqual(notes(asPage, "  more"), ["Source more"]);
+	assert.deepEqual(notes(asPage, ...fence("js")), ["Source ```js x ```"]);
+	assert.deepEqual(notes(asPage, ...fence("booklet theme")), ["Source"]);
+	assert.deepEqual(notes(asPage, ...fence("mermaid"), "", "^fig"), ["Source"]);
+	assert.deepEqual(notes(asPage, "  ***"), ["Source"]);
+	assert.deepEqual(notes(read, ...fence("booklet theme")), ["Source ```booklet theme x ```"]);
+});
+
+test("on a page the words of a page line are a block of their own, and none are read outside every activity", () => {
+	const parts = (read, ...lines) => norm(segments(read("> [!activity|a] A", "", "> [!page|p] P", "> quoted", ...lines)).filter((s) => s.type === "prose").map((s) => s.markdown));
+	assert.deepEqual(parts(asPage, "under"), ["quoted", "under"]);
+	assert.deepEqual(parts(read, "under"), ["quoted\nunder"]);
+	const above = ["> [!page|p] P", "> quoted", "", "> [!activity|a] A"];
+	assert.ok(!JSON.stringify(asPage(...above).pageOpenings).includes("quoted"));
+	assert.ok(JSON.stringify(read(...above).pageOpenings).includes("quoted"));
 });
 
 test("the same text read both ways, one after the other, gives each its own reading", () => {

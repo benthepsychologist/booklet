@@ -429,6 +429,13 @@ function pageTreeOf(segs: readonly Segment[], first: { title: string }, problems
 		const only = mk({ id: "", named: false, written: first.title, parts, line: 0 });
 		return { tree: [only], top: [only], pages: parts };
 	}
+	// on a page, a page line takes over the screen it stands on when that holds comments only and is not another page's first: they lead its words
+	if (asPage)
+		heads.forEach((h, n) => {
+			const screens = screensOf(n ? (heads[n - 1] as (typeof heads)[number]).segs : before, true);
+			const here = screens[screens.length - 1] as Segment[];
+			if (here.length && !holdsWords(here) && (!n || screens.length > 1)) h.segs.unshift(...here);
+		});
 	const list: TreePage[] = [];
 	if (holdsWords(before)) list.push(mk({ id: "", named: false, written: first.title, parts: pagesOf(before, asPage), line: 0 }));
 	const written = heads.map((h, n) => h.seg.id ?? pageIdOf(h.seg.title, n + 1));

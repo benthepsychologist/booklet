@@ -54,9 +54,11 @@ function problemsOf(book,nav){
 function parse(text,opts){
   const t=String(text==null?"":text);
   const refused=why=>({ok:false,refused:why,problems:[],lang:"",id:"",design:null,comments:[],dataFiles:[]});
-  const hazards=E.publishHazards(t);
-  if(hazards.length) return refused([REFUSE[hazards[0].kind](hazards[0].line)]);
   const {text:own,comments}=E.withoutAuthorComments(t);
+  /* the text as written, then the text that is published: taking a comment out can turn what stood beside it into text. The second
+     holds no records region, so a fence left open in it has none to run into */
+  const hazard=E.publishHazards(t)[0]||E.publishHazards(own).find(h=>h.kind!=="open-fence");
+  if(hazard) return refused([REFUSE[hazard.kind](hazard.line)]);
   const book=E.parseBooklet(own,{answers:false,asPage:true});
   /* a file that is no booklet has nothing more to say; a refused one still reports what else is wrong in it */
   if(!book.ok) return {...refused([book.refusal]),problems:book.refusedMarker?[]:problemsOf(book,null)};

@@ -3,6 +3,8 @@
 //   2. Screens: which empty ones are kept, and which lines of hyphens break a page.
 //   3. Link definitions, a link to a heading in a hidden activity, a file whose modules hold no activity, two activities of one id.
 //   4. Comments (`%%`) beside fences, with saved answers in the file.
+//   5. A record block outside the records region, wherever it stands.
+//   6. What a hint belongs to, and the words of tab and page lines.
 //
 // Effects: none
 // Run: npm run build && node test/compile-shapes.test.js
@@ -65,5 +67,45 @@ for(const [what,body,ok] of [
     const r=make("> [!activity|a] A\n\nWords.\n\n"+body+REC,form);
     chk(what+": no saved answer in what is written or said ("+form+")",!/SECRET/.test(all(r)+JSON.stringify(r.rep)));
     if(ok!==null) chk("…and it is "+(ok?"compiled":"refused, and writes nothing")+" ("+form+")",r.rep.ok===ok&&(ok||!r.files.size),r.rep.refused.join());}
+
+/* ---- 5. a record block outside the records region ---- */
+const ans=(p,m)=>[(m||F)+"booklet answers",'{ "q": "SECRETANSWER" }',m||F].map(l=>p+l).join("\n"),ACT="> [!activity|a] A\n\n";
+for(const [what,body] of [
+  ["under a footnote",ACT+"Words.[^n]\n\n[^n]: Source note\n"+ans("  ")],
+  ["under a footnote, indented by a tab",ACT+"Words.[^n]\n\n[^n]: Source note\n"+ans("\t")],
+  ["indented as code",ACT+"Words.\n\n"+ans("    ")],
+  ["in a list item",ACT+"- "+ans("  ").trim()],
+  ["in a quote",ACT+ans("> ")],
+  ["in a callout",ACT+"> [!note] N\n"+ans("> ")],
+  ["in a callout in a callout",ACT+"> [!note] N\n> > [!tip] T\n"+ans("> > ")],
+  ["in the words of a page line above the first activity","> [!page|p] P\n"+ans("> ")+"\n\n"+ACT+"Words."],
+  ["between comment marks, after a mark in a sentence",ACT+"Text between `%%` marks.\n\n> [!text|q] Q\n\n%%\n"+ans("")+"\n%%"],
+  ["after a comment that closes inside a fence","<!--\n"+F+"mermaid\n  A-->B\n"+F+"\n%%\n"+F+"\n%%\n"+ans("")+"\n%%"],
+  ["after an HTML comment left open over a fence",ACT+"<!-- redraw\n\n"+F+"mermaid\nA-->B\n"+F+"\n\nWords.\n\n"+ans("")],
+  ["the same, with the other mark",ACT+"<!--\n"+F+"mermaid\nA-->B\n"+F+"\n\n"+ans("","~~~")+"\n\n"+F+"js\nx\n"+F]])
+  for(const form of ["site","standalone"]){const r=make(body+"\n",form);
+    chk("a record block "+what+" is refused, and writes nothing ("+form+")",!r.rep.ok&&!r.files.size&&/record block|code fence that never closes/.test(r.rep.refused.join())&&!/SECRET/.test(JSON.stringify(r.rep)),r.rep.refused.join());}
+for(const [what,body] of [["a longer fence",F+"`md\n"+ans("")+"\n"+F+"`"],["a fence of the other mark","~~~md\n"+ans("")+"\n~~~"]]){
+  const r=make(ACT+body+"\n");chk("an example of a record block inside "+what+" is that fence's code",r.rep.ok&&/booklet answers/.test(all(r)),r.rep.refused.join());}
+
+/* ---- 6. hints, and the words of tab and page lines ---- */
+const inQuestion=(t,word)=>[...t.matchAll(/<fieldset[\s\S]*?<\/fieldset>/g)].some(m=>m[0].includes(word));
+const ROW="> [!row]\n\n> [!text|r1] Left?\n\n> [!text|r2] Right?\n\n> [!row|end]\n\n";
+for(const [what,between] of [["a row's end line",null],["a figure's source",F+"mermaid\nA-->B\n"+F+"\n\n^fig"],["a shared menu","> [!menu|m]\n- x\n- y"],["a theme",F+"booklet theme\nbase: night\n"+F],["a question with no id","> [!text] No id"]])
+  for(const kind of ["hint","solution"]){
+    const t=all(make(ACT+(between===null?ROW:"> [!text|q] Say\n\n"+between+"\n\n")+"> [!"+kind+"]- Folded\n> OWNWORDS\n"));
+    chk("a folded "+kind+" after "+what+" is the question's own",inQuestion(t,"OWNWORDS"));}
+{const t=all(make(ACT+ROW+"> [!hint]- One\n> FIRST\n\n> [!solution]- Two\n> SECOND\n"));chk("a hint and a solution after a row are both the last question's",inQuestion(t,"FIRST")&&inQuestion(t,"SECOND"));}
+{const t=all(make(ACT+ROW+"> [!hint] Open\n> OPENWORDS\n"));chk("an open hint after a row is a plain box",/<aside class="bk-callout bk-plain"[^>]*>(?:(?!<\/aside>)[\s\S])*OPENWORDS/.test(t));}
+for(const [what,between] of [["words","Words between."],["a footnote","[^n]: A note."],["a page break","***"]]){
+  const t=all(make(ACT+"> [!text|q] Say\n\n"+between+"\n\n> [!hint]- Folded\n> LOOSE\n"));chk("a hint after "+what+" is no question's own",/LOOSE/.test(t)&&!inQuestion(t,"LOOSE"));}
+for(const line of ["> [!page|p] P","> [!tab|p] P"]){
+  chk("the words of "+line+" are a paragraph apart from the line under them",/<p(?: class="bk-lede")?>quoted<\/p>\s*<p>under<\/p>/.test(all(make(ACT+line+"\n> quoted\nunder\n"))));
+  const t=all(make(ACT+line+"\n> quoted\n---\nunder\n"));chk("hyphens straight under them make no heading of them",/<p(?: class="bk-lede")?>quoted<\/p>/.test(t)&&!/<h\d id="quoted"/.test(t));}
+{const t=all(make("> [!page|p] P\n> DROPPED\n\n"+ACT+"Words.\n"));chk("a page line above the first activity is left out whole",!/DROPPED/.test(t)&&/Words\./.test(t));}
+{const two=c=>all(make("> [!activity|a] A\n\n"+c+"> [!page|p] First\n\nPage words.\n\n> [!activity|b] B\n\nx\n"));
+  chk("a card's words are the first page's, and none when a comment stands before its line",/<p class="bk-card-blurb">Page words\.<\/p>/.test(two(""))&&!/<p class="bk-card-blurb">Page words/.test(two("<!-- note -->\n\n")));}
+{const t=all(make(ACT+"One.\n\n***\n- - -\n\nTwo.\n"));chk("hyphens straight under a page break are another, not a rule",count(t,RULE)===0&&count(t,BREAK)===1,count(t,BREAK)+" breaks, "+count(t,RULE)+" rules");}
+{const t=all(make(ACT+"Cited.[^n]\n\n[^n]: Source\n  "+F+"mermaid\n  A-->B\n  "+F+"\n\n^fig\n\nSee:\n\n![[#^fig]]\n"));chk("a figure's source straight under a footnote is the figure's, not the note's",!/Source[^<]*(?:mermaid|A--)/.test(t));}
 
 console.log(fails?"\n"+fails+" FAILURES":"\ncompile shapes passed");process.exit(fails?1:0);

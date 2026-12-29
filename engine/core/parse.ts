@@ -765,21 +765,37 @@ class Walk {
 		if (CALLOUT_ANY.test(ln) && !p.hidden[i]) return this.outside(this.made("unreadable", i, i + 1, within), lines);
 		const def = NOTE_DEF.exec(ln);
 		if (def && def[1] && !within.length && !p.hidden[i]) {
-			// a footnote's definition: one paragraph, its first line and the indented lines straight after it
+			// a footnote's definition: one paragraph, its first line and the indented lines straight after it. On a page a Booklet
+			// fence, a fence with a block id and a page break are read before footnotes are, so each ends it
 			const words = [(def[2] ?? "").trim()];
+			const more = p.asPage ? /^(?: {2,}|\t)\s*\S/ : /^[ \t]+\S/;
 			let j = i + 1;
-			while (j < lines.length && !p.inRegion[j] && /^[ \t]+\S/.test(lines[j] ?? "")) words.push((lines[j++] ?? "").trim());
+			let inFence = i;
+			while (j < lines.length && !p.inRegion[j] && more.test(lines[j] ?? "")) {
+				const f = p.asPage && j > inFence ? FENCE_OPEN.exec(lines[j] ?? "") : null;
+				if (f && f[1]) {
+					const fence = this.fenceAt(lines, j, f);
+					if (/^booklet\b/i.test(fence.info) || fence.blockId !== null) break;
+					inFence = fence.close;
+				}
+				if (p.asPage && j > inFence && isThematicBreak(lines[j] ?? "", true, true)) break;
+				words.push((lines[j++] ?? "").trim());
+			}
 			return this.made("footnote", i, j, within, { noteId: def[1], noteText: words.filter(Boolean).join(" ") });
 		}
 		return this.outside(this.made(THEMATIC_BREAK.test(ln) ? "break" : "text", i, i + 1, within), lines);
 	}
 
+	/** The fence that opens on line `i`: its info words, its closing line, and the block id under it with that id's line. */
+	private fenceAt(lines: readonly string[], i: number, f: RegExpExecArray): { info: string; close: number; blockId: string | null; idLine: number } {
+		const close = fenceEnd(lines, i, f[1] ?? "");
+		let idLine = close + 1;
+		while (idLine < lines.length && isBlank(lines[idLine])) idLine++;
+		return { info: (f[2] ?? "").trim(), close, blockId: idLine < lines.length ? blockIdOf(lines[idLine] ?? "") : null, idLine };
+	}
+
 	private fence(lines: readonly string[], i: number, f: RegExpExecArray, within: readonly string[]): LineBlock {
-		const k = fenceEnd(lines, i, f[1] ?? "");
-		let n = k + 1;
-		while (n < lines.length && isBlank(lines[n])) n++;
-		const blockId = n < lines.length ? blockIdOf(lines[n] ?? "") : null;
-		const info = (f[2] ?? "").trim();
+		const { info, close: k, blockId, idLine: n } = this.fenceAt(lines, i, f);
 		const to = blockId !== null ? n + 1 : Math.min(k, lines.length - 1) + 1;
 		const b = this.made("fence", i, to, within, { info, close: k, blockId, idLine: blockId !== null ? n : null });
 		const words = info.split(/\s+/);
@@ -1038,14 +1054,15 @@ export function withoutAuthorComments(text: string): { text: string; comments: A
 /**
  * A place where saved records could be read as the booklet's words: a code fence that never closes (a records section after it
  * would be read as text), a records line in the booklet's own text, or a record block there. It names the line (1-based) and
- * never quotes it, since the words may be a saved answer.
+ * never quotes it, since the words may be a saved answer. A line that opens a record block is one wherever it stands, under a
+ * footnote, in a list, indented or quoted, since each of those is drawn; only an example inside another fence is not.
  */
 export interface PublishHazard {
 	kind: "open-fence" | "records-line" | "record-block";
 	line: number;
 }
 
-const RECORD_BLOCKS = new Set(["answers", "entries", "draft"]);
+const RECORD_BLOCK = /^(?:[\s>]|[-*+]\s|\d+[.)]\s|\[\^[^\]]*\]:)*(`{3,}|~{3,})\s*booklet\s+(?:answers|entries|draft)(?!\S)/i;
 
 export function publishHazards(text: string): PublishHazard[] {
 	const parsed = parseNote(text);
@@ -1061,21 +1078,43 @@ export function publishHazards(text: string): PublishHazard[] {
 	design.forEach((l, i) => {
 		if (calloutHead(l)?.kind === "records") out.push({ kind: "records-line", line: i + 1 });
 	});
-	// a record block in the text itself, or in a callout's body
-	for (const b of walkBlocks(parsed.blocks)) {
-		if (b.kind !== "fence" || parsed.inRegion[b.from]) continue;
-		const words = (b.info ?? "").split(/\s+/);
-		if (/^booklet$/i.test(words[0] ?? "") && RECORD_BLOCKS.has((words[1] ?? "").toLowerCase())) out.push({ kind: "record-block", line: b.from + 1 });
+	// an example of a record block is the code of the fence around it, which is a longer one or one of the other mark; inside a fence
+	// that its own closing line would end, it is a block that a fence left open above it has run into. `plain`: the lines inside a fence
+	// when no comment is minded, since a comment that hides a fence's first line makes its last one open another
+	const plain = new Set<number>();
+	for (let i = 0; i < design.length; i++) {
+		const mark = FENCE_OPEN.exec(design[i]!)?.[1];
+		if (!mark) continue;
+		const from = i;
+		i = fenceEnd(design, i, mark);
+		for (let k = from + 1; k < i; k++) plain.add(k);
 	}
+	const around = new Map<number, string>();
+	for (const b of walkBlocks(parsed.blocks)) {
+		const mark = b.kind === "fence" ? /`{3,}|~{3,}/.exec(design[b.from]!)?.[0] : undefined;
+		if (mark) for (let i = b.from + 1; i < b.close!; i++) if (b.within.length || plain.has(i)) around.set(i, mark);
+	}
+	design.forEach((l, i) => {
+		const mark = RECORD_BLOCK.exec(l)?.[1];
+		if (!mark) return;
+		const outer = around.get(i);
+		if (!outer || (outer[0] === mark[0] && outer.length <= mark.length)) out.push({ kind: "record-block", line: i + 1 });
+	});
 	return out;
 }
 
 /** Is line `i` a page break: a thematic break that is not the underline of a heading over it? */
 export const isPageBreak = (lines: readonly string[], i: number, asPage = false): boolean => isThematicBreak(lines[i] ?? "", isTextAbove(lines, i, asPage), asPage);
 
-/** Is the line above `i` text a hyphen line would underline? A quoted line is not; on a page (`asPage`) a plain quote is, and a callout is not. */
+/**
+ * Is the line above `i` text a hyphen line would underline? A quoted line is not; on a page (`asPage`) a plain quote is, a callout is
+ * not, and neither is a line that breaks the page itself.
+ */
 export function isTextAbove(lines: readonly string[], i: number, asPage: boolean): boolean {
+	// hyphen lines one under another are all breaks or all none, by what stands above the first
+	if (asPage) while (i > 1 && THEMATIC_BREAK.test(lines[i - 1]!) && /^ {0,3}-/.test(lines[i - 1]!)) i--;
 	const above = lines[i - 1];
+	if (asPage && above !== undefined && THEMATIC_BREAK.test(above)) return false;
 	if (isBlank(above)) return false;
 	if (!above!.startsWith(">")) return true;
 	if (!asPage) return false;
