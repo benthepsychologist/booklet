@@ -2,6 +2,13 @@
 
 What changed in each version of the format, newest first. `SPEC.md` states the rules as they are now and carries no history; this file keeps it. Section numbers are those of `SPEC.md`. A version marked "wording only", "drawing only", "the reference renderer only" or "wording and the reference renderer" changed no file: the marker stayed as it was.
 
+## Unreleased (the compiler reads through the engine)
+
+Nothing a file may say has changed beyond the two rules below, which the compiler now follows: the format stays 0.21.
+
+- **The compiler** reads a booklet through the engine (`engine/`) and draws with `web/`; it loads no part of `booklet.html`, and `--renderer` is gone. It needs `npm ci` and `npm run build` first. `--version` and the build report name the format's version.
+- **The engine refuses a block id or a data block's id used twice in one module** (SPEC section 12), as the renderer does.
+
 ## Unreleased (out of bounds, and callouts that hold blocks)
 
 Two rules of format 0.21 say more than they did. The marker stays `booklet: "0.21"`, and no file needs touching.
