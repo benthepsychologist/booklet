@@ -148,15 +148,21 @@ for(const p of parsed) for(const m of p.text.matchAll(/```(?:mermaid|svg|booklet
 const attrs=new Set(["onload","onclick","href","xlink:href","style","src","data-x","aria-label","class","id","d","fill","filter","transform","viewBox"]);
 const values=new Set(["","red","url(#a)","url(http://x.test)","javascript:alert(1)","#a","data:image/png;base64,AA","expression(1)","a\\62","1 2 3","@import x","var(--x)"]);
 for(const f of figures) for(const m of f.matchAll(/([A-Za-z_:][\w:.-]*)\s*=\s*"([^"]*)"/g)){attrs.add(m[1]);values.add(m[2]);}
-for(const a of attrs){same(W.svgNameOk(a,a.toLowerCase()),page.run("svgNameOk")(a,a.toLowerCase()),"the attribute name "+a);
-  for(const v of values) same(W.svgValueOk(a.toLowerCase(),v),page.run("svgValueOk")(a.toLowerCase(),v),a+'="'+v+'"');}
+/* each word a value may not hold, alone */
+for(const word of ["url","image","src","expression","element","paint","cross-fade","attr","local","import","var","env"]) values.add(word+"(1)");
+for(const a of attrs) same(W.svgNameOk(a.toLowerCase()),page.run("svgNameOk")(a.toLowerCase()),"the attribute name "+a);
+for(const v of values) same(W.svgValueOk(v),page.run("svgValueOk")(v),"the value "+JSON.stringify(v));
 for(const v of values) same(W.svgFamily(v),page.run("svgFamily")(v),"the font family "+v);
 const diagrams=[...figures,"%%{init: {}}%%\ngraph TD\nA-->B","---\ntitle: x\n---\ngraph TD","graph TD\nA[\"<img src=x>\"]","graph TD\nclick A \"http://x.test\"",
   "graph TD\nstyle A fill:url(x)","graph TD\nA-->B\nlinkStyle 0 stroke:red","sequenceDiagram\nA->>B: <br/>","graph TD\nA[x \\alpha]","graph TD\nclassDef c fill:#f9f;",
-  "graph TD\nA@{ img: \"x\" }","graph TD\nA[fa:fa-car]","graph TD\nA-->B"];
-let refusedDiagrams=0;
-for(const d of diagrams){const mine=W.diagramRisk(d);if(mine) refusedDiagrams++;same(mine,page.run("diagramRisk")(d),"the diagram "+JSON.stringify(d.slice(0,80)));}
-assert.ok(refusedDiagrams>3,"no unsafe diagram was tried");
+  "graph TD\nA@{ img: \"x\" }","graph TD\nA[fa:fa-car]","graph TD\nA-->B",
+  "graph TD\nA[\"host://x\"]","graph TD\nA[\"![a](b)\"]","graph TD\nA[\"#60;b#62;\"]","graph TD\nA[\"paint(x)\"]","mindmap\n  src: x","graph TD\nA\\75 x",
+  "graph TD\nstyle A fill:attr(x)"];
+const reasons=new Set();
+for(const d of diagrams){const mine=W.diagramRisk(d);reasons.add(mine);same(mine,page.run("diagramRisk")(d),"the diagram "+JSON.stringify(d.slice(0,80)));}
+/* every reason the screen gives is reached, and a diagram that passes it */
+for(const why of ["","directive","frontmatter","shape-block","key","line","markdown-image","html","entity","address","css","backslash"])
+  assert.ok(reasons.has(why),"no diagram tried reaches “"+why+"”");
 for(const s of ["a.png","a/b.JPG","../a.png","/a.png",".a.png","a..png","a.exe","http://x/a.png","a%20.png","a.svg","",null,"a".repeat(201)+".png"])
   same(plain(W.imagePath(s)),plain(page.run("imagePath")(s)),"the image path "+s);
 for(const [ext,bytes] of [["png",[137,80,78,71,13,10,26,10]],["jpg",[255,216,255]],["gif",[71,73,70,56,57,97]],["webp",[82,73,70,70,0,0,0,0,87,69,66,80]],
