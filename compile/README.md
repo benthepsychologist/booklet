@@ -415,7 +415,8 @@ inside fenced code is code, and is drawn; one inside inline code (`` `%%` ``) is
 the engine finds comments by the lines of fenced code and has no inline-code reading of its own.
 
 **Never read: the records region.** The compiler is handed the booklet's design and nothing else. It has the engine
-read the file with the records region taken out first (`parseBooklet(text, {answers: false})`), and takes the design and
+read the file with the records region taken out first (`parseBooklet(text, {answers: false, asPage: true})`; `asPage` reads a question in a module's opening, a
+`listen` line and a line of hyphens as `booklet.html` does), and takes the design and
 every problem it reports from that reading. So no answer, kept entry, draft or sync note can reach a page, its head, its front matter or the report, and the
 report cannot even say whether the file keeps any. A source file that keeps records is not for a public site; publish
 the compiled page, not the file.
@@ -425,13 +426,13 @@ of the file, so a records region after one is read as text, and an app that save
 when a body ends in an open fence. The compiler refuses such a file, writes nothing for it and exits 1, saying why in
 words and never quoting the file:
 
-- its text ends inside a code fence that never closes (the report gives the line it opens on): close it with a line of
-  the same marks;
+- its text ends inside a code fence that never closes (the report gives the line it opens on), which a comment that hides
+  the fence's opening line also causes: close it with a line of the same marks;
 - a records line (`> [!records…]`) stands in the booklet's own text: inside a code block (an example of the format is
   refused too), or after something that swallowed the region's start;
 - a record block (`booklet answers`, `entries`, `draft`) stands outside the region.
 
-The checks are the engine's (`publishHazards`, `engine/core/publish.ts`), and they run before anything is read or drawn. `test/compile-content.test.js` compiles a fixture whose records hold unique words and
+The checks are the engine's (`publishHazards`, `engine/core/parse.ts`), and they run before anything is read or drawn. `test/compile-content.test.js` compiles a fixture whose records hold unique words and
 fails if any reaches anything written.
 
 ## Queries and themes
@@ -747,6 +748,7 @@ All in `test/`, run by `test/run.sh` and CI:
 | `compile-rows-browser.js` | in Chromium: the words of each of the `compile-rows` booklet's eighteen queries on the compiled page (scripting off, every row opened by pressing it) equal the renderer's, in order, and equal the same page with scripting on; nothing stored, no error, no sideways scroll at 360 px |
 | `compile-inherited.test.js` | fields named `constructor`, `toString`, `valueOf`, `hasOwnProperty` and `__proto__`, over the made-up `compile-inherited` booklet: a row without one has an empty cell at every depth (a child row too), never a function's text, and a row with one shows its value |
 | `compile-inherited-browser.js` | in Chromium: the words of each of that booklet's nine queries on the compiled page equal the renderer's, in order, and neither draws a function or an object as a value |
+| `compile-shapes.test.js` | less common shapes: a question, a row or a `listen` line in a module's opening, empty screens, lines of hyphens under text, link definitions, repeated ids, a hidden activity's headings, and comments beside fences in a file with saved answers |
 | `compile-views.test.js` | the six views, grouped and not, an empty one, a nested list, a limit, links and icons and hostile values; the markup contract (`data-bk-view`, `data-bk-row`, `data-bk-col`); a query over kept entries drawn empty with a summary never having rows, and a records fixture whose markers reach no file; the theme (its variables only, a colour under 4.5 to 1 left out and reported, hostile values written nowhere, the density and font tables the renderer's own); a list 3000 levels deep |
 | `compile-views-browser.js` | in Chromium with scripting off, at 1280 and 390 px: no sideways scroll, every row visible, every chart's numbers table closed and opened by pressing, a nested list's branches open, marks painted; a themed page keeps the booklet's paper and ink |
 | `compile-css.test.js` | every colour and shared value is the renderer's; the fonts are booklet.html's faces; every class written has a rule |

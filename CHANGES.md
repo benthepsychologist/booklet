@@ -8,6 +8,7 @@ Nothing a file may say has changed beyond the two rules below, which the compile
 
 - **The compiler** reads a booklet through the engine (`engine/`) and draws with `web/`; it loads no part of `booklet.html`, and `--renderer` is gone. It needs `npm ci` and `npm run build` first. `--version` and the build report name the format's version.
 - **The engine refuses a block id or a data block's id used twice in one module** (SPEC section 12), as the renderer does.
+- **The compiler** refuses a file in which two `copy` lines, or two questions, of one module share an id (section 12), and leaves out a Booklet line written inside an HTML comment.
 
 ## Unreleased (out of bounds, and callouts that hold blocks)
 

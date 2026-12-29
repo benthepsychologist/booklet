@@ -47,7 +47,7 @@ const reads=(code["compile.js"].match(/readFileSync\(input\.file/g)||[]).length;
 chk("compile.js reads a booklet file in exactly one place",reads===1,reads);
 chk("…and that place hands the text straight to the reading, with the booklet's own folder (where its data files are), or none when it has none",/const parseInput=\(X,input\)=>X\.parse\(input\.text!=null\?input\.text:fs\.readFileSync\(input\.file,"utf8"\),\{dir:input\.dir\|\|\(input\.file\?path\.dirname\(input\.file\):null\)\}\);/.test(code["compile.js"]));
 chk("read.js alone asks the engine to read a booklet, once, without its saved answers",
-  files.filter(f=>/\bparseBooklet\b/.test(code[f])).join()==="read.js"&&(code["read.js"].match(/\bparseBooklet\(/g)||[]).length===1&&/E\.parseBooklet\(own,\{answers:false\}\)/.test(code["read.js"]));
+  files.filter(f=>/\bparseBooklet\b/.test(code[f])).join()==="read.js"&&(code["read.js"].match(/\bparseBooklet\(/g)||[]).length===1&&/E\.parseBooklet\(own,\{answers:false,asPage:true\}\)/.test(code["read.js"]));
 chk("draw.js and html.js read no file at all",!/\bfs\b|readFileSync/.test(code["draw.js"]+code["html.js"]));
 
 /* ---- 2. every borrowed name exists ---- */
@@ -68,10 +68,10 @@ for(const f of files) for(const [,letter,from] of code[f].matchAll(/\b([A-Z])=re
   if(!MODULES[from]) continue;
   for(const [,n] of code[f].matchAll(new RegExp("(?<![.\\w])"+letter+"\\.([A-Za-z_$][\\w$]*)","g"))){looked++;if(!has([MODULES[from]],n)) borrowed.push(f+": "+letter+"."+n);}}
 chk("every name compile/ takes from the engine, the drawing or its own modules is exported there",looked>0&&!borrowed.length,[...new Set(borrowed)].join(", "));
-for(const [f,text] of Object.entries({...Object.fromEntries(files.map(f=>["compile/"+f,code[f]])),...webCode,...coreCode})){
-  const hits=[["opens booklet.html",/(?:readFileSync|readFile|createReadStream|openSync|join|resolve|require)\([^\n]*booklet\.html/],["runs code in a context of node's vm",/\brunIn\w*Context\b|\bcreateContext\b|\.runInContext\b/],["loads the tests' harness",/harness/]].filter(([,re])=>re.test(text));
-  if(hits.length) chk(f+" "+hits.map(h=>h[0]).join(", "),false);}
-chk("no file of compile/, web/ or engine/core/ opens booklet.html, runs code in a vm context or loads the tests' harness",true);
+/* the page's name is in no code of theirs, so no path to it is made in steps either */
+{const hits=Object.entries({...Object.fromEntries(files.map(f=>["compile/"+f,code[f]])),...webCode,...coreCode}).flatMap(([f,text])=>
+  [["names booklet.html",/booklet\.html/],["runs code in a context of node's vm",/\brunIn\w*Context\b|\bcreateContext\b/],["loads the tests' harness",/harness/]].filter(([,re])=>re.test(text)).map(h=>f+" "+h[0]));
+  chk("no file of compile/, web/ or engine/core/ names booklet.html, runs code in a vm context or loads the tests' harness",!hits.length,hits.join("; "));}
 /* node's vm is in one place, to ask whether the script's parts parse: it is never run */
 chk("node's vm is used by script.js alone, only to parse",files.filter(f=>/\bvm\b/.test(code[f])).join()==="script.js"&&(code["script.js"].match(/\bvm\.\w+/g)||[]).join()==="vm.Script");
 let X=null;try{X=RENDERER.load();}catch(e){chk("the compiler loads the built engine and drawing",false,e.message);}
@@ -84,14 +84,15 @@ if(X){
   chk("the fonts: eight faces, Atkinson Hyperlegible and Lexend",F.faces.length===8&&new Set(F.faces.map(f=>f.family)).size===2,F.faces.map(f=>f.name).join(", "));
   chk("each face's bytes are a woff2 file",F.faces.every(f=>f.bytes.slice(0,4).toString("latin1")==="wOF2"));
   chk("the fonts' licence is the SIL Open Font License, whole",/SIL OPEN FONT LICENSE Version 1\.1/.test(F.licence)&&/OTHER DEALINGS IN THE FONT SOFTWARE\.\n$/.test(F.licence));
-  chk("the tables the coverage test reads are there",X.R.DRAW_BLOCK!==undefined||!!(X.R.QUESTION_KINDS&&X.R.ENGINES&&X.R.QUERY_VIEWS&&X.R.COLOUR_NAMES));}
+  chk("the tables the coverage test reads are there",!!(X.R.QUESTION_KINDS&&X.R.ENGINES&&X.R.QUERY_VIEWS&&X.R.COLOUR_NAMES));}
 /* each way the engine finds that a booklet would publish records has its refusal */
 const HAZARDS=["open-fence","records-line","record-block"],REFUSE=require("../compile/read.js").REFUSE;
 chk("every publishing hazard the engine names has a refusal",HAZARDS.every(k=>typeof REFUSE[k]==="function")&&Object.keys(REFUSE).every(k=>HAZARDS.includes(k)),Object.keys(REFUSE).join(", "));
 
 /* ---- 3. records are never handed over ---- */
 for(const [what,re] of [["the drafts",/\bdrafts\b/],["the records section's bytes (.wrote)",/\.wrote\b/],
-  ["saved records",/\.records\b/],["the records' counts (entries, answers)",/(?<!Object|fenced)\.entries\b|\.answers\b/]]){
+  ["saved records",/\.records\b|\[\s*["'`](?:records|answers|entries|drafts|wrote)["'`]\s*\]/],
+  ["a reading that holds them",/\b(?:readRecords|parseNote|recordItems)\b/],["the records' counts (entries, answers)",/(?<!Object|fenced)\.entries\b|\.answers\b/]]){
   const hits=[...files.filter(f=>re.test(code[f])),...Object.keys(webCode).filter(f=>re.test(webCode[f]))];chk("no code under compile/ or web/ reaches "+what,!hits.length,hits.join(", "));}
 
 /* ---- 4. installs nothing, fetches nothing ---- */
@@ -146,8 +147,9 @@ for(const [what,re] of [["fetch",/\bfetch\(/],["XMLHttpRequest",/new XMLHttpRequ
 
 /* ---- 5. writes only where it is told ---- */
 /* a write is found by its name alone, however fs is reached: fs.writeFileSync, require("fs").writeFileSync or a name taken out of it */
-const writes=files.flatMap(f=>[...code[f].matchAll(/\b(writeFileSync|writeFile|appendFileSync|appendFile|copyFileSync|renameSync|rmSync|unlinkSync|createWriteStream|symlinkSync|cpSync)\b/g)].map(m=>f+": "+m[1]));
+const writes=files.flatMap(f=>[...code[f].matchAll(/\b(writeFileSync|writeFile|appendFileSync|appendFile|copyFileSync|renameSync|rmSync|unlinkSync|createWriteStream|symlinkSync|cpSync|openSync|writeSync|writevSync|promises)\b/g)].map(m=>f+": "+m[1]));
 chk("the only file writes are write()'s one and the report's",writes.length===2&&writes.every(w=>w==="compile.js: writeFileSync"),writes.join("; "));
+{const hits=files.filter(f=>modsIn(f).has("fs")&&/\bfs\s*(?:\?\.)?\[/.test(code[f]));chk("no function of fs is reached by a name made in the code",!hits.length,hits.join(", "));}
 chk("the report may not be a .md file",/--report names a \.md file/.test(code["compile.js"]));
 
 /* ---- 6. the script (compile/script.js and compile/script/): the banned words, and the parts held to them ---- */

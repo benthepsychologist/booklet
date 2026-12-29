@@ -21,8 +21,7 @@ const QUESTION_KINDS=new Set(["text","lines","widget","choice","multi","scale","
 /* An id belongs to its module (SPEC.md section 4). Inside the page an activity is known by its
    ADDRESS: its module's id, a slash, and the id the file gives it (an id never holds a slash, so
    the first one in an address is the divide). An activity outside any module fence is in the one
-   module with no name and its address is just its id. SHARED stands for the data section when
-   the parser keeps a module's ids apart from it: no module id can be spelled like it. */
+   module with no name and its address is just its id. */
 const ADDR_SEP="/";
 /* A widget's own words (its `copy`): one object of words, or none. */
 const wordsOf=v=>isObj(v)?v:{};
@@ -30,7 +29,7 @@ const wordsOf=v=>isObj(v)?v:{};
 const isShown=a=>(a||{}).home!==false;
 /* A widget block belongs to the module whose fence holds it (`w.module`), or to the data section
    (no `module`), and a module sees its own first, then the data section's, never another module's. */
-/* the widget a widget block names, among `ws`: its own module's, else the data section's (widgetOf reads the booklet in force) */
+/* the widget a widget block names, among `ws`: its own module's, else the data section's */
 const widgetIn=(ws,id,scope)=>(scope&&ws.find(w=>w.id===id&&w.module===scope))||ws.find(w=>w.id===id&&!w.module)||null;
 /* a booklet holds modules, a module holds its activities (`activities`, one or several) and an activity its pages
    (`pages`, one or several): one shape each, whatever their number */
@@ -82,7 +81,7 @@ function hintKind(b){const k=String(b&&b.kind!=null?b.kind:"").toLowerCase();ret
    `tabs: [{id, title}]`, and each page names the tab it is in. The pages in no
    tab, before the first tab line, are the activity's opening, drawn above the
    tab bar on every tab. A page without a page line has no name and no menu
-   (named pages are pageTree's); the pager at the activity's foot (activityFooter) moves through
+   (named pages are pageTree's); the pager at the activity's foot moves through
    the pages of the activity, or of the tab on show.
 
    Tabs and pages are presentation. The activity keeps one id, one draft and one
@@ -96,14 +95,12 @@ const tabsIn=x=>x&&Array.isArray(x.tabs)&&x.tabs.length?x.tabs:null;
 const tabPages=(a,t)=>tabsIn(a)?a.pages.filter(p=>p.tab===t):a.pages;
 /* an activity's opening, when it has tabs: the blocks of the pages in no tab */
 const tabOpening=a=>tabsIn(a)?a.pages.filter(p=>!p.tab).flatMap(blocksIn):[];
-/* ---- A TAB'S PAGES (format 0.17, SPEC.md section 3; settlePages makes them) ----
+/* ---- A TAB'S PAGES (format 0.17, SPEC.md section 3) ----
    A screen of a tab (a `***` part) may belong to a named page: `np`, the page's id among the tab's, and the activity's `npages` hold
    each page's title, icon and parent. The screens of a tab are in reading order, so a page's parts are side by side; the words before
    the tab's first page line are its first page, which has no id and so no title, no parent and no children. pageTree(a, tab) is that
    tab's pages in reading order: {pages, top, named (does the tab hold a named page), of (screen -> its page)}, each page
-   {id, title, icon, parent, kids, parts}. A tab with no named page keeps the 0.16 foot (Back, "Page 2 of 3", Next).
-   The menu of a tab's pages is drawn (pageMenu, below). Not yet supported here, and nothing is lost by it: the menu's search, the
-   "Mentioned on" list, a trail that starts at the booklet, and an `icon:` drawn at the head of a page (cards show it). */
+   {id, title, icon, parent, kids, parts}. A tab with no named page keeps the 0.16 foot (Back, "Page 2 of 3", Next). */
 const PAGE_TREES=new WeakMap();
 function pageTree(a,t){let m=PAGE_TREES.get(a);if(!m) PAGE_TREES.set(a,m=new Map());const k=t||"";
   if(m.has(k)) return m.get(k);
@@ -206,6 +203,14 @@ function figureNamed(design,scope,target){const m=/^[^#|]*#\^([A-Za-z0-9-]+)\s*(
   return f?{id,lang:f.lang,code:f.code}:null;}
 
 /* ---- the model, arranged ---- */
+/* The screens a reader pages through: one that holds nothing but blanks and comments is left out, unless it is the first of a named
+   page or there is no other on its tab (SPEC.md section 3, "Pages"). */
+const hasWords=p=>p.blocks.some(b=>b.type!=="markdown"||/\S/.test(b.text.replace(/<!--[\s\S]*?-->/g,"")));
+function withWords(all){
+  const firsts=new Set(),seen=new Set();
+  for(const p of all) if(p.np){const k=(p.tab||"")+"/"+p.np;if(!seen.has(k)){seen.add(k);firsts.add(p);}}
+  const full=p=>hasWords(p)||firsts.has(p);
+  return all.filter((p,i)=>full(p)||(!p.np&&!all.some((q,j)=>j!==i&&q.tab===p.tab&&(full(q)||j<i))));}
 /* the first paragraph of some pieces of prose that is plain (not a heading, a quote, a list or a fence), as plain words */
 const firstPara=s=>W.plainText(String(s||"").replace(/<!--[\s\S]*?-->/g,"").split(/\n{2,}/).find(p=>p.trim()&&!/^\s*(#|>|[-*+] |\d+[.)] |`{3})/.test(p))||"");
 const idWord=s=>W.slugify(s).replace(/[^A-Za-z0-9-]+/g,"-").replace(/^-+|-+$/g,"").replace(/-{2,}/g,"-");
@@ -280,8 +285,7 @@ function blocksOf(segments,ctx){
       if(cells.length) out.push({id:"row"+s.line,type:"row",blocks:cells});
       i+=s.count;}
     else if(s.type==="question"){
-      if(s.kind==="listen") out.push(calloutBlock({kind:"listen",title:s.title,line:s.line,unknown:true},[markdownBlock(s.body,s.line)]));
-      else{const b=questionBlock(s,ctx.module);ctx.last=b;out.push(b);}}
+      const b=questionBlock(s,ctx.module);ctx.last=b;out.push(b);}
     else if(s.type==="query"){if(s.source) out.push(queryBlock(s,ctx.address,ctx.dataOf));}
     else if(s.type==="copy") out.push({id:s.id||"copy"+s.line,type:"copy",label:s.title||s.label||undefined,lead:s.prompt,of:s.of});
     else if(s.type==="unsupported"&&s.callout)
@@ -306,25 +310,37 @@ function design(book,nav,data){
     f.acts.push(a);}
   entries.sort((x,y)=>x.line-y.line);
 
+  const holds=e=>e.fenced||e.acts.some(a=>a.line>=0||a.segments.length);
   const idOf=a=>a.id||idWord((a.untitled?fm.title:a.title)||"")||idWord(fm.id||"")||"activity-1";
+  /* an activity no activity line opens has the booklet's title */
+  const titleOf=a=>!a.untitled?a.title:a.line<0||a.unopened?fm.title||undefined:undefined;
   const addresses=new Map();
   for(const e of entries){const scope=e.fenced?(e.fenced.m.id||"module-"+(e.fenced.n+1)):"";
     for(const a of e.acts) addresses.set(a,addrOf(scope,idOf(a)));}
   const address=a=>addresses.get(a);
+  /* an id made from a title is an id of its module as a written one is: no other activity, question, copy line or menu may have it */
+  const taken=new Set(book.menus.map(m=>addrOf(m.module||"",m.id)));
+  for(const e of entries) for(const a of e.acts){const scope=scopeOfAddr(address(a));
+    if(a.id) taken.add(address(a));
+    for(const s of a.segments) if((s.type==="question"||s.type==="copy")&&s.id) taken.add(addrOf(scope,s.id));}
+  for(const e of entries) if(holds(e)) for(const a of e.acts) if(!a.id){
+    if(taken.has(address(a))) return {twice:{line:a.line+1,id:idOf(a)}};
+    taken.add(address(a));}
   const navActs=new Map(nav.mods.flatMap(m=>m.acts).map(x=>[x.act,x]));
 
   const activity=(a,module,holder)=>{
     const na=navActs.get(a),ctx={module,address,dataOf:data,last:null,loops};
-    const id=address(a),title=a.untitled?(a.line<0?fm.title||undefined:undefined):a.title;
-    const out={id,kind:a.repeat?"entry":"board",title};
-    if(a.hidden||!na) return {...out,home:false,pages:[{id:"p1",blocks:[]}]};
+    const id=address(a),title=titleOf(a);
+    const out={id,kind:a.repeat?"entry":"board",title,...(a.hidden?{home:false}:{})};
+    /* no page is made of a hidden activity, but a link may name a heading in it */
+    if(!na) return {...out,home:false,pages:E.pagesOf(a.segments,true).map((part,i)=>({id:"p"+(i+1),blocks:blocksOf(part,ctx)}))};
     if(iconOf(na.icon)) out.icon=na.icon;
     if(holder&&holder.modTab) out.tab=na.modTab;
     if(na.statusOff) out.statusOff=true;
     const status=na.statusMd?W.plainText(na.statusMd):"";if(status) out.status=status;
-    const pages=[],npages=[];
-    const screen=(segments,tab,np)=>pages.push({id:"p"+(pages.length+1),...(tab?{tab}:{}),...(np?{np}:{}),blocks:blocksOf(segments,ctx)});
-    if(na.named&&na.opening.length) for(const part of E.pagesOf(na.opening)) screen(part,null,null);
+    const all=[],npages=[];
+    const screen=(segments,tab,np)=>all.push({id:"p"+(all.length+1),...(tab?{tab}:{}),...(np?{np}:{}),blocks:blocksOf(segments,ctx)});
+    if(na.named&&na.opening.length) for(const part of E.pagesOf(na.opening,true)) screen(part,null,null);
     const tabs=[];
     for(const t of na.tabs){
       const tabId=na.named?t.id:null;
@@ -338,17 +354,18 @@ function design(book,nav,data){
       for(const row of nest.rows){
         const pg=row.pg,up=nest.up.get(row);
         npages.push({id:pg.id,title:pg.written,...(iconOf(pg.icon)?{icon:pg.icon}:{}),...(up?{parent:up.id}:{}),...(tabId?{tab:tabId}:{})});
+        if(pg.breaksFirst) screen([],tabId,pg.id);
         for(const part of pg.parts) screen(part,tabId,pg.id);}}
-    if(!pages.length) screen([],null,null);
+    if(!all.length) screen([],null,null);
+    const pages=withWords(all);
     if(tabs.length) out.tabs=tabs;
     if(npages.length) out.npages=npages;
     const first=(npages.length?pages.find(p=>p.blocks.length):pages[0]),b=first&&first.blocks[0];
     const lede=b&&b.type==="markdown"?firstPara(b.text):"";if(lede) out.lede=lede;
     return {...out,pages};};
 
-  const holds=e=>e.fenced||e.acts.some(a=>a.line>=0||a.segments.length);
   const modules=entries.filter(holds).map(e=>{
-    if(!e.fenced){const a=e.acts[0],id=idOf(a),title=a.untitled?(a.line<0?fm.title:undefined):a.title;
+    if(!e.fenced){const a=e.acts[0],id=idOf(a),title=titleOf(a);
       return {id,title:title||fm.title||id,activities:[activity(a,null,null)]};}
     const {m,n,nav:nm}=e.fenced,id=m.id||"module-"+(n+1);
     const written=nm?nm.written:m.title;
@@ -366,7 +383,8 @@ function design(book,nav,data){
     const blurb=firstPara(intro.join("\n\n"));if(blurb) out.blurb=blurb;
     if(opening.length) out.opening=opening;
     if(tabs.length) out.tabs=tabs.map(t=>t.blocks.length?t:{id:t.id,title:t.title});
-    if(nm&&(nm.notice.length||nm.emptyNotice)){const no={};for(const [k,v] of nm.notice) if(v!=="") no[k]=v;out.notice=no;}
+    /* the front matter's notice is a module's only in a file with nothing beside it */
+    if(nm&&(nm.notice.length||nm.emptyNotice)&&!(nm.fromFront&&entries.filter(holds).length>1)){const no={};for(const [k,v] of nm.notice) if(v!=="") no[k]=v;out.notice=no;}
     out.activities=e.acts.map(a=>activity(a,id,holder));
     return out;});
   /* a file that holds one activity outside every module is covered by its front matter's license, copyright and source (the

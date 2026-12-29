@@ -19,6 +19,9 @@ const REFUSE={
   "records-line":n=>"a records line stands in the booklet's own text (line "+n+"), outside the records region: inside a code block, or after something that swallowed the region's start. Its records would be read as text and published. Take it out of the text, or put the records region back in its place, then compile again.",
   "record-block":n=>"a record block (answers, kept entries or a draft) stands in the booklet's own text (line "+n+"), outside the records region, so it would be read as text and published. Move it into the records region or take it out, then compile again."};
 
+/* a file whose modules hold no activity has no page */
+const NO_ACTIVITY="no module of the booklet holds an activity, so there is nothing to make a page of. Put an activity line under the module's line, then compile again.";
+
 /* the words for a theme's lines that were not taken */
 function themeProblems(book){const out=[],t=book.theme;
   if(t){for(const l of t.bad) out.push("Line "+t.line+": the theme line \u201c"+l+"\u201d is not one a theme reads, so it was ignored.");
@@ -54,14 +57,16 @@ function parse(text,opts){
   const hazards=E.publishHazards(t);
   if(hazards.length) return refused([REFUSE[hazards[0].kind](hazards[0].line)]);
   const {text:own,comments}=E.withoutAuthorComments(t);
-  const book=E.parseBooklet(own,{answers:false});
+  const book=E.parseBooklet(own,{answers:false,asPage:true});
   /* a file that is no booklet has nothing more to say; a refused one still reports what else is wrong in it */
   if(!book.ok) return {...refused([book.refusal]),problems:book.refusedMarker?[]:problemsOf(book,null)};
+  if(book.modules.length&&!book.activities.length) return {...refused([NO_ACTIVITY]),problems:problemsOf(book,null)};
   D.endRows(book);
-  const nav=E.buildNav(book,own);
+  const nav=E.buildNav(book,own,true);
   const files=DATA.files(opts&&opts.dir!=null?opts.dir:null,book.data);
   const design=D.design(book,nav,files.dataOf);
   const problems=problemsOf(book,nav);
+  if(design.twice) return {...refused([(design.twice.line>0?"Line "+design.twice.line+": an":"An")+" activity with no id takes “"+design.twice.id+"” from its title, and that id is used twice. Give it an id of its own."]),problems};
   return {ok:true,refused:[],problems,lang:E.languageTag(book.frontMatter.lang||"")||"en",id:String(book.frontMatter.id||"").trim(),
     design,comments,dataFiles:files.list};}
 

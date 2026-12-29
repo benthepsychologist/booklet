@@ -153,7 +153,10 @@ for(const word of ["url","image","src","expression","element","paint","cross-fad
 for(const a of attrs) same(W.svgNameOk(a.toLowerCase()),page.run("svgNameOk")(a.toLowerCase()),"the attribute name "+a);
 for(const v of values) same(W.svgValueOk(v),page.run("svgValueOk")(v),"the value "+JSON.stringify(v));
 for(const v of values) same(W.svgFamily(v),page.run("svgFamily")(v),"the font family "+v);
-const diagrams=[...figures,"%%{init: {}}%%\ngraph TD\nA-->B","---\ntitle: x\n---\ngraph TD","graph TD\nA[\"<img src=x>\"]","graph TD\nclick A \"http://x.test\"",
+/* a tag and a style function apiece, so that a word let through on one side alone shows */
+const TAGS=["a","p","div","span","font","mark","img","svg","br","b","i","u","s","strong","em","sub","sup","small","code"].map(t=>"graph TD\nA[\"<"+t+">x</"+t+">\"]");
+const CSS_FNS=["var","url","attr","env","image","element","color","color-mix","rgb","rgba","hsl","hsla","hwb","lab","lch","oklab","oklch","calc","min","max","clamp"].map(f=>"graph TD\nA-->B\nstyle A fill:"+f+"(1)");
+const diagrams=[...figures,...TAGS,...CSS_FNS,"%%{init: {}}%%\ngraph TD\nA-->B","---\ntitle: x\n---\ngraph TD","graph TD\nA[\"<img src=x>\"]","graph TD\nclick A \"http://x.test\"",
   "graph TD\nstyle A fill:url(x)","graph TD\nA-->B\nlinkStyle 0 stroke:red","sequenceDiagram\nA->>B: <br/>","graph TD\nA[x \\alpha]","graph TD\nclassDef c fill:#f9f;",
   "graph TD\nA@{ img: \"x\" }","graph TD\nA[fa:fa-car]","graph TD\nA-->B",
   "graph TD\nA[\"host://x\"]","graph TD\nA[\"![a](b)\"]","graph TD\nA[\"#60;b#62;\"]","graph TD\nA[\"paint(x)\"]","mindmap\n  src: x","graph TD\nA\\75 x",
