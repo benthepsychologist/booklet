@@ -184,6 +184,8 @@ export interface NavMod {
 	tabs: ModTab[];
 	/** The notice: `[key, value]` in the order written (licence, copyright, source, version). */
 	notice: [string, string][];
+	/** A notice callout that says nothing: the module has its notice all the same. */
+	emptyNotice?: true;
 	/** The offered activities (not `hidden`), file order: the order Next follows. */
 	acts: NavAct[];
 	line: number;
@@ -537,14 +539,14 @@ function moduleParts(parsed: Parsed, from: number, to: number, title: string): M
 				const t = { title: b.title || b.words!.id || "Tab", id: b.words!.id, body: lines.slice(b.from + 1, end).map(unquote1) };
 				found.push(t);
 				into = t.body;
-			} else if (kind === "notice") {
+			} else if (kind === "notice" && !hasNotice) {
 				hasNotice = true;
 				for (const l of lines.slice(b.from + 1, end)) {
 					const kv = kvLine(unquote1(l).trim());
 					if (kv && ["license", "copyright", "source", "version"].includes(kv[0].toLowerCase())) notice.push([kv[0].toLowerCase(), kv[1]]);
 				}
 			} else if (kind === "page") into.push(...lines.slice(b.from + 1, end).map(unquote1)); // a page line outside every activity is not read; its `>` lines are text (the reader says so)
-			else if (!NOT_IN_AN_OPENING.has(kind)) into.push(...lines.slice(b.from, end));
+			else if (kind !== "notice" && !NOT_IN_AN_OPENING.has(kind)) into.push(...lines.slice(b.from, end));
 			into.push(...lines.slice(end, b.to));
 			continue;
 		}
@@ -579,6 +581,8 @@ export function buildNav(book: Booklet, text: string): NavModel {
 	const mods: NavMod[] = [];
 	const byKey = new Map<string, NavAct>();
 	const problems: string[] = [];
+	/** The modules that write a notice callout, an empty one included. */
+	const noticed = new Set<NavMod>();
 	const bare: NavMod = { id: "", bare: true, title: "", written: "", emoji: null, icon: null, opening: "", blurb: "", tabs: [], notice: [], acts: [], line: -1 };
 
 	for (const m of book.modules) {
@@ -599,15 +603,17 @@ export function buildNav(book: Booklet, text: string): NavModel {
 			blurb: firstParagraph(parts.opening),
 			tabs: parts.tabs,
 			notice: parts.hasNotice ? parts.notice : [],
+			...(parts.hasNotice && !parts.notice.length ? { emptyNotice: true as const } : {}),
 			acts: [],
 			line: m.line,
 		});
+		if (parts.hasNotice) noticed.add(mods[mods.length - 1]!);
 	}
 	const modOf = (scope: string): NavMod => (scope ? (mods.find((m) => m.id === scope) ?? bare) : bare);
 
 	// the front matter's licence, copyright and source are the notice of a file's one module that has none (SPEC section 3)
 	const holders = mods.filter((m) => book.activities.some((a) => a.scope === m.id));
-	if (holders.length === 1 && holders[0] && !holders[0].notice.length) {
+	if (holders.length === 1 && holders[0] && !noticed.has(holders[0])) {
 		const n: [string, string][] = [];
 		for (const k of ["license", "copyright", "source"]) if (book.frontMatter[k]) n.push([k, book.frontMatter[k]]);
 		holders[0].notice = n;

@@ -384,7 +384,11 @@ export interface Activity {
 	/** `entries:folded`: the list of kept entries starts folded (SPEC section 3, "Kept entries, folded"); the reader may open it, and nothing is stored. */
 	entriesFolded: boolean;
 	hidden: boolean;
+	/** No title is written for it: `title` is then a stand-in (its id, or "Activity"). */
+	untitled?: true;
 	segments: Segment[];
+	/** The page lines that stand in an open row; absent when there are none. */
+	rowPages?: RowPage[];
 }
 
 /** Does the activity keep entries an act can be one of: it repeats, and not daily (a daily activity keeps one entry a day, made by its own Finalize)? */
@@ -403,6 +407,32 @@ export interface NotDrawn {
 	why: string;
 	/** A question's id and module, when it is one with an id: its saved answers still belong to it. */
 	question?: { id: string; scope: string; activity: string };
+}
+
+/** An entry of `problems` or `unread` that says how this view draws something: what it speaks of, by name, and the entry's own words. */
+export interface ViewRemark {
+	line: number;
+	kind: "block" | "kind" | "tag";
+	name: string;
+	said: string;
+}
+
+/**
+ * A page line that stands in an open row, which `problems` reports and no screen here draws as a page. A renderer that ends the
+ * row there instead has what it needs: the line's words, the segment it stands before, and the row's cells up to it.
+ */
+export interface RowPage {
+	/** The index in the activity's segments that the line stands before. */
+	at: number;
+	/** The line (counting from 1) of the row's opening marker, or null when a page break has already ended the row. */
+	row: number | null;
+	cells: Segment[][];
+	count: number;
+	id: string | null;
+	title: string;
+	parent: string | null;
+	icon: string | null;
+	line: number;
 }
 
 export interface Booklet {
@@ -428,6 +458,13 @@ export interface Booklet {
 	 * file as written; the notice at the top of the view lists them (notice.ts).
 	 */
 	unread: Unread[];
+	/**
+	 * What a page made from the note reports that `problems` and `unread` do not list: lines, settings and blocks that are
+	 * ignored without changing what this view draws.
+	 */
+	remarks: string[];
+	/** The entries of `problems` and `unread` that speak of this view's drawing, and so not of another renderer's. */
+	viewRemarks: ViewRemark[];
 	/** The booklet's opening and each module's, in file order. */
 	openings: Opening[];
 	/** The booklet's opening and each module's, block by block, in file order. */
@@ -674,6 +711,10 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		notDrawn.push({ line: i, why });
 	};
 	const unread: Unread[] = [];
+	const remarks: string[] = [];
+	const viewRemarks: ViewRemark[] = [];
+	/** The modules that have had their notice. */
+	const noticed = new Set<string>();
 	const known = knownSettings();
 	/** Records that line `i` holds something this view does not read. `newer`: could a later version of the plugin read it? The notice shows the line as written. */
 	const noteUnread = (i: number, why: string, newer: boolean) => {
@@ -937,10 +978,24 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 	// a file with no activity line and no module line is one activity, named by the front matter title (SPEC section 3): its prose, its tab
 	// and page lines and its questions are that activity's, and it has no id, so it keeps no entries.
 	if (parsed.implicit) {
-		act = { id: "", title: frontMatter["title"] || "Activity", scope: "", line: -1, repeat: false, daily: false, entriesFolded: false, hidden: false, segments: [] };
+		act = { id: "", title: frontMatter["title"] || "Activity", scope: "", line: -1, repeat: false, daily: false, entriesFolded: false, hidden: false, segments: [], ...(frontMatter["title"] ? {} : { untitled: true as const }) };
 		activities.push(act);
 	}
 
+	/** Says which of a notice's lines are not read (SPEC section 3, "A module's notice"): its place, or a line of it. */
+	const readNotice = (b: LineBlock, ls: readonly string[]): void => {
+		const where = at(b.from);
+		if (!mod || act) return void remarks.push(`${where}: a notice belongs inside a module's fence, before its first activity, so it was ignored.`);
+		if (noticed.has(mod.id)) return void remarks.push(`${where}: a module has one notice, so this second one was ignored.`);
+		noticed.add(mod.id);
+		for (const line of ls.slice(b.from + 1, b.bodyEnd!).map((l) => unquote1(l).trim())) {
+			if (!line) continue;
+			const kv = kvLine(line);
+			if (!kv) remarks.push(`${where}: the notice has a line that is not \`key: value\` (${shortLine(line)}), so it was skipped.`);
+			else if (!["license", "copyright", "source", "version"].includes(kv[0].toLowerCase()))
+				remarks.push(`${where}: a notice has license, copyright, source and version, not “${kv[0]}”, so it was skipped.`);
+		}
+	};
 	/** One block's part of the model. `ls` are the lines it is read from (inside a callout, the file's with the body's `>` off). */
 	const readBlock = (b: LineBlock, ls: readonly string[]): void => {
 		const i = b.from;
@@ -960,6 +1015,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 					else if (theme) themesIgnored.push({ line: i + 1, why: "second" });
 					else theme = readThemeBlock(code, i + 1);
 				}
+				if (what === "data" && !b.blockId) remarks.push(`${at(i)}: a data block has no block id (^id) after it, so no query can name it.`);
 				if (what === "data" && b.blockId) {
 					// `booklet data <file.json> [key.path]`: the rows come from a file beside the note (SPEC section 7)
 					if (info[2]) readDataFile(b, code, b.blockId, info[2], info[3] ?? "");
@@ -968,7 +1024,9 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 				}
 				if (what !== "widget" && what !== "data" && what !== "query") {
 					// a block this view does not define: shown where it stands in an activity as not yet supported, and kept as written
-					noteUnread(i, `${what ? `"booklet ${what}"` : "a booklet block with no type"} is not a block this view reads, so it is drawn as "not yet supported"`, true);
+					const said = `${what ? `"booklet ${what}"` : "a booklet block with no type"} is not a block this view reads, so it is drawn as "not yet supported"`;
+					viewRemarks.push({ line: i + 1, kind: "block", name: what, said });
+					noteUnread(i, said, true);
 					if (!b.why && act && b.place.section === "content") act.segments.push({ type: "unsupported", kind: what ? `booklet ${what}` : "booklet", id: null, title: "", line: i + 1, block: true });
 				}
 				if (b.why) skip(b);
@@ -1001,7 +1059,10 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			// outside every activity a page break is no page, and is not drawn (`---` under a line of text is its heading)
 			if (!act && b.place.section === "content" && b.kind === "break" && isThematicBreak(ln, !isBlank(ls[i - 1]))) return cut(b);
 			// a page break ends the row it stands in: a row cannot run over pages
-			if (row && b.kind === "break" && isPageBreak(ls, i)) endCells();
+			if (row && b.kind === "break" && isPageBreak(ls, i)) {
+				remarks.push(`Line ${row.mark.line}: the row opened here runs into a page break, so it was closed there.`);
+				endCells();
+			}
 			pushText([ln], b);
 			return;
 		}
@@ -1016,7 +1077,11 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		// a line of a kind that is none of the format's nor Obsidian's, with no words after the bar, is drawn as the callout it looks like:
 		// a newer format may mean more by it
 		if (!hasWords && !KNOWN_KINDS.has(kind) && kind !== "page" && !OBSIDIAN_CALLOUTS.has(kind))
-			noteUnread(i, `"${kind}" is not a kind this view reads, so it is drawn as an ordinary callout`, true);
+		{
+			const said = `"${kind}" is not a kind this view reads, so it is drawn as an ordinary callout`;
+			viewRemarks.push({ line: i + 1, kind: "kind", name: kind, said });
+			noteUnread(i, said, true);
+		}
 		// a listen's `left:` is a whole number of seconds in digits only; any other value is ignored and said, and the default holds (SPEC section 4)
 		let left = LISTEN_LEFT;
 		if (kind === "listen" && w.set["left"] !== undefined) {
@@ -1039,6 +1104,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			return;
 		}
 		if (kind === "module") {
+			if (w.flags.has("end") && w.set["icon"] !== undefined) remarks.push(`${at(i)}: a module's end line takes no \`icon:\`, so it was ignored.`);
 			closeRow("when the module line came", i);
 			endActivity();
 			if (w.flags.has("end")) {
@@ -1084,6 +1150,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 				entriesFolded: entries === "folded",
 				hidden: w.flags.has("hidden"),
 				segments: [],
+				...(title ? {} : { untitled: true as const }),
 			};
 			activities.push(act);
 			return; // the `>` lines under it are its card's status line, drawn nowhere else
@@ -1108,6 +1175,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 				if (w.flags.has("end")) {
 					if (!rowOpen) problems.push(`${at(i)}: a row is closed that was never opened, so its line was ignored.`);
 					else {
+						if (!row) remarks.push(`${at(i)}: this closes a row that had already ended, so it was ignored.`);
 						endCells();
 						act.segments.push({ type: "row", end: true, line: i + 1 });
 					}
@@ -1124,6 +1192,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		}
 		if (kind === "notice" || kind === "manifest" || kind === "records") {
 			flush();
+			if (kind === "notice" && b.place.past === null) readNotice(b, ls);
 			// a misplaced notice is the Design view's to show; after a module's end line it is text out of bounds as any other is
 			if (b.place.past !== null && b.why) skip(b);
 			return;
@@ -1150,8 +1219,14 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			}
 			// a page is never folded: the marker means nothing on a page line
 			if (b.fold) problems.push(`${where}: a page is never folded, so the \`${b.fold}\` after its bracket was ignored.`);
-			if (b.why) skip(b);
-			else if (act) {
+			if (b.why) {
+				skip(b);
+				// in an activity, the one thing that keeps a page line from being read is an open row
+				if (act && rowOpen) {
+					const held = row ? act.segments.slice(row.from) : [];
+					(act.rowPages ??= []).push({ at: act.segments.length, row: row ? row.mark.line : null, cells: rowCells(held), count: held.length, id, title, parent: w.set["parent"] || null, icon: w.set["icon"] || null, line: i + 1 });
+				}
+			} else if (act) {
 				act.segments.push({ type: "page", id, title, parent: w.set["parent"] || null, icon: w.set["icon"] || null, line: i + 1 });
 				noteIcon(i, w);
 			}
@@ -1176,7 +1251,11 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 				return;
 			}
 			if (QUESTION_KINDS.has(kind)) claimId(w.id, i);
-			if (!KNOWN_KINDS.has(kind)) noteUnread(i, `"${kind}" is not a kind this view reads, so it is drawn as "not yet supported"`, true);
+			if (!KNOWN_KINDS.has(kind)) {
+				const said = `"${kind}" is not a kind this view reads, so it is drawn as "not yet supported"`;
+				viewRemarks.push({ line: i + 1, kind: "kind", name: kind, said });
+				noteUnread(i, said, true);
+			}
 			if (b.why) return skip(b, w.id && QUESTION_KINDS.has(kind) && act ? { id: w.id, scope: act.scope, activity: act.id } : undefined);
 			if (!act) {
 				// a module's opening draws a callout of a kind the format does not define as the callout it looks like
@@ -1193,6 +1272,15 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			// a listen's `>` lines hold its media (the one embed, or else the one link) and, besides, its help
 			const heard = kind === "listen" ? listenBody(body) : null;
 			const num = (x: string | undefined) => (x !== undefined && x.trim() !== "" && Number.isFinite(Number(x)) ? Number(x) : null);
+			if (kind === "number")
+				for (const key of ["min", "max", "step"]) {
+					const x = w.set[key];
+					if (x !== undefined && num(x) === null) remarks.push(`${at(i)}: \`${key}:${x}\` is not a number, so it was ignored.`);
+				}
+			if (kind === "scale") {
+				const twice = b.anchors!.find((a, n) => b.anchors!.findIndex((o) => o.n === a.n) !== n);
+				if (twice) remarks.push(`${at(i)}: this scale uses the anchor number ${twice.n} twice; the number is the stored answer, so give each its own.`);
+			}
 			const q: Question = {
 				type: "question",
 				kind: kind,
@@ -1301,7 +1389,10 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 	// (read through a call: the closures above are what set it)
 	const leftOpen = ((): Module | null => mod)();
 	if (leftOpen) refusals.push(`The module "${leftOpen.id}" is opened and never closed.`);
-	problems.push(...rawMediaTags(lines, fm.bodyStart, inRegion));
+	for (const tag of rawMediaTags(lines, fm.bodyStart, inRegion)) {
+		problems.push(tag.said);
+		viewRemarks.push({ line: tag.line, kind: "tag", name: tag.name, said: tag.said });
+	}
 
 	// a question that names a shared menu takes its options from it: from its own module's menus first, then
 	// from the shared ones, never from another module's (SPEC section 4; booklet.html resolveMenus)
@@ -1362,6 +1453,8 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		pageOpenings,
 		theme,
 		themesIgnored,
+		remarks,
+		viewRemarks,
 		widgets,
 		menus,
 		blocks,
@@ -1380,11 +1473,11 @@ const RAW_TAG = /<(iframe|frame|object|embed|audio|video)(?=[\s/>])/gi;
  * as a link and nothing loads, and says so among the note's problems. Code (a fenced block, a code span), comments (HTML and `%%`) and the records
  * are left alone; one tag name is said once for a line.
  */
-function rawMediaTags(lines: readonly string[], from: number, inRegion: readonly boolean[]): string[] {
+function rawMediaTags(lines: readonly string[], from: number, inRegion: readonly boolean[]): { line: number; name: string; said: string }[] {
 	// what a reader sees of each line, as `visibleLines` reads it: fenced code, a comment of either kind (HTML or Obsidian's `%%`) and a
 	// comment that has no closer are all decided there, so this check cannot disagree with it. Code spans are taken out below.
 	const { text } = visibleLines(lines, from, inRegion);
-	const out: string[] = [];
+	const out: { line: number; name: string; said: string }[] = [];
 	for (let i = from; i < lines.length; i++) {
 		const kept = text[i];
 		if (inRegion[i] || kept == null) continue;
@@ -1393,7 +1486,7 @@ function rawMediaTags(lines: readonly string[], from: number, inRegion: readonly
 			const tag = (m[1] ?? "").toLowerCase();
 			if (seen.has(tag)) continue;
 			seen.add(tag);
-			out.push(`Line ${i + 1}: a raw \`<${tag}>\` tag is drawn as a link in this view; nothing loads.`);
+			out.push({ line: i + 1, name: tag, said: `Line ${i + 1}: a raw \`<${tag}>\` tag is drawn as a link in this view; nothing loads.` });
 		}
 	}
 	return out;

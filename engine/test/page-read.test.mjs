@@ -144,3 +144,52 @@ for (const [name, before, open] of [
 		assert.deepEqual(norm(book.records.answers), {});
 	});
 }
+
+const remarksOf = (...lines) => read(...lines).remarks;
+
+test("a module has one notice: a second one is remarked on and not read", () => {
+	const lines = ["> [!module|m] M", "", "> [!notice]", "> license: One", "", "> [!notice]", "> license: Two", "", "> [!activity|a] A", "", "Words.", "", "> [!module|m end]"];
+	const book = read(...lines);
+	const [mod] = core.buildNav(book, note(...lines)).mods;
+	assert.deepEqual(norm(mod.notice), [["license", "One"]]);
+	assert.ok(!mod.opening.includes("Two"));
+	assert.deepEqual(norm(book.remarks), ["Line 11: a module has one notice, so this second one was ignored."]);
+});
+
+test("an empty notice is the module's notice: the front matter's licence does not stand in for it", () => {
+	const text = ["---", 'booklet: "0.21"', "license: Free to share", "---", "", "> [!module|m] M", "", "> [!notice]", "", "> [!activity|a] A", "", "Words.", "", "> [!module|m end]", ""].join("\n");
+	const noticeOf = (t) => core.buildNav(core.parseBooklet(t), t).mods[0];
+	assert.deepEqual(norm([noticeOf(text).notice, noticeOf(text).emptyNotice]), [[], true]);
+	assert.deepEqual(norm(noticeOf(text.replace("> [!notice]\n", "")).notice), [["license", "Free to share"]]);
+});
+
+test("what is ignored without changing the view is remarked on, and is not a problem of the note", () => {
+	const cases = [
+		[["> [!data] D", "", "```booklet data", '[{"a":1}]', "```"], /a data block has no block id/],
+		[["> [!activity|a] A", "", "Words.", "", "> [!notice]", "> license: One"], /a notice belongs inside a module's fence/],
+		[["> [!module|m] M", "", "> [!notice]", "> words here", "> author: A", "", "> [!module|m end]"], /not `key: value` \(words here\)[\s\S]*not “author”/],
+		[["> [!activity|a] A", "", "> [!number|n min:abc] N"], /`min:abc` is not a number/],
+		[["> [!activity|a] A", "", "> [!scale|s] S", "", "1. One", "1. Two"], /the anchor number 1 twice/],
+		[["> [!module|m] M", "", "> [!activity|a] A", "", "Words.", "", "> [!module|m icon:kite end]"], /a module's end line takes no `icon:`/],
+		[["> [!activity|a] A", "", "> [!row]", "", "One.", "", "***", "", "Two.", "", "> [!row|end]"], /runs into a page break[\s\S]*a row that had already ended/],
+	];
+	for (const [lines, said] of cases) {
+		const book = read(...lines);
+		assert.match(book.remarks.join("\n"), said);
+		assert.deepEqual(norm(book.problems.filter((p) => book.remarks.includes(p))), []);
+	}
+});
+
+test("a page line in an open row is a problem, and what ends the row there instead is kept", () => {
+	const [act] = read("> [!activity|a] A", "", "> [!row]", "", "One.", "", "> [!page|p parent:q] P", "", "Two.", "", "> [!row|end]").activities;
+	assert.equal(act.segments.some((s) => s.type === "page"), false);
+	const [page] = act.rowPages;
+	assert.deepEqual(norm([page.row, page.id, page.title, page.parent, page.count]), [11 - 3, "p", "P", "q", 1]);
+	assert.equal(act.segments[page.at].markdown.includes("Two."), true);
+});
+
+test("an entry that speaks of this view's drawing is named beside the words it is listed in", () => {
+	const book = read("> [!activity|a] A", "", "> [!zork] Z", "> Body.", "", "```booklet zork", "x", "```", "", "<video src=x></video>");
+	assert.deepEqual(norm(book.viewRemarks.map((v) => [v.kind, v.name])), [["kind", "zork"], ["block", "zork"], ["tag", "video"]]);
+	for (const v of book.viewRemarks) assert.ok(book.problems.includes(v.said) || book.unread.some((u) => u.why === v.said), v.said);
+});
