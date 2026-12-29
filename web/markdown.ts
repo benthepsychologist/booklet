@@ -3,22 +3,31 @@
  *
  * Effects: none
  */
-import { el, lang } from "./context";
+import { el, lang, type Attrs, type El } from "./context";
 import { imgNoteText } from "./words";
 
 /* a string with something other than whitespace in it; null and undefined are empty */
-export const nonEmpty=v=>typeof v==="string"&&v.trim().length>0;
-export const slugify=s=>String(s==null?"":s).normalize("NFKD").replace(/[\u0300-\u036f]/g,"").normalize("NFC")
+export const nonEmpty=(v: unknown)=>typeof v==="string"&&v.trim().length>0;
+export const slugify=(s: unknown)=>String(s==null?"":s).normalize("NFKD").replace(/[\u0300-\u036f]/g,"").normalize("NFC")
   .toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,"-").replace(/^-+|-+$/g,"").slice(0,60).replace(/-+$/,"");
 /* A booklet's own words: a plain string, since a file is written in one language (SPEC.md section 9);
    anything else takes the fallback. */
-export const tx=(v,fallback)=>typeof v==="string"?v:fallback;
+export const tx=<F>(v: unknown,fallback: F)=>typeof v==="string"?v:fallback;
 /* a line's words as inline Markdown reads them: `snake_case` and `$x$` stay as written, emphasis marks, link
    addresses, footnote marks and image addresses go, and an image is its alt text (the section preview reads a
    paragraph the same way, and draws it). Read as text with no page: the reader makes text (TEXT_EL), not elements. */
-export const PLAIN_OPTS={image:alt=>alt||"",mark:()=>"",embed:()=>"",link:(t,lb)=>lb!==undefined?lb:t.replace(/^#/,"")};
-export const TEXT_EL=(tag,attrs,...kids)=>textOf(kids);
-export const plainText=s=>{const one=String(s==null?"":s).replace(/\s*\n\s*/g," ").trim();if(!one) return "";
+/* what a caller may draw itself; each hook's null is "draw it as written" */
+export interface MdOptions {
+  image?: (alt: string,src: string)=>unknown; mark?: (id: string)=>unknown; embed?: (target: string)=>unknown;
+  link?: (target: string,label?: string)=>unknown; moduleLink?: (target: string,kids: unknown)=>unknown;
+  anchor?: (slug: string,kids: unknown)=>unknown; math?: (tex: string,display: boolean)=>unknown;
+  fence?: (lang: string,code: string)=>unknown; flat?: boolean; idPrefix?: string;
+}
+export type Refs=Record<string,{ url: string; title?: string }>;
+export interface Ctx { opts: MdOptions; refs: Refs; el?: El; idPrefix?: string }
+export const PLAIN_OPTS: MdOptions={image:alt=>alt||"",mark:()=>"",embed:()=>"",link:(t,lb)=>lb!==undefined?lb:t.replace(/^#/,"")};
+export const TEXT_EL=(_tag: string,_attrs?: Attrs,...kids: unknown[])=>textOf(kids);
+export const plainText=(s: unknown)=>{const one=String(s==null?"":s).replace(/\s*\n\s*/g," ").trim();if(!one) return "";
   try{return textOf(renderInline(one,{opts:PLAIN_OPTS,refs:{},el:TEXT_EL})).replace(/\s+/g," ").trim();}catch(e){return one;}};
 /* ======================= 6. MARKDOWN TO NODES =======================
    the Markdown reader, mdNodes: text in, DOM nodes out. */
@@ -40,17 +49,17 @@ export const plainText=s=>{const one=String(s==null?"":s).replace(/\s*\n\s*/g," 
    rel="noopener noreferrer". This never throws: any failure falls back to a
    single paragraph of the raw text. */
 export const CTRL=/[\u0000-\u001f\u007f-\u009f]/g;
-export const cleanScheme=s=>{const c=String(s==null?"":s).replace(/[\u0000-\u001f\u007f-\u009f\s]/g,"");
+export const cleanScheme=(s: unknown)=>{const c=String(s==null?"":s).replace(/[\u0000-\u001f\u007f-\u009f\s]/g,"");
   const m=/^([A-Za-z][A-Za-z0-9+.-]*):/.exec(c);return {scheme:m?m[1].toLowerCase():null};};
-export const urlOk=(raw,allowMailto)=>{const {scheme}=cleanScheme(raw);
+export const urlOk=(raw: unknown,allowMailto?: boolean)=>{const {scheme}=cleanScheme(raw);
   return scheme===null||scheme==="http"||scheme==="https"||(allowMailto&&scheme==="mailto");};
-export const textOf=x=>Array.isArray(x)?x.map(textOf).join(""):typeof x==="string"?x:(x&&typeof x.textContent==="string"?x.textContent:"");
+export const textOf=(x: unknown): string=>Array.isArray(x)?x.map(textOf).join(""):typeof x==="string"?x:(x&&typeof x==="object"&&"textContent" in x&&typeof x.textContent==="string"?x.textContent:"");
 /* slugify: reuses the page's own Unicode-aware slugify() (see exportName()); test/md.js supplies a simpler one when it runs this engine on its own. */
 /* a web address is written with no space in it: cleanScheme strips spaces to read a scheme, so `ht tps://x` would pass as https and keep its space */
 export const WEB_ADDRESS=/^https?:\/\/\S+$/i;
 /* a link to a whole module (SPEC.md section 3): `x.booklet`, `x.booklet.md`, with or without a folder. The page that draws the prose says how (opts.moduleLink: see moduleLinkNode); a reader of Markdown with no page around it shows the words. */
-export const isModuleLink=t=>cleanScheme(t).scheme===null&&/^[^#?]*\.booklet(?:\.md)?(?:[#?].*)?$/i.test(String(t==null?"":t).trim());
-export const mkLink=(label,url,title,ctx)=>{const kids=typeof label==="string"?renderInline(label,ctx):label;
+export const isModuleLink=(t: unknown)=>cleanScheme(t).scheme===null&&/^[^#?]*\.booklet(?:\.md)?(?:[#?].*)?$/i.test(String(t==null?"":t).trim());
+export const mkLink=(label: unknown,url: string,title: string|undefined,ctx: Ctx): unknown=>{const kids=typeof label==="string"?renderInline(label,ctx):label;
   if(ctx.opts.flat) return textOf(kids);
   if(isModuleLink(url)) return typeof ctx.opts.moduleLink==="function"?ctx.opts.moduleLink(url,kids):textOf(kids);
   if(!urlOk(url,true)) return textOf(kids);
@@ -62,14 +71,14 @@ export const mkLink=(label,url,title,ctx)=>{const kids=typeof label==="string"?r
     if(n!=null) return n;}
   const {scheme}=cleanScheme(url);const attrs: Record<string, unknown>={href:String(url).replace(CTRL,""),title};
   if(scheme==="http"||scheme==="https"){attrs.target="_blank";attrs.rel="noopener noreferrer";}
-  return E("a",attrs,...kids);};
+  return E("a",attrs,...(Array.isArray(kids)?kids:[kids]));};
 /* An image is fetched only from the host's declared store, or the default folder beside the renderer on a page that
    declares none, and only for a booklet opened from it (SPEC.md section 6; storeImage, region 12). Every other image, and
    one that cannot be drawn, is drawn as the alt text in a quiet framed box that says the image is not shown, with the
    address as plain text beneath, so a reader can see what was meant. Nothing is requested for any other address, and a
    typed or file-written address of any kind (remote, //host, data:, or a relative path in a booklet not opened from the
    store or the folder) is treated alike. The address is shown, never used. */
-export const mkImg=(alt,src,ctx)=>{
+export const mkImg=(alt: string,src: string,ctx?: Ctx): unknown=>{
   /* a caller that draws the image, or wants only text in its place (a card's blurb), says so here */
   if(ctx&&ctx.opts&&typeof ctx.opts.image==="function"){const n=ctx.opts.image(alt,src);if(n!=null) return n;}
   const a=String(src==null?"":src).replace(CTRL,""),shown=a.length>160?a.slice(0,160)+"\u2026":a;
@@ -78,7 +87,7 @@ export const mkImg=(alt,src,ctx)=>{
     ...(alt?[E("span",{class:"imgalt"},alt)]:[]),
     E("span",{class:"imgnote"},imgNoteText()),
     ...(shown?[E("code",{class:"imgsrc"},shown)]:[]));};
-export const resolveRef=(ctx,label)=>ctx.refs[String(label||"").trim().toLowerCase()]||null;
+export const resolveRef=(ctx: Ctx,label: string)=>ctx.refs[String(label||"").trim().toLowerCase()]||null;
 /* INLINE: one alternation, longer/more-specific delimiters (**, embed ![[)
    before the shorter/generic ones that share a leading char (*, [), so the
    specific one wins; opts-backed constructs (embed/wikilink/footnote) come
@@ -106,17 +115,17 @@ export const INLINE_RE=new RegExp(
   "|~~(?<strike>[\\s\\S]+?)~~"+
   "|==(?<mark>[\\s\\S]+?)=="
   ,"g");
-export function renderInline(src,ctx){
+export function renderInline(src: string,ctx: Ctx): unknown[]{
   if(!src) return [];
   // A fresh regex per call: this function recurses (bold containing italic,
   // a link's label), and sharing one stateful `g` RegExp's lastIndex across
   // an outer and inner call would let the inner call's exhaustion reset it
   // to 0 under the outer loop's feet, matching the same span forever.
   const re=new RegExp(INLINE_RE.source,"g"),E=ctx.el||el;
-  const out=[];let last=0;let m;
+  const out: unknown[]=[];let last=0;let m: RegExpExecArray|null;
   while((m=re.exec(src))){
     if(m.index>last) out.push(src.slice(last,m.index));
-    const g=m.groups;
+    const g=m.groups||{};
     if(g.esc!==undefined) out.push(g.esc);
     else if(g.code!==undefined) out.push(E("code",{},g.code));
     else if(g.mathb!==undefined||g.mathi!==undefined){const disp=g.mathb!==undefined,tex=disp?g.mathb:g.mathi;let n=null;
@@ -165,7 +174,8 @@ export const FENCE_RE=/^ {0,3}(`{3,}|~{3,})(.*)$/;
    as many characters; `loose` (the heading and row scanners) accepts any
    length. A line belongs to a fence when the state before it or after it is
    not null. */
-export function fenceStep(st,ln,loose?){const f=FENCE_RE.exec(ln);if(!f) return st;
+export type Fence={ c: string; n: number }|null;
+export function fenceStep(st: Fence,ln: string,loose?: boolean): Fence{const f=FENCE_RE.exec(ln);if(!f) return st;
   if(!st) return {c:f[1][0],n:f[1].length};
   return f[1][0]===st.c&&(loose||f[1].length>=st.n)&&!f[2].trim()?null:st;}
 export const ATX_RE=/^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
@@ -175,34 +185,35 @@ export const LIST_RE=/^ {0,3}(?:([-*+])|(\d{1,9})[.)])[ \t]+(.*)$/;
 export const TASK_RE=/^\[([ xX])\][ \t]+(.*)$/;
 export const NUMCELL_RE=/^[+\-\u2212]?[$\u20ac\u00a3]?[+\-\u2212]?\d[\d,. \u00a0]*%?$/;
 export const TABLESEP_RE=/^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
-export const isBlockStart=l=>FENCE_RE.test(l)||ATX_RE.test(l)||/^ {0,3}>/.test(l)||LIST_RE.test(l)||HR_RE.test(l)||SETEXT_RE.test(l);
-export const heading=(level,raw,ctx)=>{const tag="h"+Math.min(6,level+1);const kids=renderInline(raw,ctx);
+export const isBlockStart=(l: string)=>FENCE_RE.test(l)||ATX_RE.test(l)||/^ {0,3}>/.test(l)||LIST_RE.test(l)||HR_RE.test(l)||SETEXT_RE.test(l);
+export const heading=(level: number,raw: string,ctx: Ctx)=>{const tag="h"+Math.min(6,level+1);const kids=renderInline(raw,ctx);
   const id=(ctx.idPrefix||"")+slugify(textOf(kids));return el(tag,{id},...kids);};
-export function splitRow(line){const cells=[];let cur="";
+export function splitRow(line: string){const cells: string[]=[];let cur="";
   const s=line.trim().replace(/^\|/,"").replace(/\|$/,"");
   for(let j=0;j<s.length;j++){const c=s[j];
     if(c==="\\"&&s[j+1]==="|"){cur+="|";j++;}
     else if(c==="|"){cells.push(cur);cur="";}
     else cur+=c;}
   cells.push(cur);return cells.map(c=>c.trim());}
-export function parseList(lines,i,ctx){
+export function parseList(lines: string[],i: number,ctx: Ctx): { node: unknown; next: number }{
   const m0=LIST_RE.exec(lines[i]);
+  if(!m0) throw new TypeError("not a list line");
   const ordered=m0[2]!==undefined;const startAttr=ordered?m0[2]:null;
-  const liNodes=[];
+  const liNodes: unknown[]=[];
   while(i<lines.length){
     const m=LIST_RE.exec(lines[i]);
     if(!m||(m[2]!==undefined)!==ordered) break;
     let text=m[3];i++;
-    const indentLines=[];
+    const indentLines: string[]=[];
     while(i<lines.length){
       if(lines[i].trim()===""){
         if(i+1<lines.length&&/^(?: {2,}|\t)/.test(lines[i+1])){indentLines.push("");i++;continue;}
         break;}
       if(/^(?: {2,}|\t)/.test(lines[i])){indentLines.push(lines[i].replace(/^(?: {1,4}|\t)/,""));i++;continue;}
       break;}
-    let checked=null;const tm=TASK_RE.exec(text);
+    let checked: boolean|null=null;const tm=TASK_RE.exec(text);
     if(tm){checked=tm[1].toLowerCase()==="x";text=tm[2];}
-    const kids=[];if(checked!==null) kids.push(checked?"☑ ":"☐ ");
+    const kids: unknown[]=[];if(checked!==null) kids.push(checked?"☑ ":"☐ ");
     /* lines indented under an item continue its sentence: they are read as inline Markdown with the first line (so a
        code span, a bold word or a link may run across the line break), never drawn as raw text with its marks showing */
     const more=indentLines.length&&!LIST_RE.test(indentLines[0])?indentLines.join(" ").trim():"";
@@ -213,22 +224,22 @@ export function parseList(lines,i,ctx){
   const attrs: Record<string, unknown>={};if(ordered&&startAttr!=="1") attrs.start=startAttr;
   return {node:el(ordered?"ol":"ul",attrs,...liNodes),next:i};
 }
-export function parseBlocks(lines,ctx){
-  const nodes=[];let i=0;
+export function parseBlocks(lines: string[],ctx: Ctx): unknown[]{
+  const nodes: unknown[]=[];let i=0;
   while(i<lines.length){
     const line=lines[i];
     if(line.trim()===""){i++;continue;}
-    let m;
+    let m: RegExpExecArray|null;
     if((m=FENCE_RE.exec(line))){
-      const info=m[2].trim();let st={c:m[1][0],n:m[1].length};
-      const codeLines=[];i++;
+      const info=m[2].trim();let st: Fence={c:m[1][0],n:m[1].length};
+      const codeLines: string[]=[];i++;
       while(i<lines.length){
         st=fenceStep(st,lines[i]);
         if(!st){i++;break;}
         codeLines.push(lines[i]);i++;}
       const lang=/^[A-Za-z0-9_+-]+/.exec(info);
-      const codeAttrs={};if(lang) codeAttrs["data-lang"]=lang[0];
-      let fn=null;
+      const codeAttrs: Record<string,string>={};if(lang) codeAttrs["data-lang"]=lang[0];
+      let fn: unknown=null;
       if(lang&&typeof ctx.opts.fence==="function") fn=ctx.opts.fence(lang[0].toLowerCase(),codeLines.join("\n"));
       nodes.push(fn!=null?fn:el("pre",{},el("code",codeAttrs,codeLines.join("\n"))));
       continue;}
@@ -237,17 +248,17 @@ export function parseBlocks(lines,ctx){
       i++;continue;}
     if(HR_RE.test(line)){nodes.push(el("hr"));i++;continue;}
     if(/^ {0,3}>/.test(line)){
-      const inner=[];
+      const inner: string[]=[];
       while(i<lines.length&&/^ {0,3}>/.test(lines[i])){
         inner.push(lines[i].replace(/^ {0,3}>[ \t]?/,""));i++;}
       nodes.push(el("blockquote",{},...parseBlocks(inner,ctx)));
       continue;}
     if(LIST_RE.test(line)){const r=parseList(lines,i,ctx);nodes.push(r.node);i=r.next;continue;}
     if(line.includes("|")&&i+1<lines.length&&TABLESEP_RE.test(lines[i+1])&&/-/.test(lines[i+1])){
-      const header=splitRow(line);i+=2;const body=[];
+      const header=splitRow(line);i+=2;const body: string[][]=[];
       while(i<lines.length&&lines[i].trim()!==""&&lines[i].includes("|")){body.push(splitRow(lines[i]));i++;}
       /* a cell that is only a number (sign, digits, separators, a % or a currency mark) is set right */
-      const cell=(tag,c,num?)=>el(tag,num||NUMCELL_RE.test(c)?{class:"num"}:{},...renderInline(c,ctx));
+      const cell=(tag: string,c: string,num?: boolean)=>el(tag,num||NUMCELL_RE.test(c)?{class:"num"}:{},...renderInline(c,ctx));
       /* a column of numbers (a dash or a blank where one is missing) has its heading set right too */
       const numCol=header.map((_,j)=>body.some(r=>NUMCELL_RE.test(r[j]||""))&&body.every(r=>NUMCELL_RE.test(r[j]||"")||/^(?:[-\u2013\u2014]|)$/.test((r[j]||"").trim())));
       const thead=el("thead",{},el("tr",{},...header.map((h,j)=>cell("th",h,numCol[j]))));
@@ -272,7 +283,7 @@ export const FOOTDEF_RE=/^ {0,3}\[\^([^\]]+)\]:[ \t]?(.*)$/;
    them. A backtick span shows one literally, and so does a fenced block, which
    extractDefs never hands to this. `st.open` carries an unfinished comment to
    the next line. */
-export function cutComments(line,st){
+export function cutComments(line: string,st: { open: boolean }){
   let out="",i=0,cut=false;
   while(i<line.length){
     if(st.open){const e=line.indexOf("-->",i);cut=true;if(e<0){i=line.length;break;}st.open=false;i=e+3;continue;}
@@ -286,9 +297,9 @@ export function cutComments(line,st){
     if(line.startsWith("<!--",i)){st.open=true;cut=true;i+=4;continue;}
     out+=line[i];i++;}
   return {text:out,cut};}
-export function extractDefs(text,refs){
+export function extractDefs(text: string,refs: Refs){
   const rawLines=text.replace(/\r\n/g,"\n").split("\n");
-  const lines=[];let fence=null;
+  const lines: string[]=[];let fence: Fence=null;
   const com={open:false};
   for(let i=0;i<rawLines.length;i++){
     let line=rawLines[i];
@@ -308,11 +319,11 @@ export function extractDefs(text,refs){
   return lines;
 }
 /* ======================= ENTRY ======================= */
-export const mdNodes=(text,opts)=>{
-  opts=opts||{};
+export const mdNodes=(text: unknown,options?: MdOptions): unknown[]=>{
+  const opts: MdOptions=options||{};
   try{
-    const refs=Object.create(null);
-    const ctx={opts,refs,idPrefix:opts.idPrefix||""};
+    const refs: Refs=Object.create(null);
+    const ctx: Ctx={opts,refs,idPrefix:opts.idPrefix||""};
     const raw=String(text==null?"":text);
     return parseBlocks(extractDefs(raw,refs),ctx);
   }catch(e){

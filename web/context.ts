@@ -5,23 +5,23 @@
  * Effects: none
  */
 export type Attrs = Record<string, unknown> | null | undefined;
-export type El = (tag: string, attrs?: Attrs, ...children: any[]) => any;
+export type El = (tag: string, attrs?: Attrs, ...children: unknown[]) => unknown;
 
 export interface LinkHooks {
-  moduleLink(target: string, kids: unknown): any;
-  link(target: string, label?: string): any;
-  anchor(slug: string, kids: unknown): any;
+  moduleLink(target: string, kids: unknown): unknown;
+  link(target: string, label?: string): unknown;
+  anchor(slug: string, kids: unknown): unknown;
 }
 
 export let el: El;
 export let lang = "en";
-export let moduleLinkNode: (target: string, kids: unknown) => any;
+export let moduleLinkNode: (target: string, kids: unknown) => unknown;
 export let linkHooks: (scope: string | null) => LinkHooks;
 
 export function setDrawing(with_: {
   el: El;
   lang?: string;
-  moduleLinkNode: (target: string, kids: unknown) => any;
+  moduleLinkNode: (target: string, kids: unknown) => unknown;
   linkHooks: (scope: string | null) => LinkHooks;
 }): void {
   el = with_.el;

@@ -16,11 +16,11 @@ export const SVG_ATTRS=new Set(("viewbox d x y width height cx cy r rx ry fx fy 
 export const SVG_STYLE_PROPS=new Set(("fill stroke opacity transform clip-path mask text-anchor font-size font-weight font-family "
   +"font-style letter-spacing dominant-baseline display visibility pointer-events shape-rendering vector-effect "
   +"clip-rule fill-rule color stop-color stop-opacity").split(" "));
-export const svgFamily=n=>/^(fill|stroke|marker)-[a-z-]+$/.test(n);
-export const svgNameOk=n=>SVG_ATTRS.has(n)||/^(aria|data)-[a-z0-9_.-]*$/.test(n)||svgFamily(n);
+export const svgFamily=(n: string)=>/^(fill|stroke|marker)-[a-z-]+$/.test(n);
+export const svgNameOk=(n: string)=>SVG_ATTRS.has(n)||/^(aria|data)-[a-z0-9_.-]*$/.test(n)||svgFamily(n);
 export const SVG_ID=/^[A-Za-z_][A-Za-z0-9_.:-]*$/;
 /* the one value rule: plain characters; the only url( is url(#name); none of the words that fetch */
-export const svgValueOk=v=>{const rest=String(v).replace(/url\(\s*#[A-Za-z_][A-Za-z0-9_.:-]*\s*\)/gi,"");
+export const svgValueOk=(v: unknown)=>{const rest=String(v).replace(/url\(\s*#[A-Za-z_][A-Za-z0-9_.:-]*\s*\)/gi,"");
   return /^[A-Za-z0-9#%.,\-_()+\s]*$/.test(rest)&&!/url|image|src|expression|element|paint|cross-fade|attr|local|import|var|env/i.test(rest);};
 /* the parts this renderer knows, and the global name each defines once it has run: the only names a part address is made from */
 export const LIB_GLOBAL={mermaid:"__esbuild_esm_mermaid_nm",temml:"temml"};
@@ -56,7 +56,7 @@ export const LIB_SRI={mermaid:"sha256-FDwbk0XEWWP/Qp2kvc2QUTFqQ1Iuqe3XzLeof/lHqA
 export const MM_SAFE_KEYS=new Set(["shape","label","form","pos","w","h","constraint","type","alias","ticket","assigned","priority","class","labeltype"]);
 export const MM_PLAIN_TAGS=/<\/?(?:br|b|i|u|s|strong|em|sub|sup|small|code)\s*\/?>/gi;
 export const MM_CSS_FNS=new Set(["rgb","rgba","hsl","hsla","hwb","lab","lch","oklab","oklch","calc","min","max","clamp"]);
-export function diagramRisk(code){
+export function diagramRisk(code: unknown): string{
   const src=String(code==null?"":code),lines=src.split(/\r\n|\r|\n/);
   if(/%%\s*\{/.test(src)) return "directive";
   if(lines.some(l=>/^\s*-{3,}\s*$/.test(l))) return "frontmatter";
@@ -84,7 +84,7 @@ export const IMG_PATH_MAX=200;
 /* the most bytes a file a booklet names beside it may hold: an image, a data file */
 export const LINK_BYTES=5*1024*1024;
 /* the checked path an image names, with its extension, or null */
-export function imagePath(raw){const p=String(raw==null?"":raw);
+export function imagePath(raw: unknown){const p=String(raw==null?"":raw);
   if(!p||p.length>IMG_PATH_MAX||p.charAt(0)==="/"||!/^[A-Za-z0-9_.\/-]+$/.test(p)) return null;
   if(p.split("/").some(x=>x===""||x.charAt(0)===".")) return null;
   const m=/\.([A-Za-z0-9]+)$/.exec(p),ext=m?m[1].toLowerCase():"";
@@ -92,7 +92,7 @@ export function imagePath(raw){const p=String(raw==null?"":raw);
 /* whether the bytes are the kind of file the extension says. An SVG's start is skipped with indexOf, one step for each thing
    it passes (a BOM, blank space, an xml line, a comment, a DOCTYPE), so the work is linear in the 8 KB it looks at: a
    pattern with a lazy comment inside a repeat takes exponential time on a file of many comments (measured: 3 s for 28). */
-export function svgStart(t){let i=0;const n=t.length,ws=()=>{while(i<n&&/\s/.test(t.charAt(i))) i++;};
+export function svgStart(t: string): boolean{let i=0;const n=t.length,ws=(): void=>{while(i<n&&/\s/.test(t.charAt(i))) i++;};
   if(t.charCodeAt(0)===0xFEFF) i=1;
   ws();
   if(t.startsWith("<?xml",i)){const j=t.indexOf("?>",i);if(j<0||t.indexOf(">",i)!==j+1) return false;i=j+2;ws();}
@@ -105,7 +105,7 @@ export function svgStart(t){let i=0;const n=t.length,ws=()=>{while(i<n&&/\s/.tes
       i=j+1;ws();}
     else break;}
   return t.startsWith("<svg",i)&&/[\s>\/]/.test(t.charAt(i+4));}
-export function imageIs(ext,b){const at=(i,...v)=>v.every((x,k)=>b[i+k]===x);
+export function imageIs(ext: string,b: Uint8Array){const at=(i: number,...v: number[])=>v.every((x,k)=>b[i+k]===x);
   if(ext==="svg") return svgStart(new TextDecoder("utf-8").decode(b.subarray(0,8192)));
   if(ext==="png") return at(0,0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A);
   if(ext==="gif") return at(0,0x47,0x49,0x46,0x38)&&(b[4]===0x37||b[4]===0x39)&&b[5]===0x61;
