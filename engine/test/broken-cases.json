@@ -593,12 +593,15 @@
 		{
 			"name": "data-id-in-a-note",
 			"refused": "id",
-			"line": 15,
+			"line": 17,
+			"linted": [20],
 			"questions": [],
 			"notDrawn": [],
 			"text": [
 				"---",
 				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
 				"---",
 				"",
 				"> [!module|m] M",
@@ -622,12 +625,15 @@
 		{
 			"name": "question-id-in-a-tip",
 			"refused": "id",
-			"line": 12,
+			"line": 14,
+			"linted": [14],
 			"questions": [],
 			"notDrawn": [],
 			"text": [
 				"---",
 				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
 				"---",
 				"",
 				"> [!module|m] M",
