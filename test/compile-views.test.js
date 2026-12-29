@@ -16,7 +16,7 @@
 // Each check says what it fails without, in the line above it. Run: node test/compile-views.test.js   (Needs node.)
 const fs=require("fs"),path=require("path"),os=require("os"),cp=require("child_process");
 const ROOT=path.join(__dirname,".."),FIX=path.join(__dirname,"fixtures"),CLI=path.join(ROOT,"compile","compile.js");
-const C=require("../compile/compile.js"),E=require("../compile/engine.js"),Th=require("../compile/theme.js");
+const C=require("../compile/compile.js"),E=require("../compile/renderer.js"),Th=require("../compile/theme.js");
 let fails=0;const chk=(n,ok,d)=>{if(!ok)fails++;console.log((ok?"  ok    ":"  FAIL  ")+n+(d!==undefined&&!ok?"   → "+d:""));};
 const X=E.load();
 const TMP=fs.mkdtempSync(path.join(os.tmpdir(),"booklet-views-"));
@@ -178,7 +178,7 @@ const outG=path.join(TMP,"plain-out");cli(["--form","both","--out",outG,path.joi
 chk("…and the stylesheet written is byte for byte the same for a themed booklet as for one with no theme (a theme writes no CSS)",
   fs.readFileSync(path.join(outT,"standalone","booklet","booklet.css"),"utf8")===fs.readFileSync(path.join(outG,"standalone","booklet","booklet.css"),"utf8"));
 chk("…and the renderer's own words about each are in the report (accent as bad, font, density), without the value",
-  /the theme's `bad` is not an allowed value/.test(T.report)&&/the theme's `font` is not an allowed value/.test(T.report)&&/the theme's `density` is not an allowed value/.test(T.report));
+  /the theme's bad has a value it does not take/.test(T.report)&&/the theme's font has a value it does not take/.test(T.report)&&/the theme's density has a value it does not take/.test(T.report));
 /* what the attribute may hold: a variable the stylesheet reads, set to a colour, a length, a number or a var() of its own */
 const OKVALUE=/^(#[0-9a-f]{6}|[0-9.]+(rem|px)?|var\(--bk-[a-z-]+\))$/;
 for(const [what,t] of [["the article's",art[0]],["the body's",body[0]]]){

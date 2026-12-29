@@ -10,7 +10,7 @@
 // Run: node test/compile-figures.test.js      (Needs node; nothing to install.)
 const fs=require("fs"),os=require("os"),path=require("path"),crypto=require("crypto"),cp=require("child_process");
 process.env.PLAYWRIGHT="/nonexistent/playwright-core";
-const C=require("../compile/compile.js"),G=require("../compile/diagrams.js"),E=require("../compile/engine.js"),STUB=require("./diagram-stub.js");
+const C=require("../compile/compile.js"),G=require("../compile/diagrams.js"),E=require("../compile/renderer.js"),STUB=require("./diagram-stub.js");
 let fails=0;const chk=(n,ok,d)=>{if(!ok)fails++;console.log((ok?"  ok    ":"  FAIL  ")+n+(d!==undefined&&!ok?"   → "+d:""));};
 const X=E.load(),R=X.R;
 /* a page may carry its description as data (JSON-LD); a script that runs is another thing */
@@ -227,18 +227,18 @@ for(const [name,svg] of Object.entries(hdiag)){
     chk("the diagram part is the file the renderer pins (its hash is LIB_SRI)",("sha256-"+crypto.createHash("sha256").update(part.text,"utf8").digest("base64"))===R.LIB_SRI.mermaid);
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),"bk-part-"));
     try{
-      fs.mkdirSync(path.join(dir,"parts"));fs.writeFileSync(path.join(dir,"booklet.html"),"<html></html>");
-      fs.writeFileSync(path.join(dir,"parts","mermaid.js"),part.text+"\n/* changed */");
-      const w=G.partSource({file:path.join(dir,"booklet.html"),R});
+      const other=path.join(dir,"mermaid.js");
+      fs.writeFileSync(other,part.text+"\n/* changed */");
+      const w=G.partSource(X,other);
       chk("a part that is not the pinned file is refused, and so no browser is started",!!w.why&&/pins/.test(w.why)&&w.text===undefined);
-      fs.rmSync(path.join(dir,"parts"),{recursive:true});
-      const m=G.partSource({file:path.join(dir,"booklet.html"),R});
+      fs.rmSync(other);
+      const m=G.partSource(X,other);
       chk("a part that cannot be found is said so",!!m.why&&/not found/.test(m.why));
     }finally{fs.rmSync(dir,{recursive:true,force:true});}
   }else chk("the diagram part is found beside the renderer",false,part.why);}
 
 /* ---- the theme: the renderer's list, key by key ---- */
-{const html=fs.readFileSync(X.file,"utf8"),m=/function mermaidConfig\(\)\{([^]*?)\n\/\* draw \(or re-draw\)/.exec(html);
+{const html=fs.readFileSync(path.join(__dirname,"..","booklet.html"),"utf8"),m=/function mermaidConfig\(\)\{([^]*?)\n\/\* draw \(or re-draw\)/.exec(html);
   chk("the renderer's mermaidConfig is found",!!m);
   const theirs=new Map([...(m?m[1]:"").matchAll(/\b([A-Za-z]+):v\("([a-z-]+)"\)/g)].map(x=>[x[1],x[2]]));
   const ours=G.THEME_TOKENS;

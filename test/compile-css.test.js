@@ -10,7 +10,7 @@
 //   - A drawn body-map figure (.bk-svgfig) and a drawn diagram (.bk-diagram) have their rules, in the page's colours and as wide as the text.
 // Run: node test/compile-css.test.js      (Needs node; nothing to install.)
 const fs=require("fs"),path=require("path");
-const ROOT=path.join(__dirname,".."),C=require("../compile/compile.js"),E=require("../compile/engine.js"),STUB=require("./diagram-stub.js");
+const ROOT=path.join(__dirname,".."),C=require("../compile/compile.js"),E=require("../compile/renderer.js"),STUB=require("./diagram-stub.js");
 let fails=0;const chk=(n,ok,d)=>{if(!ok)fails++;console.log((ok?"  ok    ":"  FAIL  ")+n+(d!==undefined&&!ok?"   → "+d:""));};
 const X=E.load(),R=X.R;
 const css=fs.readFileSync(path.join(ROOT,"compile","booklet.css"),"utf8");

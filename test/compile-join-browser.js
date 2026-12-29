@@ -44,7 +44,7 @@ const KNOWN={};
 /* ---- the site: both booklets compiled in one run, as a site's build would ---- */
 fs.rmSync(OUT,{recursive:true,force:true});
 const SITE=path.join(OUT,'site');
-const run=C.compile(['compile-join','compile-join.es'].map(n=>({file:path.join(ASSETS,n+'.booklet.md')})),{form:'standalone',renderer:HTML});
+const run=C.compile(['compile-join','compile-join.es'].map(n=>({file:path.join(ASSETS,n+'.booklet.md')})),{form:'standalone'});
 C.write(run,SITE,{force:true});
 const report=C.reportText(run);
 

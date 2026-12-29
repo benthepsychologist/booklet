@@ -8,7 +8,7 @@
 //   - a part with a banned word stops the build, and nothing is written.
 // Run: node test/compile-script.test.js      (Needs node; nothing to install.)
 const fs=require("fs"),path=require("path"),os=require("os");
-const ROOT=path.join(__dirname,".."),C=require("../compile/compile.js"),E=require("../compile/engine.js"),SC=require("../compile/script.js");
+const ROOT=path.join(__dirname,".."),C=require("../compile/compile.js"),E=require("../compile/renderer.js"),SC=require("../compile/script.js");
 let fails=0;const chk=(n,ok,d)=>{if(!ok)fails++;console.log((ok?"  ok    ":"  FAIL  ")+n+(d!==undefined&&!ok?"   → "+d:""));};
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"bk-script-"));
 process.on("exit",()=>{try{fs.rmSync(tmp,{recursive:true,force:true});}catch(e){}});

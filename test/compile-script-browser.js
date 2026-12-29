@@ -24,7 +24,7 @@ const C=require('../compile/compile.js');
 const fails=[];const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails.push(m);};
 
 fs.rmSync(OUT,{recursive:true,force:true});
-const run=C.compile([{file:path.join(__dirname,'fixtures','compile-quiz.booklet.md')}],{form:'standalone',renderer:HTML});
+const run=C.compile([{file:path.join(__dirname,'fixtures','compile-quiz.booklet.md')}],{form:'standalone'});
 C.write(run,OUT,{force:true});
 ok(run.results.every(r=>r.rep.ok)&&run.script&&run.script.parts.includes('10-quiz.js'),'the quiz compiles, with the script');
 const PAGE='/compile-quiz/';

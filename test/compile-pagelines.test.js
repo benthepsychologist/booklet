@@ -18,7 +18,7 @@
 //   9. No script: pages need no booklet.js, and the script's parts and scan are as they were.
 // Run: node test/compile-pagelines.test.js      (Needs node; nothing to install.)
 const fs=require("fs"),path=require("path");
-const C=require("../compile/compile.js"),E=require("../compile/engine.js");
+const C=require("../compile/compile.js"),E=require("../compile/renderer.js");
 let fails=0;const chk=(n,ok,d)=>{if(!ok)fails++;console.log((ok?"  ok    ":"  FAIL  ")+n+(d!==undefined&&!ok?"   → "+d:""));};
 const X=E.load(),FIX=path.join(__dirname,"fixtures");
 const run=(text,name,form)=>C.compile([{name:name||"t",text}],{form:form||"standalone",engine:X});
@@ -90,10 +90,10 @@ chk("the booklet compiles",rep.ok);
  chk("the parts of a page are counted as one page",math.results[0].rep.counts.pages===1);}
 
 /* ---- 5. page lines the format ignores ---- */
-{const lines=text.split("\n").filter(l=>/^    - line \d+: /.test(l));
+{const lines=text.split("\n").filter(l=>/^    - Line \d+: /.test(l));
  chk("the renderer's own words for each of them are in the report (outside an activity, in the opening, a missing parent, a cycle, a duplicate id)",
-   lines.length===5&&/a page line belongs inside an activity/.test(text)&&/before an activity's first tab line is in the opening/.test(text)&&/`parent:nowhere` names no page of this tab/.test(text)
-   &&/name each other as parents/.test(text)&&/the page id “dup” is used twice in this tab, so this page is called “dup-2”/.test(text),lines.join("\n"));
+   lines.length===5&&/a page line belongs in an activity/.test(text)&&/before the activity's first tab line, belongs to no tab/.test(text)&&/names the parent "nowhere", which is no page of this tab/.test(text)
+   &&/name each other as parents/.test(text)&&/the page id "dup" is used twice in this tab, so this page is "dup-2"/.test(text),lines.join("\n"));
  const edge=titles(heads(body(r,"harbour/edge/index.html")));
  chk("a missing parent and a cycle sit at the top (the page where the cycle closes under the other), a duplicate id is numbered: all drawn",
    edge.map(h=>h.level+":"+h.id).join("|")==="2:lost|2:cycle-a|3:cycle-b|2:dup|2:dup-2",edge.map(h=>h.level+":"+h.id).join("|"));
@@ -145,7 +145,7 @@ chk("the booklet compiles",rep.ok);
  chk("a booklet with no page line has no such line",!/Pages: /.test(t0)&&!/page lines?/.test(t0),t0);
  const t00=reportOf(run(one("> [!page|early] Early\n\nwords\n\n> [!tab|t] T\n\nTab words."),"ign"));
  chk("a booklet whose only page line is ignored has no Pages line (it draws no page), and the report says why it was ignored",
-   !/Pages: /.test(t00)&&/before an activity's first tab line is in the opening/.test(t00),t00);
+   !/Pages: /.test(t00)&&/before the activity's first tab line, belongs to no tab/.test(t00),t00);
  const src=["draw.js","compile.js"].map(f=>fs.readFileSync(path.join(__dirname,"..","compile",f),"utf8")).join("\n");
  chk("the 0.17 release's “not drawn as pages yet” line and its link special case are gone",!/not drawn as pages yet|namesPage|pageLinks|pageLines/.test(src));
  chk("the version is 0.4.0",C.VERSION==="0.4.0",C.VERSION);}

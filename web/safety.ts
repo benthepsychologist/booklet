@@ -81,6 +81,8 @@ export function diagramRisk(code){
 /* The kinds of image a booklet may name, by extension. */
 export const IMG_EXT={svg:"image/svg+xml",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif"};
 export const IMG_PATH_MAX=200;
+/* the most bytes a file a booklet names beside it may hold: an image, a data file */
+export const LINK_BYTES=5*1024*1024;
 /* the checked path an image names, with its extension, or null */
 export function imagePath(raw){const p=String(raw==null?"":raw);
   if(!p||p.length>IMG_PATH_MAX||p.charAt(0)==="/"||!/^[A-Za-z0-9_.\/-]+$/.test(p)) return null;

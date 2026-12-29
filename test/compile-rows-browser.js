@@ -19,7 +19,7 @@ const FIX=path.join(__dirname,'compile-assets','compile-rows.booklet.md');
 const fails=[];const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails.push(m);};
 
 fs.rmSync(OUT,{recursive:true,force:true});
-const run=C.compile([{file:FIX}],{form:'standalone',renderer:HTML,browser:false});
+const run=C.compile([{file:FIX}],{form:'standalone',browser:false});
 C.write(run,OUT,{force:true});
 ok(run.results[0].rep.ok,'the rows booklet compiles');
 const PAGE=run.results[0].rep.pages.filter(f=>f.endsWith('index.html')).find(f=>/garden/.test(f))||run.results[0].rep.pages.filter(f=>f.endsWith('index.html'))[0];

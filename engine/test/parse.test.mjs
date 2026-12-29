@@ -175,6 +175,39 @@ test("a file that reads one for itself is found, however it is written", () => {
 	for (const p of ['l === ""', "/^\\s*$/", "/^\\d+$/", 'l.includes("a")', '"> [!tip] " + l', "/-+$/"]) assert.deepEqual(readsMarks("plain.ts", `const x = (l) => ${p};`), [], p);
 });
 
+/** What the drawing (web/) and the compiler (compile/) may hold of that, each with why it is no second reading of a note. */
+const DRAWING_MAY = {
+	"web/markdown.ts": {
+		why: "draws one piece of Markdown the parse gave, block by block; it is handed words, never a note",
+		holds: ["/^ {0,3}(`{3,}|~{3,})(.*)$/", String.raw`/^ {0,3}([-*_])[ \t]*(?:\1[ \t]*){2,}$/`, String.raw`/^ {0,3}(=+|-+)[ \t]*$/`, String.raw`/^ {0,3}(?:([-*+])|(\d{1,9})[.)])[ \t]+(.*)$/`, String.raw`/^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/`, String.raw`/^ {0,3}>/`, String.raw`/^ {0,3}>/`, String.raw`/^ {0,3}>/`, String.raw`/^ {0,3}>[ \t]?/`],
+	},
+	"web/safety.ts": {
+		why: "looks at a diagram's or a drawing's own source, inside its fence, before a library is given it",
+		holds: [String.raw`/^\s*-{3,}\s*$/`, "\">\"", "\">\"", "\">\""],
+	},
+	"compile/compile.js": {
+		why: "asks whether a file's name begins with a dash, and keeps two dashes out of an HTML comment",
+		holds: ["\"-\"", "/^--/"],
+	},
+	"compile/draw.js": {
+		why: "cuts a description at the end of a sentence",
+		holds: ["/[.!?…](?=\\s)/g"],
+	},
+};
+/** The folders that draw a page, without the library carried unmodified (web/lib/). */
+const DRAWING = ["web", "compile", "compile/script"];
+
+test("no file that draws a page reads a fence, a callout, a list, front matter or a records mark of a note for itself", () => {
+	const held = {};
+	for (const dir of DRAWING)
+		for (const name of readdirSync(join(BOOKLET, dir)).filter((n) => /\.(?:ts|js|mjs)$/.test(n))) {
+			const found = readsMarks(name, readFileSync(join(BOOKLET, dir, name), "utf8"));
+			if (found.length) held[`${dir}/${name}`] = found.sort();
+		}
+	const may = Object.fromEntries(Object.entries(DRAWING_MAY).map(([name, { holds }]) => [name, [...holds].sort()]));
+	assert.deepEqual(held, may);
+});
+
 /* ---- the texts ---- */
 
 const read = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? read(join(dir, e.name)) : e.name.endsWith(".md") ? [[join(dir, e.name), readFileSync(join(dir, e.name), "utf8")]] : []));

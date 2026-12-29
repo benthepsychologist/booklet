@@ -402,15 +402,12 @@ function findPlaywright(want){
   for(const c of playwrightPlaces(want)){try{if(fs.statSync(path.join(c,"package.json")).isFile()) return path.resolve(c);}catch(e){}}
   return null;}
 
-/* the renderer's mermaid part: parts/mermaid.js beside booklet.html, or the stored block of a one-file build, and in either case the
-   file the renderer pins (LIB_SRI). {text} or {why}. */
-function partSource(X){
+/* the renderer's mermaid part, parts/mermaid.js, and only the file the renderer pins (LIB_SRI). {text} or {why}. */
+const PART=path.join(__dirname,"..","parts","mermaid.js");
+function partSource(X,file){
   let bytes=null;
-  try{bytes=fs.readFileSync(path.join(path.dirname(X.file),"parts","mermaid.js"));}catch(e){bytes=null;}
-  if(bytes===null){
-    const page=fs.readFileSync(X.file,"utf8"),m=/<script type="text\/plain" id="lib-mermaid">([\s\S]*?)<\/script>/.exec(page);
-    if(m) bytes=Buffer.from(m[1].replace(/<\\\/script/g,"</script").replace(/<\\!--/g,"<!--"),"utf8");}
-  if(bytes===null) return {why:"the renderer's diagram part (parts/mermaid.js) was not found beside "+path.basename(X.file)};
+  try{bytes=fs.readFileSync(file||PART);}catch(e){bytes=null;}
+  if(bytes===null) return {why:"the renderer's diagram part (parts/mermaid.js) was not found"};
   const sri="sha256-"+crypto.createHash("sha256").update(bytes).digest("base64");
   if(sri!==X.R.LIB_SRI.mermaid) return {why:"the diagram part beside the renderer is not the file the renderer pins"};
   return {text:bytes.toString("utf8")};}
