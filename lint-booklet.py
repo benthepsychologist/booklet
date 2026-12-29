@@ -1276,6 +1276,130 @@ def quoted_queries(lines, i):
     return out, lns
 
 
+def holds_blocks(lines: list[str], i: int) -> bool:
+    """Does the body of a callout hold, at any depth of `>`, a question, a copy or menu line, or a `booklet` fence?
+
+    Such a callout in an activity holds them as a group does (SPEC.md section 6).
+
+    Args:
+        lines: The file's lines.
+        i: The index of the callout's own line.
+
+    Returns:
+        True when the callout holds blocks.
+    """
+    for k in range(i + 1, body_end(lines, i)):
+        t = re.sub(r'^(?:>[ \t]?)+', '', lines[k])
+        m = CALLOUT_LINE.match("> " + t)
+        if m and (m.group(1).lower() in QUESTION_KINDS or m.group(1).lower() in ("copy", "menu")):
+            return True
+        fm_ = FENCE_LINE.match(re.sub(r'^>[ \t]?', '', lines[k]))
+        deeper = FENCE_LINE.match(t)
+        if any(x and re.match(r'^booklet(?:[ \t]|$)', x.group(2).strip(), re.I) for x in (fm_, deeper)):
+            return True
+    return False
+
+
+def without_comments(line: str, open_mark: str | None) -> tuple[str, str | None]:
+    """Takes what stands in `<!-- -->` and `%% %%` comments out of a line. A comment may run over several lines.
+
+    Args:
+        line: One line of the file.
+        open_mark: The closing mark of a comment still open from an earlier line, or None outside a comment.
+
+    Returns:
+        What is left of the line, and the closing mark still looked for after it (None outside a comment).
+    """
+    out = ""
+    while line:
+        if open_mark:
+            at = line.find(open_mark)
+            if at < 0:
+                return out, open_mark
+            line, open_mark = line[at + len(open_mark):], None
+            continue
+        starts = [(line.find(a), a, b) for a, b in (("<!--", "-->"), ("%%", "%%")) if a in line]
+        if not starts:
+            return out + line, None
+        at, mark, close = min(starts)
+        out, line, open_mark = out + line[:at], line[at + len(mark):], close
+    return out, open_mark
+
+
+def check_out_of_bounds(f: str, lines: list[str], start: int, regions: list[tuple[int, int, bool]]) -> None:
+    """Warns at each thing a reader would see outside every module and activity, after a module's end line.
+
+    It is never drawn (SPEC.md section 3).
+
+    Args:
+        f: The file's path, as warnings name it.
+        lines: The file's lines.
+        start: The index of the first line after the front matter.
+        regions: The records regions, as `records_regions` gives them.
+    """
+    ends = {r[0]: r[1] for r in regions}
+    open_mod, past, comment, in_run, i = None, None, None, False, start
+
+    def say(n: int) -> None:
+        """Warns at one line.
+
+        Args:
+            n: The line's index.
+        """
+        warn(f, f"line {n + 1}: this stands after the end of the module {past!r}, outside every module and activity, so it is not "
+                f"drawn; move it into an activity")
+
+    while i < len(lines):
+        if i in ends:
+            past, in_run, i = None, False, ends[i] + 1
+            continue
+        ln, was_comment = lines[i], comment
+        fence = None if was_comment else FENCE_LINE.match(ln)
+        if fence:
+            k = fence_end(lines, i, fence.group(1))
+            m = k + 1
+            while m < len(lines) and not lines[m].strip():
+                m += 1
+            has_id = m < len(lines) and re.match(r'^\^[A-Za-z0-9-]+$', lines[m].strip())
+            words = fence.group(2).split()
+            what = words[1].lower() if len(words) > 1 and words[0].lower() == "booklet" else ""
+            # a block placed by its id, a widget's, the theme and the data are used where they stand
+            if past and (what == "query" or not (has_id or what in ("widget", "data", "theme"))):
+                say(i)
+            in_run, i = False, (m if has_id else k) + 1
+            continue
+        seen, comment = without_comments(ln, comment)
+        if not seen.strip():
+            in_run, i = False, i + 1
+            continue
+        mm = None if was_comment else CALLOUT_LINE.match(ln)
+        if mm:
+            kind, in_run = mm.group(1).lower(), False
+            w = callout_words(kind, mm.group(2))
+            if kind == "module":
+                if "end" in w["flags"]:
+                    past, open_mod = open_mod, None
+                else:
+                    past, open_mod = None, w["id"] or ""
+            elif kind in ("activity", "data", "records"):
+                past = None
+            elif past and kind not in ("menu", "page", "tab"):      # a page or tab line out here is an error of its own
+                say(i)
+            i = claim_end(kind, lines, i) if past else body_end(lines, i)
+            continue
+        if re.match(r'^ {0,3}\[\^[A-Za-z0-9][A-Za-z0-9_.:-]*\]:', ln) and not was_comment:
+            in_run, i = False, i + 1
+            while i < len(lines) and re.match(r'^[ \t]+\S', lines[i]):
+                i += 1
+            continue
+        if re.match(r'^ {0,3}\[[^\]^][^\]]*\]:[ \t]*\S', ln):
+            in_run, i = False, i + 1
+            continue
+        if past and not in_run:
+            say(i)
+        in_run, i = True, i + 1
+
+
 def claim_end(kind, lines, i):
     """The index past everything the renderer reads as belonging to the Booklet line at i: its body, then the list straight under
     a choice, multi (a task list), scale (a numbered list), menu (bullets) or matrix (bullets, then numbered anchors)."""
@@ -1591,8 +1715,15 @@ def check_page_trees(f, page_scopes, tabs_in_act):
             warn(f, f"line {n}: `parent:{par}` loops back to {pid!r} (it is its own ancestor), so it is drawn once, at the top of the tab's tree")
 
 
-def check_format(f, text, fm, folder=None):
-    """Lint a v0.21 booklet. Every problem names its line."""
+def check_format(f: str, text: str, fm: dict[str, str], folder: str | None = None) -> None:
+    """Lints a v0.21 booklet. Every problem names its line.
+
+    Args:
+        f: The file's path, as messages name it.
+        text: The file's text.
+        fm: The front matter's keys and values.
+        folder: The folder that files named by the note are looked for in, or None.
+    """
     fm_title, fm_id = fm.get("title", ""), fm.get("id", "")
     lang = fm.get("lang", "")
     if not lang:
@@ -1663,9 +1794,10 @@ def check_format(f, text, fm, folder=None):
     copies = []              # every copy line (SPEC.md section 6, "Copy"), checked once the file is read
     prev_prose = False       # the line above is prose in the renderer's buffer, so `---` under it makes it a heading
     regions = records_regions(lines, i)
+    check_out_of_bounds(f, lines, i, regions)
     reg_at = {r[0]: r for r in regions}
     in_region, saved_section = None, "content"
-    grp_ends = []            # where each group being read ends (a group in an activity holds Booklet lines: SPEC.md section 6)
+    grp_ends = []            # (where its body ends, its kind) of each callout being read for the blocks it holds (SPEC.md section 6)
 
     def scope_mod():
         """The module a block, menu or footnote belongs to: the one whose fence holds it or whose data section it is
@@ -1736,7 +1868,7 @@ def check_format(f, text, fm, folder=None):
                 entry_refs.append((n, words[2], rec_id))
 
     while i < len(lines):
-        while grp_ends and i >= grp_ends[-1]:
+        while grp_ends and i >= grp_ends[-1][0]:
             grp_ends.pop()
             last_q = False                      # a hint after a group is not its last question's
         ln, n = lines[i], i + 1
@@ -1932,19 +2064,27 @@ def check_format(f, text, fm, folder=None):
             kind, w = mm.group(1).lower(), callout_words(mm.group(1).lower(), mm.group(2))
             where = f"line {n}"
             check_settings(f, n, kind, w)
+            if grp_ends and kind == "page" and grp_ends[-1][1] != "group":
+                warn(f, f"{where}: a `[!page]` line inside a `[!{grp_ends[-1][1]}]` is drawn as text, not read: a page is a part of an activity's "
+                        f"tab; move it outside the callout")
+                i = body_end(lines, i)
+                continue
             if grp_ends and kind in ("module", "activity", "tab", "page", "row", "data", "records"):
-                err(f, f"{where}: a `[!{kind}]` line cannot go inside a group, so a renderer ignores it (a group holds text, questions and "
-                       f"callouts); move it out of the group")
+                around = "a group" if grp_ends[-1][1] == "group" else f"a `[!{grp_ends[-1][1]}]`"
+                err(f, f"{where}: a `[!{kind}]` line cannot go inside {around}, so a renderer ignores it (a callout holds text, questions and "
+                       f"callouts); move it out of the callout")
                 i = claim_end(kind, lines, i)
                 continue
-            # a group in an activity holds blocks: its body is read as the file is, with one `>` less (the lines are unquoted here,
-            # in place, and read in turn); a group in an opening, or any other callout, holds text
-            reads = kind == "group" and section == "content" and (in_act or not (open_mod or (not (seen_activity or any_module) and not implicit)))
+            # a callout in an activity holds blocks: its body is read as the file is, with one `>` less (the lines are unquoted here,
+            # in place, and read in turn); a callout outside every activity holds text
+            activity = section == "content" and (in_act or implicit)
+            reads = (kind == "group" and section == "content" and (in_act or not (open_mod or (not (seen_activity or any_module) and not implicit)))
+                     or activity and kind not in QUESTION_KINDS and holds_blocks(lines, i))
             if reads:
                 end = body_end(lines, i)
                 for k in range(i + 1, end):
                     lines[k] = re.sub(r'^>[ \t]?', '', lines[k])
-                grp_ends.append(end)
+                grp_ends.append((end, kind))
             else:
                 qs, bl = quoted_queries(lines, i)
                 if section != "content":
@@ -1953,12 +2093,14 @@ def check_format(f, text, fm, folder=None):
                         warn(f, f"line {q}: this is inside a `[!{kind}]` in a data section, which is not drawn, so a renderer neither "
                                 f"reads nor shows it; put it in a group in an activity")
                     qs, bl = [], []
+                if activity:
+                    bl = [(q, k2) for q, k2 in bl if k2 not in ("hint", "solution")]      # drawn as the callouts they are
                 for q in qs:
-                    warn(f, f"line {q}: a query view inside a callout (here a `[!{kind}]`) is not read: that callout holds Markdown only, so a renderer draws the "
-                            f"`booklet query` block as code; put it in a group in an activity, or in the activity's own text")
+                    warn(f, f"line {q}: a query view inside a callout (here a `[!{kind}]`) is not read: a callout outside every activity holds Markdown only, so a renderer draws the "
+                            f"`booklet query` block as code; put it in an activity")
                 for q, k2 in bl:
-                    warn(f, f"line {q}: a `[!{k2}]` line inside a `[!{kind}]` is drawn as text, not read: only a `[!group]` in an activity "
-                            f"holds Booklet lines; put it in one, or outside the callout")
+                    warn(f, f"line {q}: a `[!{k2}]` line inside a `[!{kind}]` is drawn as text, not read: a callout holds Booklet lines only "
+                            f"in an activity; put it in one, or outside the callout")
             if rowst["open"] and kind in ("data", "records", "module", "activity", "tab"):
                 close_row(i, "runs into " + {"module": "a module fence", "activity": "an activity line", "tab": "a tab line"}.get(kind, f"the {kind} section"))
             if kind == "notice":
