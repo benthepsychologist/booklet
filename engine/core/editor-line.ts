@@ -12,7 +12,7 @@
  * it gives back the line it started from. Plain TypeScript: nothing here imports Obsidian.
  */
 import { LP, isKnownKind, settingsOf, takesId } from "./editor-patterns";
-import { calloutMatch } from "./parse";
+import { calloutMatch, calloutPrefix } from "./parse";
 
 const MAX_QUOTES = 8; // a Booklet line inside groups nested this deep is still read
 
@@ -67,7 +67,7 @@ export function parseLine(text: string): ParsedLine | null {
 }
 
 function parts(text: string, at: number, m: RegExpExecArray): ParsedLine {
-	const head = (/^>[ \t]?\[!/.exec(text.slice(at)) ?? [""])[0];
+	const head = calloutPrefix(text.slice(at));
 	const kindText = m[1] ?? "";
 	const kindStart = at + head.length;
 	const kindEnd = kindStart + kindText.length;

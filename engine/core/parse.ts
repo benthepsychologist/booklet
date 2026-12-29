@@ -460,6 +460,9 @@ export const LINE_PATTERNS: Readonly<Record<string, RegExp>> = {
 /** The Booklet line a line is, as the pattern matches it: kind, the words after the bar, the fold marker, the title. */
 export const calloutMatch = (line: string): RegExpExecArray | null => CALLOUT_LINE.exec(bare(line));
 
+/** What a Booklet line has before its kind (`> [!`), or "". */
+export const calloutPrefix = (line: string): string => /^>[ \t]?\[!/.exec(line)?.[0] ?? "";
+
 /** Is this line a list item, bulleted or numbered? */
 export const isListLine = (line: string): boolean => BULLET_RE.test(bare(line)) || ANCHOR_RE.test(bare(line));
 

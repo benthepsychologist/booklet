@@ -567,12 +567,17 @@ export interface ReadOptions {
 	answers?: boolean;
 }
 
-/** The note with every line of its records regions emptied: the line numbers stay, and nothing in them is left to read. */
+/**
+ * The note with what its records regions hold taken out before anything reads it: each region keeps the lines that say where it is
+ * (its first line, its records line, its closing `%%`), and every other line of it is empty. The line numbers stay.
+ */
 function withoutRecords(text: string): string {
 	const source = splitLines(text);
 	const lines = source.map((l) => l.text);
-	const mask = regionMask(lines.length, findRegions(lines, frontMatterOf(lines).bodyStart));
-	return source.map((l, i) => (!mask[i] ? l.text : i === 0 || !mask[i - 1] ? "> [!records]" : "") + l.eol).join("");
+	for (const r of findRegions(lines, frontMatterOf(lines).bodyStart)) {
+		for (let i = r.start + 1; i <= r.end; i++) if (i !== r.recordsLine && !(r.closed && i === r.end)) source[i] = { text: "", eol: source[i]!.eol };
+	}
+	return source.map((l) => l.text + l.eol).join("");
 }
 
 /**
