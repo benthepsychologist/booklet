@@ -145,7 +145,8 @@ for(const [what,re] of [["fetch",/\bfetch\(/],["XMLHttpRequest",/new XMLHttpRequ
   chk("…writes nothing to disk",!/fs\.(?:write|append|copy|rename|rm|unlink|mkdir)/.test(run));}
 
 /* ---- 5. writes only where it is told ---- */
-const writes=files.flatMap(f=>[...code[f].matchAll(/fs\.(writeFileSync|writeFile|appendFileSync|appendFile|copyFileSync|renameSync|rmSync|unlinkSync|createWriteStream|symlinkSync|cpSync)\b/g)].map(m=>f+": "+m[1]));
+/* a write is found by its name alone, however fs is reached: fs.writeFileSync, require("fs").writeFileSync or a name taken out of it */
+const writes=files.flatMap(f=>[...code[f].matchAll(/\b(writeFileSync|writeFile|appendFileSync|appendFile|copyFileSync|renameSync|rmSync|unlinkSync|createWriteStream|symlinkSync|cpSync)\b/g)].map(m=>f+": "+m[1]));
 chk("the only file writes are write()'s one and the report's",writes.length===2&&writes.every(w=>w==="compile.js: writeFileSync"),writes.join("; "));
 chk("the report may not be a .md file",/--report names a \.md file/.test(code["compile.js"]));
 
