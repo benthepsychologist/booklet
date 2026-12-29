@@ -59,14 +59,9 @@ function compiled(name: string): RegExp {
 
 /** Ported by hand from inside the linter's functions: [name, source as the linter writes it, flags, where]. */
 export const PORTED: readonly (readonly [string, string, string, string])[] = [
-	["FENCE_CLOSE", String.raw`^ {0,3}(` + "`" + String.raw`{3,}|~{3,})[ \t]*$`, "", "fence_end, and check_format's fence loop"],
-	["BLOCK_ID", String.raw`^\^([A-Za-z0-9-]+)$`, "", "check_format: the `^id` line after a fence (the line stripped first)"],
 	["FOOTNOTE_DEF", String.raw`^\[\^([A-Za-z0-9][A-Za-z0-9_.:-]*)\]:[ \t]+\S`, "", "check_format: a footnote's definition"],
 	["SETTING_WORD", String.raw`^([A-Za-z][A-Za-z0-9-]*):(.*)$`, "", "callout_words: a `key:value` word"],
-	["RECORDS_LINE", String.raw`^>[ \t]?\[!records\b`, "i", "records_regions: the line a region opens on"],
 	["LINK_DEF", String.raw`^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>]*>|\S+)`, "", "check_images: a reference definition, `[label]: address`"],
-	["DASH_START", String.raw`^ {0,3}-`, "", "check_format: a thematic break written with dashes"],
-	["QUOTE", String.raw`^>[ \t]?`, "", "check_format: a group's body, read with one `>` less"],
 ];
 
 const ported = (name: string): RegExp => {
@@ -75,29 +70,14 @@ const ported = (name: string): RegExp => {
 	return pyRegExp(p[1], p[2]);
 };
 
-/** The linter's patterns, by the linter's own names. */
+/** The linter's patterns for the words and definitions the panel reads, by the linter's own names. What a note's lines are is the parse's (parse.ts). */
 export const LP = {
-	/** `> [!kind|id words]fold Title`: (1) kind, (2) the words after the bar, (3) the fold marker, (4) the title. */
-	CALLOUT_LINE: compiled("CALLOUT_LINE"),
-	/** Any line that starts like a Booklet line, readable or not. */
-	CALLOUT_ANY: compiled("CALLOUT_ANY"),
 	ID_PATTERN: compiled("ID_PATTERN"),
-	FENCE_LINE: compiled("FENCE_LINE"),
-	THEMATIC_BREAK: compiled("THEMATIC_BREAK"),
-	BULLET: compiled("BULLET"),
-	TASK: compiled("TASK"),
-	NUMBERED: compiled("NUMBERED"),
-	NESTED_BULLET: compiled("NESTED_BULLET"),
 	/** The words of a callout's bar, split as Python's str.split() splits them (callout_words). */
 	WORDS: pyRegExp(String.raw`\S+`, "g"),
-	FENCE_CLOSE: ported("FENCE_CLOSE"),
-	BLOCK_ID: ported("BLOCK_ID"),
 	FOOTNOTE_DEF: ported("FOOTNOTE_DEF"),
 	SETTING_WORD: ported("SETTING_WORD"),
-	RECORDS_LINE: ported("RECORDS_LINE"),
 	LINK_DEF: ported("LINK_DEF"),
-	DASH_START: ported("DASH_START"),
-	QUOTE: ported("QUOTE"),
 };
 
 /** The table pieces and settings are read from, by the linter's names (Maps and Sets made once). */

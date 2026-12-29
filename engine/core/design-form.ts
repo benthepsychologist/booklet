@@ -18,7 +18,7 @@ import { renameId, settingsModel } from "./editor-actions";
 import { LINTER_TABLES } from "./linter-tables";
 import { parseLine, removeWord, setFlag, setId, setTitle, setValue, type Edit } from "./editor-line";
 import { blockLines, changeLines, whyUnchangeable, type OpResult } from "./design-ops";
-import { kvLine } from "./reader";
+import { kvLine } from "./parse";
 import type { DesignNode } from "./design-tree";
 
 export type FormField =

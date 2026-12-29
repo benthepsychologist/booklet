@@ -23,11 +23,12 @@
  * Text the plugin cannot read, or that stands where it does no work (a question in a module's opening, a page in an activity's
  * opening, a tab outside every activity), is an `as-written` node carrying its lines and the reason, never dropped.
  *
- * The reading is the scanner's (editor-scan.ts), so the view and the panel read a line alike. Line numbers are 0-based, as the
+ * The reading is the parse's (parse.ts, through editor-scan.ts), so the view and the panel read a line alike. Line numbers are 0-based, as the
  * editor counts them; `end` is exclusive. The lines are `text.split("\n")`, so a `\r` stays at the end of its line.
  */
-import { LP } from "./editor-patterns";
-import { claimEnd, scan, type Scan, type ScanItem } from "./editor-scan";
+import { scan, type Scan, type ScanItem } from "./editor-scan";
+import { calloutHead, claimEnd, startsCallout } from "./parse";
+import { parseBooklet, type Booklet } from "./reader";
 
 export type DesignKind =
 	| "booklet"
@@ -82,6 +83,12 @@ export interface DesignNode {
 	closed?: boolean;
 	/** A question's hint and solution that stand directly under it (they are inside its lines). */
 	parts?: string[];
+	/** Why the Booklet view does not draw this block, in the words of its problems list; absent when it draws it. */
+	notDrawn?: string;
+	/** On the booklet's own node: why the note is refused, when it is. */
+	refusal?: string;
+	/** On the booklet's own node: the refusal is the marker's, so nothing is edited here. */
+	refusedMarker?: boolean;
 }
 
 export const CONTAINER_KINDS: ReadonlySet<DesignKind> = new Set<DesignKind>(["booklet", "module", "module-tab", "activity", "activity-tab", "page", "group", "row", "data-section"]);
@@ -322,7 +329,7 @@ class Builder {
 			default: {
 				// "A line that starts `> [!` but cannot be read as a Booklet line is reported, and is read as text" (SPEC section 4, 'Unknown kinds')
 				const first = this.s.read[a.start] ?? "";
-				if (LP.CALLOUT_ANY.test(first) && !LP.CALLOUT_LINE.test(first)) return this.asWritten(parent, a, "A line that starts `> [!` but cannot be read as a Booklet line is reported and read as text (SPEC section 4).");
+				if (startsCallout(first) && !calloutHead(first)) return this.asWritten(parent, a, "A line that starts `> [!` but cannot be read as a Booklet line is reported and read as text (SPEC section 4).");
 				return this.node("prose", parent, a);
 			}
 		}
@@ -565,9 +572,41 @@ class Builder {
 	}
 }
 
+/**
+ * Puts on the tree what the reading model says of the note: its refusal, and on each node whose own lines hold a block that is not
+ * drawn, the reason. In a refused note a line that only the model reads (a module opened inside another, say) carries the refusal.
+ */
+function markNotDrawn(root: DesignNode, book: Booklet): void {
+	if (book.refusal !== null) {
+		root.refusal = book.refusal;
+		root.refusedMarker = book.refusedMarker;
+	}
+	const whys = new Map(book.notDrawn.map((n) => [n.line, n.why]));
+	const modelLines = new Set<number>();
+	if (book.refusal !== null) {
+		for (const m of book.modules) modelLines.add(m.line);
+		for (const a of book.activities) {
+			if (a.line >= 0) modelLines.add(a.line);
+			for (const s of a.segments) if (s.type === "question" || s.type === "tab" || s.type === "page" || s.type === "callout") modelLines.add(s.line - 1);
+		}
+	}
+	for (const node of walkDesign(root)) {
+		if (node === root) continue;
+		const to = isContainer(node) ? node.headEnd : node.end;
+		for (let k = node.start; k < to && node.notDrawn === undefined; k++) {
+			const why = whys.get(k);
+			if (why !== undefined) node.notDrawn = why;
+			else if (node.kind === "as-written" && modelLines.has(k)) node.notDrawn = book.refusal ?? undefined;
+		}
+	}
+}
+
 /** A note read into the design tree. */
 export function parseDesign(text: string, opts: ParseOptions = {}): DesignNode {
-	return new Builder(scan(text), opts.lenient === true).build();
+	const root = new Builder(scan(text), opts.lenient === true).build();
+	// a piece's own text is read to learn what it is made of, not whether it would be drawn where it stands
+	if (opts.lenient !== true) markNotDrawn(root, parseBooklet(text));
+	return root;
 }
 
 /** The nodes in file order (a node before its children), with the booklet itself first. */

@@ -13,7 +13,7 @@ import { inertLines, inertSpans } from "./blocks";
 import { blockLines, changeLines } from "./design-ops";
 import { moduleOf } from "./design-scope";
 import type { DesignNode } from "./design-tree";
-import { FENCE_OPEN } from "./lines";
+import { parseNote, walkBlocks } from "./parse";
 import { parseBooklet } from "./reader";
 
 export interface FigureEmbed {
@@ -68,12 +68,12 @@ export interface Diagram {
  */
 export function diagramsFor(text: string, node: DesignNode): Diagram[] {
 	const book = parseBooklet(text);
-	const raw = text.split("\n");
+	const fences = walkBlocks(parseNote(text).blocks).filter((b) => b.kind === "fence");
 	const mine = moduleOf(node);
 	const all: Diagram[] = [];
 	for (const b of book.blocks) {
-		const open = FENCE_OPEN.exec((raw[b.line - 1] ?? "").replace(/\r$/, ""));
-		if (!open || (open[2] ?? "").trim().split(/\s+/)[0]?.toLowerCase() !== "mermaid") continue;
+		const info = fences.find((f) => f.from === b.line - 1)?.info ?? "";
+		if (info.split(/\s+/)[0]?.toLowerCase() !== "mermaid") continue;
 		all.push({ id: b.id, module: b.module, line: b.line - 1 });
 	}
 	const seen = new Set<string>();

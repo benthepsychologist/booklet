@@ -166,7 +166,7 @@ test("ids are text for the acts on a row: a pick 5 and a row \"5\" are one row, 
 	assert.deepEqual(norm(core.setPair(draft, "5", "y", undefined, true)), [{ pick: 5, a: "y" }]);
 	assert.deepEqual(norm(core.setPair(draft, "5", "y")), [{ pick: 5, a: "x" }, { pick: "5", a: "y" }]);
 	// which questions are asked of rows: `each:` names a data block and no question of the activity
-	const b = core.parseBooklet(note([`from: d\nas: table`], "> [!choice|pickone] Pick\n- one\n- two\n\n> [!text|reply each:d] Reply\n\n> [!text|why each:pickone] Why\n\n"));
+	const b = core.parseBooklet(note([`from: d\nas: table`], "> [!choice|pickone] Pick\n- [ ] one\n- [ ] two\n\n> [!text|reply each:d] Reply\n\n> [!text|why each:pickone] Why\n\n"));
 	const qs = b.activities.find((x) => x.id === "show").segments.filter((x) => x.type === "question");
 	assert.deepEqual(qs.map((q) => [q.id, core.askedOfRows(b.activities.find((x) => x.id === "show"), q)]), [["pickone", false], ["reply", true], ["why", false]]);
 });

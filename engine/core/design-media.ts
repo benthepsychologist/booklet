@@ -19,8 +19,8 @@
  */
 import { listenBody } from "./listen";
 import { mediaClass } from "./media";
-import { LP } from "./editor-patterns";
 import { parseLine } from "./editor-line";
+import { bodyEnd } from "./lines";
 
 export type MediaForm = "embed" | "link" | "file" | "block";
 
@@ -41,13 +41,6 @@ const FILE = /^(>[ ]?)!\[\[([^\][\n#|][^\][\n]*)\]\]([ \t]*)$/;
 const BLOCK = /^(>[ ]?)!\[\[#\^([A-Za-z0-9-]+)\]\]([ \t]*)$/;
 /** The first block embed in a widget's words (the reader's own search, reader.ts). */
 const BLOCK_ANYWHERE = /!\[\[[^\]#|]*#\^([A-Za-z0-9-]+)[^\]]*\]\]/;
-
-/** The index past the first line and the `>` lines of its body (a `> [!` line ends them), as the reader's `bodyEnd`. */
-export function bodyEndOf(lines: readonly string[]): number {
-	let k = 1;
-	while (k < lines.length && (lines[k] ?? "").startsWith(">") && !LP.CALLOUT_ANY.test(lines[k] ?? "")) k++;
-	return k;
-}
 
 /** The kind written on a block's first line (`listen`, `widget`), or null when it is not a Booklet line of the question kinds that have a media line. */
 export function mediaKindOf(lines: readonly string[]): "listen" | "widget" | null {
@@ -72,7 +65,7 @@ function parseOne(line: string, kind: "listen" | "widget"): { form: MediaForm; a
 export function mediaIn(lines: readonly string[]): MediaLine | null {
 	const kind = mediaKindOf(lines);
 	if (!kind) return null;
-	const end = bodyEndOf(lines);
+	const end = bodyEnd(lines, 0);
 	const body = lines.slice(1, end).map((l) => l.replace(QUOTED, ""));
 	let at = -1;
 	let shown: { form: MediaForm; alt: string | null; target: string } | null = null;
@@ -99,7 +92,7 @@ export function mediaIn(lines: readonly string[]): MediaLine | null {
 export function holdsMedia(lines: readonly string[]): boolean {
 	const kind = mediaKindOf(lines);
 	if (!kind) return false;
-	const body = lines.slice(1, bodyEndOf(lines)).map((l) => l.replace(QUOTED, ""));
+	const body = lines.slice(1, bodyEnd(lines, 0)).map((l) => l.replace(QUOTED, ""));
 	return kind === "listen" ? listenBody(body).media !== null : body.some((l) => BLOCK_ANYWHERE.test(l));
 }
 

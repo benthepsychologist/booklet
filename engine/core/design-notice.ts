@@ -18,7 +18,7 @@
  * without them, so what the field shows and what the reader shows would differ).
  */
 import { parseLine } from "./editor-line";
-import { LP } from "./editor-patterns";
+import { bodyEnd } from "./lines";
 
 export const NOTICE_KEYS = ["license", "copyright", "source", "version"] as const;
 export type NoticeKey = (typeof NOTICE_KEYS)[number];
@@ -57,13 +57,6 @@ export interface NoticeRefused {
 
 const refuse = (refused: string): NoticeRefused => ({ refused });
 
-/** The index past the callout's body: its `>` lines, up to a line that opens another callout (the reader's `bodyEnd`). */
-function bodyEnd(lines: readonly string[]): number {
-	let k = 1;
-	while (k < lines.length && (lines[k] ?? "").startsWith(">") && !LP.CALLOUT_ANY.test(lines[k] ?? "")) k++;
-	return k;
-}
-
 /** A notice's lines read into its four fields and the lines kept as written, or why they cannot be edited as fields. */
 export function readNotice(lines: readonly string[]): ModuleNotice | NoticeRefused {
 	const first = parseLine(lines[0] ?? "");
@@ -71,7 +64,7 @@ export function readNotice(lines: readonly string[]): ModuleNotice | NoticeRefus
 	if (first.quotes) return refuse("The first line starts with extra > marks.");
 	if (first.flags.has("end")) return refuse("This is a closing line.");
 	for (const l of lines) if (l.includes("\r")) return refuse("A line holds a stray carriage return, which the fields would not keep as it is.");
-	const end = bodyEnd(lines);
+	const end = bodyEnd(lines, 0);
 	if (end < lines.length) return refuse(`There is a line under the notice's own that is not part of it: “${clip(lines[end] ?? "")}”.`);
 	const fields: Record<NoticeKey, NoticeField | null> = { license: null, copyright: null, source: null, version: null };
 	const kept: NoticeKept[] = [];

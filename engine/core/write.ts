@@ -6,9 +6,10 @@
  * reference renderer's shape (booklet.html fileText); an existing one keeps its own layout.
  */
 import { appendItem, removeItem, removeMember, replaceItem, scanJson, setMember } from "./json-edit";
-import { FENCE_OPEN, ID_PATTERN, eolOf, fenceEnd, isBlank, joinLines, splitLines, type Line } from "./lines";
+import { ID_PATTERN, eolOf, isBlank, joinLines, splitLines, type Line } from "./lines";
 import { parseBooklet, type Activity, type Booklet, type Module, type Question } from "./reader";
-import { entryItems, entryPlaces, type Entry, type RecordBlock, type RecordsLine, type Region } from "./records";
+import { entryItems, entryPlaces, type Entry, type RecordBlock, type RecordsLine } from "./records";
+import { unclosedFence, type Region } from "./parse";
 import { pairsOf, pickKey, recordFilled, samePick, type PickValue } from "./each";
 import { isRowActEntry } from "./rows-act";
 import { holdsSomething, isPair, shapeIssue } from "./shape";
@@ -124,18 +125,6 @@ function activityIn(d: Doc, scope: string, activityId: string): Activity {
 	const a = d.book.activities.find((x) => x.id === activityId && x.scope === scope);
 	if (!a) throw new RecordsWriteError(`This note has no activity "${activityId}"${scope ? ` in the module "${scope}"` : ""}.`);
 	return a;
-}
-
-/** The line of a fence opened after `from` that never closes, so that anything written after it would be inside it; null when every fence closes. */
-function unclosedFence(lines: readonly string[], from: number): number | null {
-	for (let i = from; i < lines.length; i++) {
-		const f = FENCE_OPEN.exec(lines[i] ?? "");
-		if (!f || !f[1]) continue;
-		const k = fenceEnd(lines, i, f[1]);
-		if (k >= lines.length) return i;
-		i = k;
-	}
-	return null;
 }
 
 /** The question with this id in a scope (ids are unique within a module, across kinds), or null. */

@@ -20,7 +20,8 @@
  * and nothing is changed.
  */
 import { parseLine } from "./editor-line";
-import { bodyEndOf, mediaIn } from "./design-media";
+import { bodyEnd } from "./lines";
+import { mediaIn } from "./design-media";
 import type { DesignKind } from "./design-tree";
 
 /** The kinds of block that have a title and a description (or a text) the view edits in place. */
@@ -71,7 +72,7 @@ export function readParts(lines: readonly string[], kind: DesignKind): Parts | P
 	const described = kind === "callout" || DESCRIBED.has(p.kind);
 	if (!described) return { kind, title: p.title, described: false, description: "", from: 1, to: 1, mediaAt: null, rest: lines.slice(1) };
 	let from = 1;
-	let to = bodyEndOf(lines);
+	let to = bodyEnd(lines, 0);
 	// a listen's media line and a widget's embed are controls of their own, not words: the description is the lines on the one side of it
 	const media = kind === "question" ? mediaIn(lines) : null;
 	if (media) {

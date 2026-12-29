@@ -5,10 +5,10 @@
  * the rules for where a booklet opens, what is next, where a heading link leads, and how a saved place is read back.
  * Plain TypeScript: nothing here imports Obsidian, and nothing here ever writes the note.
  */
-import { BLOCK_ID_LINE, CALLOUT_ANY, CALLOUT_LINE, COMMENT, FENCE_OPEN, bodyEnd, calloutWords, fenceEnd, fencedLines, idFromName, isBlank, splitLines, tabIdOf, uniqueIds, visibleLines } from "./lines";
+import { COMMENT, bodyEnd, calloutWords, fencedLines, idFromName, isBlank, tabIdOf, uniqueIds, visibleLines } from "./lines";
+import { calloutHead, isThematicBreak, kvLine, parseNote, startsCallout, unquote1, type Parsed } from "./parse";
 import { treeOf, questionsIn } from "./blocks";
-import { regionMask } from "./records";
-import { COMMON_KINDS, HEADING_WORDS, isThematicBreak, kvLine, openingMarkdown, type Activity, type Booklet, type PageHeading, type Question, type Segment } from "./reader";
+import { COMMON_KINDS, HEADING_WORDS, openingMarkdown, type Activity, type Booklet, type PageHeading, type Question, type Segment } from "./reader";
 import { answeredOf, shapeIssue } from "./shape";
 import { ENGINES, engineOf } from "./widgets";
 
@@ -208,7 +208,6 @@ export interface NavModel {
 export const hasScreen = (m: NavMod): boolean => !m.bare && m.acts.length > 1;
 
 const LEAD_EMOJI = /^(\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*️?)\s*/u;
-const stripQuote = (l: string) => l.replace(/^>[ \t]?/, "");
 const QUESTION_LINE_KINDS = new Set<string>([...COMMON_KINDS, "widget"]);
 /** The kinds a module's opening cannot hold: a question or a menu line there belongs to nothing (the reader reports it). */
 const NOT_IN_AN_OPENING = new Set<string>([...QUESTION_LINE_KINDS, "menu", "row", "manifest", "records"]);
@@ -346,16 +345,15 @@ function readsOf(markdown: string): number {
 	for (let i = 0; i < lines.length; i++) {
 		if (fenced[i] || hidden[i]) continue;
 		const l = lines[i] ?? "";
-		const m = CALLOUT_LINE.exec(l);
-		if (!m || !m[1]) continue;
+		const head = calloutHead(l);
+		if (!head) continue;
 		const k = bodyEnd(lines, i);
-		const kind = m[1].toLowerCase();
+		const kind = head.kind;
 		const holdsQuestion = lines.slice(i + 1, k).some((x, j) => {
 			if (hidden[i + 1 + j]) return false;
-			const mm = CALLOUT_LINE.exec(x.replace(/^(?:>[ \t]?)+/, "> "));
-			return !!mm && QUESTION_LINE_KINDS.has((mm[1] ?? "").toLowerCase());
+			return QUESTION_LINE_KINDS.has(calloutHead(x.replace(/^(?:>[ \t]?)+/, "> "))?.kind ?? "");
 		});
-		if (m[3] === "-" && kind !== "hint" && kind !== "solution" && !holdsQuestion) n++;
+		if (head.fold === "-" && kind !== "hint" && kind !== "solution" && !holdsQuestion) n++;
 		i = k - 1;
 	}
 	return n;
@@ -494,52 +492,42 @@ interface ModuleParts {
 
 /**
  * What a module holds before its first activity (SPEC section 3): its opening, its tab lines each with the prose after
- * it, and its notice. Read from lines [from, to) the way the reader reads them, so a fenced block and a widget
- * placed by reference are left out of the prose. A line in `hidden` (it starts inside a closed comment (HTML or `%%`), `<pre>` or `$$` block) is text
- * a reader does not see: no tab, notice or page line there is read, and no fence opens there.
+ * it, and its notice. Made from the parse's blocks in lines [from, to) the way the reader reads them, so a fenced block and a
+ * widget placed by reference are left out of the prose, and nothing a reader does not see is a tab, a notice or a page line.
  */
-function moduleParts(lines: readonly string[], hidden: readonly boolean[], from: number, to: number, title: string): ModuleParts {
+function moduleParts(parsed: Parsed, from: number, to: number, title: string): ModuleParts {
+	const { lines } = parsed;
 	const open: string[] = [];
 	const found: { title: string; id: string | null; body: string[] }[] = [];
 	const notice: [string, string][] = [];
 	let hasNotice = false;
 	let into = open;
-	for (let i = from; i < to; i++) {
-		const ln = lines[i] ?? "";
-		const f = hidden[i] ? null : FENCE_OPEN.exec(ln);
-		if (f && f[1]) {
-			const k = fenceEnd(lines, i, f[1]);
-			let n = k + 1;
-			while (n < lines.length && isBlank(lines[n])) n++;
-			const hasId = n < lines.length && BLOCK_ID_LINE.test((lines[n] ?? "").trim());
-			const info = (f[2] ?? "").trim().split(/\s+/);
-			if (!/^booklet$/i.test(info[0] ?? "") && !hasId) into.push(...lines.slice(i, Math.min(k + 1, lines.length)));
-			i = hasId ? n : Math.min(k, lines.length - 1);
+	for (const b of parsed.blocks) {
+		if (b.from < from || b.from >= to || b.kind === "records") continue;
+		if (b.kind === "fence") {
+			if (!/^booklet(?:\s|$)/i.test(b.info ?? "") && b.blockId === null) into.push(...lines.slice(b.from, Math.min(b.close! + 1, lines.length)));
 			continue;
 		}
-		const m = hidden[i] ? null : CALLOUT_LINE.exec(ln);
-		if (m && m[1]) {
-			const kind = m[1].toLowerCase();
-			const k = bodyEnd(lines, i);
+		if (b.kind === "callout") {
+			const kind = b.name!;
+			const end = b.bodyEnd!;
 			if (kind === "tab") {
-				const w = calloutWords("tab", m[2]);
-				const t = { title: (m[4] ?? "").trim() || w.id || "Tab", id: w.id, body: lines.slice(i + 1, k).map(stripQuote) };
+				const t = { title: b.title || b.words!.id || "Tab", id: b.words!.id, body: lines.slice(b.from + 1, end).map(unquote1) };
 				found.push(t);
 				into = t.body;
 			} else if (kind === "notice") {
 				hasNotice = true;
-				for (const l of lines.slice(i + 1, k)) {
-					const kv = kvLine(stripQuote(l).trim());
+				for (const l of lines.slice(b.from + 1, end)) {
+					const kv = kvLine(unquote1(l).trim());
 					if (kv && ["license", "copyright", "source", "version"].includes(kv[0].toLowerCase())) notice.push([kv[0].toLowerCase(), kv[1]]);
 				}
-			} else if (kind === "page") into.push(...lines.slice(i + 1, k).map(stripQuote)); // a page line outside every activity is not read; its `>` lines are text (the reader says so)
-			else if (!NOT_IN_AN_OPENING.has(kind)) into.push(...lines.slice(i, k));
-			i = k - 1;
+			} else if (kind === "page") into.push(...lines.slice(b.from + 1, end).map(unquote1)); // a page line outside every activity is not read; its `>` lines are text (the reader says so)
+			else if (!NOT_IN_AN_OPENING.has(kind)) into.push(...lines.slice(b.from, end));
+			into.push(...lines.slice(end, b.to));
 			continue;
 		}
 		// outside every activity a page break is no page, and is not drawn (`---` under a line of text is its heading)
-		if (isThematicBreak(ln, !isBlank(lines[i - 1]))) continue;
-		into.push(ln);
+		for (let i = b.from; i < b.to; i++) if (!isThematicBreak(lines[i] ?? "", !isBlank(lines[i - 1]))) into.push(lines[i] ?? "");
 	}
 	const ids = uniqueIds(found.map((t, n) => t.id ?? tabIdOf(t.title, n + 1)));
 	return {
@@ -557,27 +545,27 @@ function statusOf(lines: readonly string[], at: number): string | null {
 	const k = bodyEnd(lines, at);
 	const s = lines
 		.slice(at + 1, k)
-		.map((l) => stripQuote(l).trim())
+		.map((l) => unquote1(l).trim())
 		.filter(Boolean)
 		.join(" ");
 	return s || null;
 }
 
 export function buildNav(book: Booklet, text: string): NavModel {
-	const lines = splitLines(text).map((l) => l.text);
-	const hidden = visibleLines(lines, book.bodyStart, regionMask(lines.length, book.records.regions)).hidden;
+	const parsed = parseNote(text);
+	const lines = parsed.lines;
 	const mods: NavMod[] = [];
 	const byKey = new Map<string, NavAct>();
 	const problems: string[] = [];
 	const bare: NavMod = { id: "", bare: true, title: "", written: "", emoji: null, icon: null, opening: "", blurb: "", tabs: [], notice: [], acts: [], line: -1 };
 
 	for (const m of book.modules) {
-		const line = CALLOUT_LINE.exec(lines[m.line] ?? "");
-		const w = calloutWords("module", line?.[2]);
-		const written = (line?.[4] ?? "").trim();
+		const line = calloutHead(lines[m.line] ?? "");
+		const w = calloutWords("module", line?.bar);
+		const written = (line?.title ?? "").trim();
 		const t = splitEmoji(m.title);
 		const firstAct = book.activities.find((a) => a.scope === m.id);
-		const parts = moduleParts(lines, hidden, bodyEnd(lines, m.line), firstAct ? firstAct.line : (m.endLine ?? lines.length), m.title);
+		const parts = moduleParts(parsed, bodyEnd(lines, m.line), firstAct ? firstAct.line : (m.endLine ?? lines.length), m.title);
 		mods.push({
 			id: m.id,
 			bare: false,
@@ -606,15 +594,13 @@ export function buildNav(book: Booklet, text: string): NavModel {
 	const all: NavAct[] = [];
 	for (const a of book.activities) {
 		const mod = modOf(a.scope);
-		const lm = CALLOUT_LINE.exec(lines[a.line] ?? "");
-		const w = calloutWords("activity", lm?.[2]);
+		const w = calloutWords("activity", calloutHead(lines[a.line] ?? "")?.bar);
 		const t = splitEmoji(a.title);
 		const opening: Segment[] = [];
 		const raw: { id: string | null; title: string; segs: Segment[] }[] = [];
 		for (const s of a.segments) {
 			if (s.type === "tab") {
-				const tm = CALLOUT_LINE.exec(lines[s.line - 1] ?? "");
-				raw.push({ id: calloutWords("tab", tm?.[2]).id, title: s.title, segs: [] });
+				raw.push({ id: calloutWords("tab", calloutHead(lines[s.line - 1] ?? "")?.bar).id, title: s.title, segs: [] });
 			} else if (raw.length) (raw[raw.length - 1] as (typeof raw)[number]).segs.push(s);
 			else opening.push(s);
 		}
@@ -1128,9 +1114,9 @@ function proseHeadings(markdown: string): string[] {
 		if (fenced[i] || hidden[i]) continue; // a heading or a callout title a reader does not see is no place to link to
 		const h = HEADING_WORDS.exec(l);
 		if (h && h[1]) out.push(h[1]);
-		else if (CALLOUT_ANY.test(l)) {
-			const c = CALLOUT_LINE.exec(l);
-			if (c && c[4] && c[4].trim()) out.push(c[4].trim());
+		else if (startsCallout(l)) {
+			const c = calloutHead(l);
+			if (c && c.title.trim()) out.push(c.title.trim());
 		}
 	}
 	return out;

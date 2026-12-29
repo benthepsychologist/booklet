@@ -20,7 +20,7 @@
 import { minimalChange, type Change } from "./editor-actions";
 import { impactOf, readerRefuses, type Impact } from "./editor-guard";
 import { instantiate } from "./editor-ids";
-import { LP } from "./editor-patterns";
+import { unquote1 } from "./parse";
 import { quoteLine } from "./editor-place";
 import { scan, stateBefore } from "./editor-scan";
 import { checkDesign, isContainer, parseDesign, walkDesign, type DesignNode } from "./design-tree";
@@ -90,7 +90,7 @@ function crlfNear(raw: readonly string[], at: number): boolean {
 function requote(line: string, from: number, to: number): string {
 	const cr = line.endsWith("\r") ? "\r" : "";
 	let body = cr ? line.slice(0, -1) : line;
-	for (let k = 0; k < from; k++) body = body.replace(LP.QUOTE, "");
+	for (let k = 0; k < from; k++) body = unquote1(body);
 	return (body.trim() === "" ? quoteLine("", to) : quoteLine(body, to)) + cr;
 }
 

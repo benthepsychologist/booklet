@@ -6,7 +6,8 @@
  */
 import { fieldBlockAt, optionsAt, settingsAt, type FieldBlock, type LineView, type OptionList } from "./editor-actions";
 import { holdingsLineOf } from "./editor-guard";
-import { isBookletText, scan, type Scan } from "./editor-scan";
+import { scan, type Scan } from "./editor-scan";
+import { isBookletText } from "./parse";
 import { parseBooklet, type Booklet } from "./reader";
 
 export interface Analysis {

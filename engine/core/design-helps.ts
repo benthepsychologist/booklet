@@ -22,8 +22,8 @@
  * before it when it is added or removed. Adding a callout and removing it again gives back the same lines.
  */
 import { parseLine, setTitle } from "./editor-line";
-import { LP } from "./editor-patterns";
-import { claimEnd } from "./editor-scan";
+import { bodyEnd } from "./lines";
+import { THEMATIC_BREAK, claimEnd, isFenceLine, isListLine } from "./parse";
 import { foldOfLine, setFoldLine, type FoldMark } from "./design-fold";
 
 export type HelpKind = "hint" | "solution";
@@ -61,22 +61,15 @@ const clip = (s: string): string => (s.trim().length > 40 ? `${s.trim().slice(0,
 /** Why a line of a callout's body is not just words, or null. */
 function notWords(text: string): string | null {
 	const t = text;
-	if (LP.BULLET.test(t) || LP.NUMBERED.test(t)) return "it holds a list";
+	if (isListLine(t)) return "it holds a list";
 	if (/^[ \t]*>/.test(t)) return "it holds a quotation or a second callout";
-	if (LP.FENCE_LINE.test(t)) return "it holds a fenced block";
+	if (isFenceLine(t)) return "it holds a fenced block";
 	if (/^[ \t]*\|/.test(t)) return "it holds a table";
 	if (/^ {0,3}#{1,6}([ \t]|$)/.test(t)) return "it holds a heading";
-	if (LP.THEMATIC_BREAK.test(t)) return "it holds a rule";
+	if (THEMATIC_BREAK.test(t)) return "it holds a rule";
 	if (/^(?: {4}|\t)/.test(t)) return "it holds indented code";
 	if (/^[ \t]*<!--/.test(t)) return "it holds a comment";
 	return null;
-}
-
-/** The body of the callout that starts at `from` (the index past its last `>` line), the way the reader's `bodyEnd` ends it. */
-function bodyEnd(lines: readonly string[], from: number): number {
-	let k = from + 1;
-	while (k < lines.length && (lines[k] ?? "").startsWith(">") && !LP.CALLOUT_ANY.test(lines[k] ?? "")) k++;
-	return k;
 }
 
 /** The hint and the solution among a question's own lines, or why they are not shown as fields. */
