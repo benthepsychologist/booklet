@@ -67,6 +67,10 @@ const borrowed=[];let looked=0;
 for(const f of files) for(const [,letter,from] of code[f].matchAll(/\b([A-Z])=require\("([^"]+)"\)/g)){
   if(!MODULES[from]) continue;
   for(const [,n] of code[f].matchAll(new RegExp("(?<![.\\w])"+letter+"\\.([A-Za-z_$][\\w$]*)","g"))){looked++;if(!has([MODULES[from]],n)) borrowed.push(f+": "+letter+"."+n);}}
+/* ...and the names taken out of one of them in braces, from its letter or from the require itself */
+for(const f of files) for(const [,names,letter,direct] of code[f].matchAll(/\{([^{}]*)\}\s*=\s*(?:([A-Z])\b(?!\s*[.(\[])|require\("([^"]+)"\))/g)){
+  const from=direct||(letter&&(code[f].match(new RegExp("\\b"+letter+"=require\\(\"([^\"]+)\"\\)"))||[])[1]);if(!MODULES[from]) continue;
+  for(const n of names.split(",").map(x=>x.split(/[:=]/)[0].trim()).filter(Boolean)) if(!has([MODULES[from]],n)) borrowed.push(f+": {"+n+"}");}
 chk("every name compile/ takes from the engine, the drawing or its own modules is exported there",looked>0&&!borrowed.length,[...new Set(borrowed)].join(", "));
 /* the page's name is in no code of theirs, so no path to it is made in steps either */
 {const hits=Object.entries({...Object.fromEntries(files.map(f=>["compile/"+f,code[f]])),...webCode,...coreCode}).flatMap(([f,text])=>

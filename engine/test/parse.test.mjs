@@ -71,12 +71,15 @@ function isAskedFirst(n) {
 	return /(?:\[0\]|\.(?:charAt|at)\(0\))$/.test((p.left === n ? p.right : p.left).getText());
 }
 
-/** What in a source file reads a line's mark for itself, as it is written there: a pattern of the parse by name, a pattern that takes a marked line and no plain one, a mark asked for as a string. */
+/** Does a pattern take a marked line and no plain one, or, from a line's start, each of a quote, a list item and a fence and not just any words? */
+const takesMarks = (re) => (MARKED.some((l) => re.test(l)) && !PLAIN.some((l) => re.test(l))) || (re.source.startsWith("^") && ["> quoted", "- item", "```js"].every((l) => re.test(l)) && !re.test("Words here."));
+
+/** What in a source file reads a line's mark for itself, as it is written there: a pattern of the parse by name, a pattern that takes marked lines, a mark asked for as a string. */
 function readsMarks(name, source) {
 	const found = [];
 	const visit = (n) => {
 		const re = patternOf(n);
-		if (re ? MARKED.some((l) => re.test(l)) && !PLAIN.some((l) => re.test(l)) : ts.isStringLiteralLike(n) && ((isMark(n.text) && isAsked(n)) || (FIRST.has(n.text) && isAskedFirst(n)))) found.push(n.getText());
+		if (re ? takesMarks(re) : ts.isStringLiteralLike(n) && ((isMark(n.text) && isAsked(n)) || (FIRST.has(n.text) && isAskedFirst(n)))) found.push(n.getText());
 		else if (ts.isIdentifier(n) && PATTERN_NAMES.has(n.text) && !ts.isImportSpecifier(n.parent)) found.push(n.text);
 		ts.forEachChild(n, visit);
 	};
@@ -136,7 +139,7 @@ const MAY = {
 	},
 	"nav.ts": {
 		why: "reads the prose the parse gave: its words for a list of contents, its folded callouts and links, and its pages at the breaks the parse knows",
-		holds: [String.raw`/^ {0,3}(=+|-+)[ \t]*$/`, String.raw`/^(\d{1,9})([.)])(?=\s|$)/`, String.raw`/^(?:>[ \t]?)+/`, String.raw`/^\s*(?:[-*+]|\d+[.)])\s/`],
+		holds: [String.raw`/^ {0,3}(=+|-+)[ \t]*$/`, "/^\\s*(#|>|[-*+] |\\d+[.)] |`{3}|~{3})/", "/^([#>]|[-+*](?=\\s|$)|`{3,}|~{3,}|([-*_=])\\2{2,}\\s*$)/", String.raw`/^(\d{1,9})([.)])(?=\s|$)/`, String.raw`/^(?:>[ \t]?)+/`, String.raw`/^\s*(?:[-*+]|\d+[.)])\s/`],
 	},
 	"reader.ts": {
 		why: "keeps the `>` of a callout's line when a link definition is taken out of it",
@@ -188,6 +191,10 @@ const DRAWING_MAY = {
 	"compile/compile.js": {
 		why: "asks whether a file's name begins with a dash, and keeps two dashes out of an HTML comment",
 		holds: ["\"-\"", "/^--/"],
+	},
+	"compile/design.js": {
+		why: "takes the first paragraph of a piece of prose for a description, past its headings, quotes, lists and fences",
+		holds: [String.raw`/^\s*(#|>|[-*+] |\d+[.)] |`+"`"+String.raw`{3})/`],
 	},
 	"compile/draw.js": {
 		why: "cuts a description at the end of a sentence",
