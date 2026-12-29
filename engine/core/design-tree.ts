@@ -579,9 +579,9 @@ class Builder {
 function markNotDrawn(root: DesignNode, book: Booklet): void {
 	if (book.refusal !== null) {
 		root.refusal = book.refusal;
-		root.refusedMarker = book.refusedMarker;
+		root.refusedMarker = book.refusedMarker === true;
 	}
-	const whys = new Map(book.notDrawn.map((n) => [n.line, n.why]));
+	const whys = new Map((book.notDrawn ?? []).map((n) => [n.line, n.why]));
 	const modelLines = new Set<number>();
 	if (book.refusal !== null) {
 		for (const m of book.modules) modelLines.add(m.line);

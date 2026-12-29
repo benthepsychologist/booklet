@@ -374,9 +374,9 @@ export interface Booklet {
 	ok: boolean;
 	refusal: string | null;
 	/** The refusal is the marker's: not a 0.x version, or none. Nothing may be edited in such a note, only its Markdown. */
-	refusedMarker: boolean;
-	/** What is not drawn, with why, by the line (0-based) it starts on. Each is in `problems` too, as "Line N: why". */
-	notDrawn: NotDrawn[];
+	refusedMarker?: true;
+	/** What is not drawn, with why, by the line (0-based) it starts on; absent when all of the note is. Each is in `problems` too, as "Line N: why". */
+	notDrawn?: NotDrawn[];
 	marker: string;
 	frontMatter: Record<string, string>;
 	/** The origins `media-from` declares, normalised (`https://media.example.org`), in the order written, none twice. A declaration is never a permission (SPEC section 2). */
@@ -1179,8 +1179,8 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 	return {
 		ok: !refusal,
 		refusal,
-		refusedMarker,
-		notDrawn: notDrawn.sort((a, b) => a.line - b.line),
+		...(refusedMarker ? { refusedMarker } : {}),
+		...(notDrawn.length ? { notDrawn: notDrawn.sort((a, b) => a.line - b.line) } : {}),
 		marker,
 		frontMatter,
 		mediaFrom: media.origins,

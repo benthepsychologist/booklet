@@ -1,6 +1,11 @@
 /*
  * The one parse (engine/core/parse.ts): it alone says what a note's lines are, every line is in exactly one of its blocks, the
  * model and the Design tree made from it hold the same things, and a reading without saved answers never reads them.
+ *
+ * Effects:
+ *   - reads: every engine source, example, fixture and shared case
+ *   - writes: a planted source file in a temporary folder
+ *   - deletes: that temporary folder
  */
 import test from "node:test";
 import assert from "node:assert/strict";

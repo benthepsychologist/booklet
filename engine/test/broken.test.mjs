@@ -2,6 +2,9 @@
  * The shared cases of notes that hold something broken, or words out of bounds, or questions in callouts (broken-cases.json): what
  * is drawn, what is not and why, and which notes are refused. The plugin runs the same file through its views, and booklet's
  * test/ holds what it says to booklet.html.
+ *
+ * Effects:
+ *   - reads: the shared cases and fixtures
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -28,7 +31,7 @@ for (const c of cases) {
 		}
 		assert.equal(book.refusal, null);
 		assert.deepEqual(norm(questionsOf(book).map((q) => q.id)), c.questions);
-		assert.deepEqual(norm(book.notDrawn.map((n) => [n.line + 1, n.why])), c.notDrawn);
+		assert.deepEqual(norm((book.notDrawn ?? []).map((n) => [n.line + 1, n.why])), c.notDrawn);
 		for (const [line, why] of c.notDrawn) assert.ok(book.problems.includes(`Line ${line}: ${why}`), why);
 		// the Design view shows each, on the node that holds the line, with the same words
 		const nodes = nodesOf(text);

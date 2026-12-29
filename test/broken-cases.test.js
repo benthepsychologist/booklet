@@ -1,3 +1,6 @@
+// Effects:
+//   - reads: the shared cases, the fixtures and booklet.html
+//
 // What booklet.html draws of the shared cases of broken notes (engine/test/broken-cases.json), so that what the file says is drawn
 // or refused is what the web page does. A case is held here when it is a fixture file: the other cases are about words out of
 // bounds and questions in callouts, which the web page does not do (SPEC section 13).

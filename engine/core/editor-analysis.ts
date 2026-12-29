@@ -27,6 +27,8 @@ export function analyse(text: string): Analysis {
 export interface PanelModel {
 	/** The note is a booklet: it has a `booklet:` line in its properties. */
 	booklet: boolean;
+	/** Why nothing may be edited here (the note's marker is not one of this format's), or null. */
+	refused: string | null;
 	/** The top line: what the booklet holds, or why the reader cannot count it. */
 	holds: string;
 	line: LineView;
@@ -38,6 +40,7 @@ export interface PanelModel {
 export function panelModel(a: Analysis, line: number): PanelModel {
 	return {
 		booklet: isBookletText(a.text),
+		refused: a.book.refusedMarker ? a.book.refusal : null,
 		holds: holdingsLineOf(a.book),
 		line: settingsAt(a.text, line, a.scan),
 		options: optionsAt(a.text, line, a.scan),
