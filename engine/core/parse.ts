@@ -15,6 +15,7 @@ import {
 	FENCE_OPEN,
 	ID_PATTERN,
 	bodyEnd,
+	fencedLines,
 	calloutWords,
 	fenceEnd,
 	isBlank,
@@ -958,3 +959,88 @@ export function parseNote(text: string): Parsed {
 	if (last?.text !== text) last = { text, parsed: parse(text) };
 	return last.parsed;
 }
+
+/* ---- what a reader that publishes a note asks ---- */
+
+/** Where an author comment stands: its first and last line (1-based), and whether nothing closes it. */
+export interface AuthorComment {
+	from: number;
+	to: number;
+	open: boolean;
+}
+
+const MARK = "%%";
+
+/**
+ * The note with every `%%` … `%%` comment outside its records and its fenced code taken out. Every line keeps its number: a
+ * line wholly inside a comment is left empty. A comment may run over several lines; one that nothing closes runs to the end,
+ * as Obsidian hides it.
+ */
+export function withoutAuthorComments(text: string): { text: string; comments: AuthorComment[] } {
+	const parsed = parseNote(text);
+	const design = parsed.lines.map((l, i) => (parsed.inRegion[i] ? "" : l));
+	const fenced = fencedLines(design);
+	const comments: AuthorComment[] = [];
+	let open: number | null = null;
+	const out = design.map((line, i) => {
+		if (open === null && fenced[i]) return line;
+		let keep = "";
+		let rest = line;
+		for (;;) {
+			const at = rest.indexOf(MARK);
+			if (open === null) {
+				if (at < 0) {
+					keep += rest;
+					break;
+				}
+				keep += rest.slice(0, at);
+				open = i;
+			} else {
+				if (at < 0) break;
+				comments.push({ from: open + 1, to: i + 1, open: false });
+				open = null;
+			}
+			rest = rest.slice(at + MARK.length);
+		}
+		return keep.trim() ? keep : "";
+	});
+	if (open !== null) {
+		let to = design.length - 1;
+		while (to > open && !design[to]!.trim()) to--;
+		comments.push({ from: open + 1, to: to + 1, open: true });
+	}
+	return { text: parsed.source.map((l, i) => (parsed.inRegion[i] ? l.text : out[i]!) + l.eol).join(""), comments };
+}
+
+/**
+ * A place where saved records could be read as the booklet's words: a code fence that never closes (a records section after it
+ * would be read as text), a records line in the booklet's own text, or a record block there. It names the line (1-based) and
+ * never quotes it, since the words may be a saved answer.
+ */
+export interface PublishHazard {
+	kind: "open-fence" | "records-line" | "record-block";
+	line: number;
+}
+
+const RECORD_BLOCKS = new Set(["answers", "entries", "draft"]);
+
+export function publishHazards(text: string): PublishHazard[] {
+	const parsed = parseNote(text);
+	const design = parsed.lines.map((l, i) => (parsed.inRegion[i] ? "" : l));
+	const out: PublishHazard[] = [];
+	const open = unclosedFence(design, 0);
+	if (open !== null) out.push({ kind: "open-fence", line: open + 1 });
+	design.forEach((l, i) => {
+		if (calloutHead(l)?.kind === "records") out.push({ kind: "records-line", line: i + 1 });
+	});
+	// a record block in the text itself, or in a callout's body
+	for (const b of walkBlocks(parsed.blocks)) {
+		if (b.kind !== "fence" || parsed.inRegion[b.from]) continue;
+		const words = (b.info ?? "").split(/\s+/);
+		if (/^booklet$/i.test(words[0] ?? "") && RECORD_BLOCKS.has((words[1] ?? "").toLowerCase())) out.push({ kind: "record-block", line: b.from + 1 });
+	}
+	return out;
+}
+
+/** Is line `i` a page break: a thematic break that is not the underline of a heading over it? */
+export const isPageBreak = (lines: readonly string[], i: number): boolean => isThematicBreak(lines[i] ?? "", !isBlank(lines[i - 1]) && !(lines[i - 1] ?? "").startsWith(">"));

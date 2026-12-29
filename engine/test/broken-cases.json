@@ -565,6 +565,30 @@
 			"absent": [
 				"Stray paragraph."
 			]
+		},
+		{
+			"name": "lint-data-id-clash",
+			"file": "test/fixtures/lint-data-id-clash.md",
+			"refused": "id",
+			"line": 19,
+			"questions": [],
+			"notDrawn": []
+		},
+		{
+			"name": "lint-data-module-dup",
+			"file": "test/fixtures/lint-data-module-dup.md",
+			"refused": "id",
+			"line": 22,
+			"questions": [],
+			"notDrawn": []
+		},
+		{
+			"name": "lint-dup-block-id",
+			"file": "test/fixtures/lint-dup-block-id.md",
+			"refused": "id",
+			"line": 23,
+			"questions": [],
+			"notDrawn": []
 		}
 	]
 }

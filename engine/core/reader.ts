@@ -20,7 +20,7 @@ import {
 	visibleLines,
 	type Words,
 } from "./lines";
-import { KNOWN_KINDS, QUESTION_KINDS, findRegions, frontMatterOf, isThematicBreak, kvLine, markerOf, mediaFromOf, parseNote, regionMask, unquote1, walkBlocks, withoutRegions, type Anchor, type LineBlock, type Option, type Parsed } from "./parse";
+import { KNOWN_KINDS, QUESTION_KINDS, findRegions, frontMatterOf, isPageBreak, isThematicBreak, kvLine, markerOf, mediaFromOf, parseNote, regionMask, unquote1, walkBlocks, withoutRegions, type Anchor, type LineBlock, type Option, type Parsed } from "./parse";
 import { BOOKLET_ICONS } from "../booklet-icons";
 import { looksLikeMistake, shortLine, type Unread } from "./unread";
 import { isRowObj, readDataRows, readFields, type DataRows } from "./data";
@@ -30,6 +30,8 @@ import { noRecords, readRecords, type RecordsRead } from "./records";
 import { shapeIssue } from "./shape";
 import { LISTEN_LEFT, leftValue, listenBody } from "./listen";
 import { copyTarget, trimBlankLines } from "./copy";
+import { rowCells } from "./rows";
+import { readThemeBlock, type ThemeBlock } from "./theme-block";
 
 /** A block or a menu by its id, as a module sees it: in its own module first, then a shared one (`module` null), never another module's. */
 function inScope<T extends { id: string; module: string | null }>(list: readonly T[], id: string, module: string | null): T | undefined {
@@ -110,6 +112,8 @@ export interface FencedBlock {
 	module: string | null;
 	line: number;
 	text: string;
+	/** The fence's language as written after its marks, in lower case: a figure drawn by its language (`mermaid`) names it here. */
+	lang: string;
 }
 
 export interface Question {
@@ -171,6 +175,8 @@ export interface Question {
 	 */
 	hint: string | null;
 	solution: string | null;
+	/** A listen's `>` lines, all of them as written: its media and its help. */
+	body?: string;
 }
 
 export interface Prose {
@@ -178,6 +184,29 @@ export interface Prose {
 	/** Raw Markdown, for Obsidian's own renderer. */
 	markdown: string;
 	line: number;
+	/**
+	 * The same words as a page draws them, block by block, when they are more than one run of words: each run, and each callout
+	 * standing among them. Absent when the Markdown is one run.
+	 */
+	parts?: ProsePart[];
+}
+
+/**
+ * A question's `hint` or `solution` callout: its `own` (folded, the first of its kind, straight after it) is drawn inside the
+ * question; one `outside` it (not folded, or a second) is drawn where it stands. Null for every other callout.
+ */
+export type HelpPlace = "own" | "outside" | null;
+
+/** One block of the words a page draws: a run of Markdown, a callout that holds Markdown only, or, in a module's opening, a tab line. */
+export type ProsePart =
+	| { type: "text"; markdown: string; line: number }
+	| { type: "callout"; kind: string; title: string; fold: "" | "-" | "+"; line: number; help: HelpPlace; unknown: boolean; markdown: string }
+	| { type: "tab"; title: string; line: number };
+
+/** The booklet's opening (`module` null) or a module's, as a page draws it. */
+export interface PageOpening {
+	module: string | null;
+	parts: ProsePart[];
 }
 
 export interface TabHeading {
@@ -212,6 +241,8 @@ export interface Unsupported {
 	line: number;
 	/** A block (a fenced `booklet` block of a type this view does not define), not a line of a kind it does not draw. */
 	block?: boolean;
+	/** For a callout of a kind this view does not read: what it holds, drawn as a callout where a page draws it. */
+	callout?: { fold: "" | "-" | "+"; markdown: string };
 }
 
 /* ---- queries (SPEC section 6, "Queries: showing kept entries and data" and "A span of days, and summaries") ---- */
@@ -285,6 +316,7 @@ export interface CalloutStart {
 	/** The fold marker after the bracket: `-` starts folded, `+` starts open, empty is no fold. */
 	fold: "" | "-" | "+";
 	line: number;
+	help: HelpPlace;
 }
 
 export interface CalloutEnd {
@@ -299,6 +331,10 @@ export interface RowMark {
 	type: "row";
 	end: boolean;
 	line: number;
+	/** On a row's opening line: its cells, each as the segments it holds. */
+	cells?: Segment[][];
+	/** On a row's opening line: how many of the segments after it the cells hold. */
+	count?: number;
 }
 
 /**
@@ -394,6 +430,12 @@ export interface Booklet {
 	unread: Unread[];
 	/** The booklet's opening and each module's, in file order. */
 	openings: Opening[];
+	/** The booklet's opening and each module's, block by block, in file order. */
+	pageOpenings: PageOpening[];
+	/** The booklet's theme block, or null. */
+	theme: ThemeBlock | null;
+	/** The theme blocks that set nothing, and why: one inside a module, or a second one. */
+	themesIgnored: { line: number; why: "in-module" | "second" }[];
 	widgets: WidgetBlock[];
 	menus: MenuBlock[];
 	/** The fenced blocks that carry a block id, in file order (a widget's and a data block's among them). */
@@ -615,6 +657,8 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 	const menus: MenuBlock[] = [];
 	const dataBlocks: DataBlock[] = [];
 	const notDrawn: NotDrawn[] = [];
+	let theme: ThemeBlock | null = null;
+	const themesIgnored: Booklet["themesIgnored"] = [];
 	const menuUses: { q: Question; act: Activity; menu: string; module: string | null }[] = [];
 	const eachUses: EachUse[] = [];
 	const openingLines = new Map<string | null, { lines: string[]; line: number }>();
@@ -661,6 +705,21 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		if (set.has(id)) refusals.push(`${at(i)}: the id "${id}" is used twice in ${where}.`);
 		set.add(id);
 	};
+	/** The block ids of figures and widgets, a set of their own in each scope (SPEC section 12: none is used twice). */
+	const blockIdsByScope = new Map<string, Set<string>>();
+	const claimBlockId = (id: string, i: number, module: string | null) => {
+		const scope = module ?? SHARED;
+		const set = blockIdsByScope.get(scope) ?? new Set<string>();
+		blockIdsByScope.set(scope, set);
+		if (set.has(id)) refusals.push(`${at(i)}: the block id "${id}" is used twice.`);
+		set.add(id);
+	};
+	/** The data blocks claimed so far: two of one module cannot share an id, nor can one share an id with anything else of its module. */
+	const dataClaims: { id: string; module: string | null; line: number }[] = [];
+	const claimData = (id: string, i: number, module: string | null) => {
+		if (dataClaims.some((d) => d.id === id && d.module === module)) refusals.push(`${at(i)}: the data block id "${id}" is used twice.`);
+		else dataClaims.push({ id, module, line: i });
+	};
 	/** The module a block or a menu here belongs to, or null for a shared one (booklet.html scopeMod). */
 	const blockModule = (b: LineBlock): string | null => (b.place.section === "content" ? b.place.module : b.place.dataModule);
 	const readMenu = (b: LineBlock) => {
@@ -687,6 +746,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			problems.push(`${where}: a widget block with no block id (^id) after it, so no widget line can embed it.`);
 			return;
 		}
+		claimBlockId(b.blockId, b.from, blockModule(b));
 		widgets.push({ id: b.blockId, module: blockModule(b), data: data as Record<string, unknown>, line: b.from + 1 });
 	};
 	/** A data block's rows: JSON read as SPEC section 7 says; a block that cannot be read is reported and no query can name it. */
@@ -700,7 +760,10 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		}
 		const r = readDataRows(json);
 		if ("bad" in r) problems.push(`${at(b.from)}: the data block "${id}" ${r.bad}, so no query can draw it.`);
-		else dataBlocks.push({ id, module: blockModule(b), line: b.from + 1, ...(inner ? { inner } : {}), ...r });
+		else {
+			claimData(id, b.from, blockModule(b));
+			dataBlocks.push({ id, module: blockModule(b), line: b.from + 1, ...(inner ? { inner } : {}), ...r });
+		}
 	};
 	/**
 	 * A data block whose fence line names a file (`booklet data dashboard.json inbox.requests`, SPEC section 7, "Rows from a file"):
@@ -743,23 +806,75 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		const badPath = !badName && !dataKeyPathOk(keys);
 		if (badName) problems.push(`${at(i)}: the data block "${id}" names the file “${name.slice(0, 80)}”, which is not a plain name of a .json file beside the note (letters, digits, _ . / and -, no part that starts with a dot), so it is never read.`);
 		else if (badPath) problems.push(`${at(i)}: the data block "${id}" names the key path “${keys.slice(0, 80)}”, which is not keys of letters, digits, _ and - joined by dots, so it is never read.`);
+		claimData(id, i, blockModule(b));
 		dataBlocks.push({ id, module: blockModule(b), line: i + 1, rows: [], fields, edits, ...ids, file: { name, path: keys, bad: badName || badPath } });
 	};
 	/** The question a `hint` or `solution` callout read now would belong to: the one straight above it, nothing else read since. */
 	let lastQ: Question | null = null;
 	/** The callout being read is a hint or a solution: it belongs to `lastQ` or is reading, and either way what is above it does not end. */
 	let helping = false;
+	/** The same lines as `buf`, block by block: the run being gathered, and the blocks before it. */
+	let run: string[] = [];
+	let runAt = 0;
+	let parts: ProsePart[] = [];
+	const trimmed = (ls: readonly string[]) => ls.join("\n").replace(/^\n+|\n+$/g, "");
+	const endRun = () => {
+		if (run.some((l) => l.trim())) parts.push({ type: "text", markdown: trimmed(run), line: runAt + 1 });
+		run = [];
+	};
 	const flush = () => {
 		lastQ = null;
+		endRun();
 		if (act && buf.some((l) => l.trim())) {
-			const md = buf.join("\n").replace(/^\n+|\n+$/g, "");
-			act.segments.push({ type: "prose", markdown: md, line: bufAt + 1 });
+			const whole = parts.length === 1 && parts[0]!.type === "text";
+			act.segments.push({ type: "prose", markdown: trimmed(buf), line: bufAt + 1, ...(whole ? {} : { parts }) });
 		}
 		buf = [];
+		parts = [];
 	};
-	const pushText = (ls: readonly string[], b: LineBlock, i: number = b.from) => {
+	/** The openings block by block, by their module (null: the booklet's). */
+	const openingParts = new Map<string | null, { parts: ProsePart[]; run: string[]; at: number }>();
+	const openingPartsOf = (key: string | null) => {
+		const o = openingParts.get(key) ?? { parts: [], run: [], at: 0 };
+		openingParts.set(key, o);
+		return o;
+	};
+	const endOpeningRun = (o: { parts: ProsePart[]; run: string[]; at: number }) => {
+		if (o.run.some((l) => l.trim())) o.parts.push({ type: "text", markdown: trimmed(o.run), line: o.at + 1 });
+		o.run = [];
+	};
+	/** The opening that words read at `b` are part of: a module's, the booklet's (null), or none (undefined). */
+	const openingKey = (b: LineBlock): string | null | undefined => (act || b.place.section !== "content" ? undefined : mod ? mod.id : !b.place.started ? null : undefined);
+	/** A Booklet line: words before it and words after it are blocks of their own. */
+	const cut = (b: LineBlock) => {
+		if (act) endRun();
+		const key = openingKey(b);
+		if (key !== undefined) endOpeningRun(openingPartsOf(key));
+	};
+	/** A block that is not words, standing where `b` does. */
+	const addPart = (b: LineBlock, part: ProsePart) => {
+		cut(b);
+		const key = openingKey(b);
+		if (key !== undefined) openingPartsOf(key).parts.push(part);
+		else if (act && b.place.section === "content") {
+			if (!buf.length) bufAt = b.from;
+			parts.push(part);
+		}
+	};
+	const pushText = (ls: readonly string[], b: LineBlock, i: number = b.from, part?: ProsePart) => {
 		if (!helping && ls.some((l) => l.trim())) lastQ = null;
 		if (b.place.section !== "content") return;
+		if (part) addPart(b, part);
+		else {
+			const key = openingKey(b);
+			const o = key === undefined ? null : openingPartsOf(key);
+			const into = o ? o.run : act ? run : null;
+			if (into && !into.length) {
+				if (o) o.at = i;
+				else runAt = i;
+			}
+			into?.push(...ls);
+		}
 		if (!act) {
 			// before a module's first activity, the module's opening; before the file's first module or activity
 			// line, the booklet's; text anywhere else outside every activity belongs to nothing that is drawn
@@ -797,8 +912,21 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 	};
 	/** A row is open: its `> [!row]` line was read and its `> [!row|end]` line has not been. */
 	let rowOpen = false;
+	/** The open row's line segment, and where what it holds starts among the activity's segments. */
+	let row: { mark: RowMark; from: number } | null = null;
+	/** Works out the cells of the open row from what has been read since its line. */
+	const endCells = () => {
+		if (row && act) {
+			flush();
+			const held = act.segments.slice(row.from);
+			row.mark.cells = rowCells(held);
+			row.mark.count = held.length;
+		}
+		row = null;
+	};
 	const closeRow = (why: string, i: number) => {
 		if (rowOpen) problems.push(`${at(i)}: a row is still open ${why}, so it ends there.`);
+		endCells();
 		rowOpen = false;
 	};
 	const endActivity = () => {
@@ -819,12 +947,19 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		if (b.kind === "fence") {
 			const info = (b.info ?? "").split(/\s+/);
 			const code = ls.slice(i + 1, Math.min(b.close!, ls.length)).join("\n");
-			if (b.blockId) blocks.push({ id: b.blockId, module: blockModule(b), line: i + 1, text: ls.slice(i + 1, Math.min(b.close!, ls.length)).join("\n") });
+			if (b.blockId) blocks.push({ id: b.blockId, module: blockModule(b), line: i + 1, text: code, lang: (info[0] ?? "").toLowerCase() });
+			// a figure's source: a fence of another language with a block id
+			if (b.blockId && !/^booklet$/i.test(info[0] ?? "")) claimBlockId(b.blockId, i, blockModule(b));
 			if (/^booklet$/i.test(info[0] ?? "")) {
 				flush();
 				const what = (info[1] ?? "").toLowerCase();
 				// a widget's data is read wherever it sits, and drawn only where a widget line embeds it
 				if (what === "widget") readWidget(b, code);
+				if (what === "theme") {
+					if (blockModule(b) !== null) themesIgnored.push({ line: i + 1, why: "in-module" });
+					else if (theme) themesIgnored.push({ line: i + 1, why: "second" });
+					else theme = readThemeBlock(code, i + 1);
+				}
 				if (what === "data" && b.blockId) {
 					// `booklet data <file.json> [key.path]`: the rows come from a file beside the note (SPEC section 7)
 					if (info[2]) readDataFile(b, code, b.blockId, info[2], info[3] ?? "");
@@ -864,11 +999,14 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			if (b.kind === "unreadable") problems.push(`${at(i)}: this line starts like a Booklet line but cannot be read, so it is shown as text.`);
 			if (b.why) return skip(b);
 			// outside every activity a page break is no page, and is not drawn (`---` under a line of text is its heading)
-			if (!act && b.place.section === "content" && b.kind === "break" && isThematicBreak(ln, !isBlank(ls[i - 1]))) return;
+			if (!act && b.place.section === "content" && b.kind === "break" && isThematicBreak(ln, !isBlank(ls[i - 1]))) return cut(b);
+			// a page break ends the row it stands in: a row cannot run over pages
+			if (row && b.kind === "break" && isPageBreak(ls, i)) endCells();
 			pushText([ln], b);
 			return;
 		}
 
+		cut(b);
 		const kind = b.name!;
 		const w: Words = { id: b.words!.id, flags: new Set(b.words!.flags), set: { ...b.words!.set } };
 		const title = b.title!;
@@ -969,11 +1107,16 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			if (act) {
 				if (w.flags.has("end")) {
 					if (!rowOpen) problems.push(`${at(i)}: a row is closed that was never opened, so its line was ignored.`);
-					else act.segments.push({ type: "row", end: true, line: i + 1 });
+					else {
+						endCells();
+						act.segments.push({ type: "row", end: true, line: i + 1 });
+					}
 					rowOpen = false;
 				} else if (rowOpen) problems.push(`${at(i)}: a row opens inside a row (rows do not nest), so its line was ignored.`);
 				else {
-					act.segments.push({ type: "row", end: false, line: i + 1 });
+					const mark: RowMark = { type: "row", end: false, line: i + 1 };
+					act.segments.push(mark);
+					row = { mark, from: act.segments.length };
 					rowOpen = true;
 				}
 			}
@@ -990,7 +1133,10 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			closeRow("when the tab line came", i);
 			if (b.why) return skip(b);
 			if (act) act.segments.push({ type: "tab", title: title || w.id || "Tab", line: i + 1 });
-			else if (mod) modTabs.push(w.id ?? tabIdOf(title || "Tab", modTabs.length + 1));
+			else if (mod) {
+				modTabs.push(w.id ?? tabIdOf(title || "Tab", modTabs.length + 1));
+				addPart(b, { type: "tab", title: title || w.id || "Tab", line: i + 1 });
+			}
 			pushText(ls.slice(i + 1, end).map(stripQuote), b, i + 1); // a tab line's `>` lines are the tab's first prose
 			return;
 		}
@@ -1032,9 +1178,15 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			if (QUESTION_KINDS.has(kind)) claimId(w.id, i);
 			if (!KNOWN_KINDS.has(kind)) noteUnread(i, `"${kind}" is not a kind this view reads, so it is drawn as "not yet supported"`, true);
 			if (b.why) return skip(b, w.id && QUESTION_KINDS.has(kind) && act ? { id: w.id, scope: act.scope, activity: act.id } : undefined);
-			if (!act) return;
+			if (!act) {
+				// a module's opening draws a callout of a kind the format does not define as the callout it looks like
+				if (!QUESTION_KINDS.has(kind))
+					addPart(b, { type: "callout", kind, title, fold: b.fold!, line: i + 1, help: null, unknown: true, markdown: ls.slice(i + 1, end).map(stripQuote).join("\n") });
+				return;
+			}
 			if (!(isCommon(kind) || kind === "widget") || !w.id) {
-				act.segments.push({ type: "unsupported", kind, id: w.id, title, line: i + 1 });
+				const held = QUESTION_KINDS.has(kind) ? {} : { callout: { fold: b.fold!, markdown: ls.slice(i + 1, end).map(stripQuote).join("\n") } };
+				act.segments.push({ type: "unsupported", kind, id: w.id, title, line: i + 1, ...held });
 				return;
 			}
 			const body = ls.slice(i + 1, end).map(stripQuote);
@@ -1068,6 +1220,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 				left,
 				hint: null,
 				solution: null,
+				...(kind === "listen" ? { body: body.join("\n") } : {}),
 			};
 			if (heard) {
 				// what the view cannot play or track is kept as written and said (SPEC section 5: one question, one piece of media, answered once)
@@ -1085,11 +1238,17 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		}
 		// a reading callout (note, tip, hint, solution, group, diff, law, opinion, …): Obsidian draws it
 		if (b.why) return skip(b);
+		const helpPlace: HelpPlace = (kind === "hint" || kind === "solution") && lastQ ? (b.fold === "-" && lastQ[kind] === null ? "own" : "outside") : null;
+		/** The callout as one block of the words around it, with its link definitions taken out of its lines. */
+		const asWords = (): { lines: string[]; part: ProsePart } => {
+			const kept = calloutText(ls, b, end);
+			return { lines: kept, part: { type: "callout", kind, title, fold: b.fold!, line: i + 1, help: helpPlace, unknown: false, markdown: kept.slice(1).map(stripQuote).join("\n") } };
+		};
 		if (act && b.place.section === "content") {
 			// a callout that holds blocks is opened; its body is read as the activity's own text is
 			if (b.inner) {
 				flush();
-				act.segments.push({ type: "callout", kind, title, fold: b.fold!, line: i + 1 });
+				act.segments.push({ type: "callout", kind, title, fold: b.fold!, line: i + 1, help: helpPlace });
 				readBlocks(b.inner.blocks, b.inner.lines);
 				flush();
 				// a row line cannot go inside a callout, so a row open here was opened outside it and ends at its own end line
@@ -1102,11 +1261,13 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 				const body = ls.slice(i + 1, end).map(stripQuote).join("\n").trim();
 				lastQ[kind as "hint" | "solution"] = body; // an empty body is kept as "": a copy of it is the label alone
 			}
-			pushText(calloutText(ls, b, end), b);
+			const own = asWords();
+			pushText(own.lines, b, i, own.part);
 			helping = false;
 			return;
 		}
-		pushText(calloutText(ls, b, end), b);
+		const words = asWords();
+		pushText(words.lines, b, i, words.part);
 	};
 	const readBlocks = (list: readonly LineBlock[], ls: readonly string[]): void => {
 		/** The lines up to here belong to a reference definition. */
@@ -1129,6 +1290,14 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 	readBlocks(parsed.blocks, lines);
 	closeRow("at the end of the file", lines.length);
 	endActivity();
+	// a data block's id is the module's too: no activity, question, menu or copy line of its module has it (SPEC section 12)
+	for (const d of dataClaims) if (idsByScope.get(d.module ?? "")?.has(d.id)) refusals.push(`${at(d.line)}: the data block id "${d.id}" is used twice.`);
+	const pageOpenings: PageOpening[] = [];
+	if (parsed.structured)
+		for (const [module, o] of openingParts) {
+			endOpeningRun(o);
+			if (o.parts.length) pageOpenings.push({ module, parts: o.parts });
+		}
 	// (read through a call: the closures above are what set it)
 	const leftOpen = ((): Module | null => mod)();
 	if (leftOpen) refusals.push(`The module "${leftOpen.id}" is opened and never closed.`);
@@ -1190,6 +1359,9 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		problems: [...refusals.slice(1), ...problems],
 		unread: unread.sort((a, b) => a.line - b.line),
 		openings,
+		pageOpenings,
+		theme,
+		themesIgnored,
 		widgets,
 		menus,
 		blocks,

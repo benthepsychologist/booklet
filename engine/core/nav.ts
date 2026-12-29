@@ -8,7 +8,7 @@
 import { COMMENT, bodyEnd, calloutWords, fencedLines, idFromName, isBlank, tabIdOf, uniqueIds, visibleLines } from "./lines";
 import { calloutHead, isThematicBreak, kvLine, parseNote, startsCallout, unquote1, type Parsed } from "./parse";
 import { treeOf, questionsIn } from "./blocks";
-import { COMMON_KINDS, HEADING_WORDS, openingMarkdown, type Activity, type Booklet, type PageHeading, type Question, type Segment } from "./reader";
+import { COMMON_KINDS, HEADING_WORDS, openingMarkdown, type Activity, type Booklet, type PageHeading, type Question, type Segment, type ProsePart } from "./reader";
 import { answeredOf, shapeIssue } from "./shape";
 import { ENGINES, engineOf } from "./widgets";
 
@@ -297,6 +297,25 @@ function splitAtBreaks(markdown: string): string[][] {
 	return out;
 }
 
+/** The blocks of some words, page by page: a run of words is cut where its Markdown is (splitAtBreaks), a callout stays whole. */
+function partsByPage(parts: readonly ProsePart[]): ProsePart[][] {
+	const out: ProsePart[][] = [[]];
+	for (const p of parts) {
+		if (p.type !== "text") {
+			out[out.length - 1]!.push(p);
+			continue;
+		}
+		let at = 0;
+		splitAtBreaks(p.markdown).forEach((ls, n) => {
+			if (n) out.push([]);
+			const markdown = ls.join("\n").replace(/^\n+|\n+$/g, "");
+			if (markdown.trim()) out[out.length - 1]!.push({ type: "text", markdown, line: p.line + at });
+			at += ls.length + 1;
+		});
+	}
+	return out;
+}
+
 /**
  * An activity's (or a tab's) segments as pages: prose is cut at its page breaks, a question, a query or a notice stays on
  * the page it stands in. A page with nothing on it is no page, unless it is the only one.
@@ -314,10 +333,13 @@ export function pagesOf(segs: readonly Segment[]): Segment[][] {
 			continue;
 		}
 		let at = 0;
+		const parts = s.parts ? partsByPage(s.parts) : null;
 		splitAtBreaks(s.markdown).forEach((ls, n) => {
 			if (n) pages.push([]);
 			const md = ls.join("\n").replace(/^\n+|\n+$/g, "");
-			if (md.trim()) page().push({ type: "prose", markdown: md, line: s.line + at });
+			const held = parts?.[n] ?? [];
+			const whole = held.length === 1 && held[0]!.type === "text";
+			if (md.trim()) page().push({ type: "prose", markdown: md, line: s.line + at, ...(parts && !whole ? { parts: held } : {}) });
 			at += ls.length + 1;
 		});
 	}

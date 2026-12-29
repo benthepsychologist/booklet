@@ -5,6 +5,8 @@ export * from "./references";
 export * from "./json-edit";
 export * from "./records";
 export * from "./reader";
+export * from "./rows";
+export * from "./theme-block";
 export * from "./unread";
 export * from "./notice";
 export * from "./data";

@@ -29,6 +29,13 @@ for (const c of cases) {
 			assert.equal(root.refusedMarker, true);
 			return;
 		}
+		if (c.refused === "id") {
+			assert.equal(book.ok, false);
+			assert.ok(book.refusal.startsWith(`Line ${c.line}: `) && book.refusal.includes("used twice"), book.refusal);
+			const [root] = nodesOf(text);
+			assert.equal(root.refusal, book.refusal);
+			return;
+		}
 		assert.equal(book.refusal, null);
 		assert.deepEqual(norm(questionsOf(book).map((q) => q.id)), c.questions);
 		assert.deepEqual(norm((book.notDrawn ?? []).map((n) => [n.line + 1, n.why])), c.notDrawn);

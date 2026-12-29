@@ -17,6 +17,9 @@ for(const c of held){
   if(c.refused==="marker"){
     assert.strictEqual(r.ok,false,c.name+": the web page refuses it");
     assert.ok(JSON.stringify(r).includes("notBooklet"),c.name+": as not a booklet it reads");
+  }else if(c.refused==="id"){
+    assert.strictEqual(r.ok,false,c.name+": the web page refuses it");
+    assert.ok(r.refused.length,c.name+": and says why");
   }else{
     assert.strictEqual(r.ok,true,c.name+": "+JSON.stringify(r.refused));
     const drawn=r.template.modules.flatMap(m=>m.activities).flatMap(a=>a.pages).flatMap(p=>p.blocks).filter(b=>b.id&&!/^md\d+$/.test(b.id)).map(b=>b.id);

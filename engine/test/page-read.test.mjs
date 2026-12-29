@@ -1,0 +1,122 @@
+/*
+ * What the reader gives beside the words for a reader that draws a whole page: the words block by block, the openings, a
+ * row's cells, the theme block, and what a publisher asks (author comments, places where records would be published).
+ *
+ * Effects: none
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { core, norm } from "./helpers.mjs";
+
+const HEAD = ["---", 'booklet: "0.21"', "title: A made-up note", "---", ""];
+const note = (...lines) => [...HEAD, ...lines].join("\n") + "\n";
+const read = (...lines) => core.parseBooklet(note(...lines));
+const segments = (book) => book.activities[0].segments;
+const words = (s) => (s.type === "prose" ? s.markdown : s.type);
+
+test("words with a callout among them are given block by block, beside the Markdown as one run", () => {
+	const [prose] = segments(read("> [!activity|a] A", "", "Before.", "", "> [!tip]- A tip", "> Inside.", "", "After."));
+	assert.equal(prose.type, "prose");
+	assert.ok(prose.markdown.includes("Before.") && prose.markdown.includes("> [!tip]- A tip") && prose.markdown.includes("After."));
+	assert.deepEqual(norm(prose.parts.map((p) => [p.type, p.markdown ?? p.title])), [
+		["text", "Before."],
+		["callout", "Inside."],
+		["text", "After."],
+	]);
+	assert.equal(prose.parts[1].kind, "tip");
+	assert.equal(prose.parts[1].fold, "-");
+});
+
+test("one run of words has no parts", () => {
+	const [prose] = segments(read("> [!activity|a] A", "", "Only words.", "", "- a list"));
+	assert.equal(prose.parts, undefined);
+});
+
+test("a question's own hint is marked so, and a second or an unfolded one stands outside it", () => {
+	const book = read("> [!activity|a] A", "", "> [!text|q] Q", "", "> [!hint]-", "> Its own.", "", "> [!hint]-", "> A second.", "", "> [!solution]", "> Open.");
+	const [, after] = segments(book);
+	assert.deepEqual(
+		after.parts.map((p) => p.help),
+		["own", "outside", "outside"],
+	);
+});
+
+test("an opening is given block by block, its tab lines among them", () => {
+	const book = read("A welcome.", "", "> [!note] Read me", "> Words.", "", "> [!module|m] M", "", "> [!tab|one] One", "> Of one.", "", "> [!activity|a] A", "", "> [!module|m end]");
+	assert.deepEqual(
+		book.pageOpenings.map((o) => [o.module, o.parts.map((p) => p.type)]),
+		[
+			[null, ["text", "callout"]],
+			["m", ["tab", "text"]],
+		],
+	);
+});
+
+test("a row's line holds its cells and how many segments they cover: a heading starts a cell", () => {
+	const book = read("> [!activity|a] A", "", "> [!row]", "", "### Left", "", "One.", "", "### Right", "", "Two.", "", "> [!row|end]", "", "After.");
+	const all = segments(book);
+	const mark = all.find((s) => s.type === "row" && !s.end);
+	assert.deepEqual(
+		mark.cells.map((c) => c.map(words)),
+		[["### Left\n\nOne."], ["### Right\n\nTwo."]],
+	);
+	assert.equal(all[all.indexOf(mark) + mark.count + 1].end, true);
+});
+
+test("a row of blocks with no heading makes a cell of each, a question's own hint staying with it", () => {
+	const book = read("> [!activity|a] A", "", "> [!row]", "", "> [!text|q] Q", "", "> [!hint]-", "> Its own.", "", "> [!text|r] R", "", "> [!row|end]");
+	const mark = segments(book).find((s) => s.type === "row");
+	assert.deepEqual(
+		mark.cells.map((c) => c.map((s) => s.id ?? s.type)),
+		[["q", "prose"], ["r"]],
+	);
+});
+
+test("the theme block is read key by key, and a second one is said to set nothing", () => {
+	const book = read("```booklet theme", "base: paper", "accent: \"#0F3D47\"", "font: comic", "nonsense", "```", "", "```booklet theme", "base: night", "```", "", "> [!activity|a] A");
+	assert.deepEqual(norm(book.theme.spec), { base: "paper", accent: "#0f3d47" });
+	assert.deepEqual(book.theme.dropped, ["font"]);
+	assert.deepEqual(book.theme.bad, ["nonsense"]);
+	assert.deepEqual(
+		book.themesIgnored.map((t) => t.why),
+		["second"],
+	);
+});
+
+test("author comments are taken out and every line keeps its number", () => {
+	const text = note("> [!activity|a] A", "", "Seen %% not this %% and this.", "%%", "Nor this.", "%%", "", "```", "%% code %%", "```");
+	const { text: without, comments } = core.withoutAuthorComments(text);
+	assert.equal(without.split("\n").length, text.split("\n").length);
+	assert.ok(!without.includes("not this") && !without.includes("Nor this") && without.includes("%% code %%") && without.includes("and this."));
+	assert.deepEqual(
+		comments.map((c) => c.open),
+		[false, false],
+	);
+});
+
+test("a place where records would be published is named by its line and never quoted", () => {
+	const fence = core.publishHazards(note("> [!activity|a] A", "", "```", "a secret"));
+	assert.deepEqual(fence, [{ kind: "open-fence", line: 8 }]);
+	const line = core.publishHazards(note("> [!activity|a] A", "", "```", "> [!records] a secret", "```"));
+	assert.deepEqual(line, [{ kind: "records-line", line: 9 }]);
+	const block = core.publishHazards(note("> [!activity|a] A", "", "```booklet answers", '{"a": "a secret"}', "```"));
+	assert.deepEqual(block, [{ kind: "record-block", line: 8 }]);
+	assert.deepEqual(core.publishHazards(note("> [!activity|a] A", "", "Words.")), []);
+});
+
+test("a language tag is spelled one way", () => {
+	assert.equal(core.languageTag("FR-ca"), "fr-CA");
+	assert.equal(core.languageTag("nonsense"), "");
+});
+
+test("pages of words with callouts cut the blocks where they cut the Markdown", () => {
+	const all = segments(read("> [!activity|a] A", "", "One.", "", "> [!tip]", "> T.", "", "***", "", "Two.", "", "> [!note]", "> N."));
+	const pages = core.pagesOf(all);
+	assert.deepEqual(
+		pages.map((p) => p.flatMap((s) => (s.parts ?? [{ type: "text" }]).map((x) => x.type))),
+		[
+			["text", "callout"],
+			["text", "callout"],
+		],
+	);
+});
