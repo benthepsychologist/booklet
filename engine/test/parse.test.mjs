@@ -4,94 +4,149 @@
  *
  * Effects:
  *   - reads: every engine source, example, fixture and shared case
- *   - writes: a planted source file in a temporary folder
- *   - deletes: that temporary folder
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 import { BOOKLET, ROOT, core } from "./helpers.mjs";
 
 const CORE = join(ROOT, "core");
 
 /* ---- one place ---- */
 
-/** The files that are the parse. */
-const PARSE = new Set(["parse.ts", "lines.ts", "linter-tables.ts"]);
-/** What says what a note's lines are: the parse's patterns by name, and a fence, a callout, a list, front matter or a records mark written out in a pattern or a string. */
-const LINE_PATTERN = new RegExp(
-	[
-		/\b(?:CALLOUT_LINE|CALLOUT_ANY|FENCE_OPEN|FENCE_CLOSE|BLOCK_ID_LINE|THEMATIC_BREAK|LINE_PATTERNS)\b/,
-		/[`~]\\?\{3|```|~~~/, // a fence
-		/\\\[!|["'`]>? ?\[!/, // a callout
-		/\[(?:-\*\+?|-\+\*|\*-\+?|\*\+-|\+\*-|\+-\*)\]|\\d(?:[+*]|\{[\d,]+\})\)?(?:\\\.(?![(?])|\[[.)]{1,2}\])/, // a list
-		/(?:["'`]|\/\^)---/, // front matter
-		/["'`/^]%%["'`/$]/, // the records
-	]
-		.map((r) => r.source)
-		.join("|")
-);
-/** The engine files that may, each with why: they read the words of one piece, never what a note's lines are. */
-const MAY = {
-	"blocks.ts": "reads a piece of Markdown: the paragraphs and lists of a block's words",
-	"gate.ts": "reads a piece of Markdown before it is drawn",
-	"references.ts": "reads Markdown's own reference definitions, in quotes and lists too",
-	"nav.ts": "reads a piece of Markdown: a blurb, a title, the headings and breaks of a page's words",
-	"design-rich.ts": "reads the line being typed in the rich text field",
-	"design-options.ts": "edits the list lines of one question the tree found",
-	"design-helps.ts": "asks whether a hint's own words are plain words",
-	"pieces-table.ts": "holds the text of the pieces a person inserts",
-};
-/** Single lines elsewhere that may, each with why. */
-const MAY_LINES = [
-	["copy.ts", "why: `is a question with no", "a message"],
-	["design-form.ts", 'return no("The front matter is never closed', "a message"],
-	["design-tree.ts", 'this.asWritten(parent, a, "A line that starts', "a message"],
-	["design-catalogue.ts", "test(p.text)", "asks what a piece to insert holds"],
-	["editor-scan.ts", "prevProse = wasProse", "asks whether a line the parse gave as text holds words"],
-	["write.ts", "const RECORDS_HEADER =", "written into the note"],
-	["write.ts", "insertBlock(L, p, r, [`> [!records|", "written into the note"],
-	["write.ts", "const region = [", "written into the note"],
-	["write.ts", "const fenceOf =", "written into the note"],
-	["write.ts", "add.unshift(", "the blank line beside a mark of the region the parse found"],
-	["write.ts", "add.push(", "the blank line beside a mark of the region the parse found"],
-	["write.ts", "const prevOpens =", "the blank line beside a mark of the region the parse found"],
-	["write.ts", "const nextCloses =", "the blank line beside a mark of the region the parse found"],
-];
+/** The files that are the parse: `references.ts` finds the link definitions for it, in quotes and lists too. */
+const PARSE = new Set(["parse.ts", "lines.ts", "linter-tables.ts", "references.ts"]);
+/** The parse's own patterns, by name. */
+const PATTERN_NAMES = new Set(["CALLOUT_LINE", "CALLOUT_ANY", "FENCE_OPEN", "FENCE_CLOSE", "BLOCK_ID_LINE", "THEMATIC_BREAK", "LINE_PATTERNS"]);
+/** Lines that say what a note's lines are: a fence, a callout and its body, a list item, front matter and the records marks. */
+const MARKED = ["```js", "```", "~~~", "~~~~ js", "> [!tip] T", ">[!tip]", "> [!records]", "> quoted", "- item", "* item", "+ item", "  - item", "1. item", "2) item", "---", "%%"];
+/** Lines that say nothing of the kind: a pattern that takes one of these too asks something else. */
+const PLAIN = ["", " ", "  indented words", "Words here.", "Words with `code`, **bold**, 50%% - a dash, a > b, 1.5 and [!x].", "12", "2026-01-02", "a-b", "a--b-", "-a", "(x)", '"q"', "#x", "/a/b", "a: b"];
+/** The marks a line may be asked for as a plain string. */
+const MARKS = new Set(["```", "~~~", "> [!", ">[!", "[!", ">", "> ", "- ", "* ", "+ ", "---", "%%"]);
+const ASKS = new Set(["startsWith", "endsWith", "indexOf", "includes", "has", "split"]);
 
-/** Each line of the files of `dir` that is not a comment or an import and matches LINE_PATTERN, in files that may not. */
-function outside(dir) {
+/** A pattern written in the source as a literal or as `new RegExp("...")`, else null. */
+function patternOf(n) {
+	const made = (source, flags) => {
+		try {
+			return new RegExp(source, flags.replace(/[gy]/g, ""));
+		} catch {
+			return null;
+		}
+	};
+	if (ts.isRegularExpressionLiteral(n)) return made(n.text.slice(1, n.text.lastIndexOf("/")), n.text.slice(n.text.lastIndexOf("/") + 1));
+	if (!ts.isStringLiteralLike(n) || !(ts.isNewExpression(n.parent) || ts.isCallExpression(n.parent))) return null;
+	return n.parent.expression.getText() === "RegExp" && n.parent.arguments[0] === n ? made(n.text, "") : null;
+}
+
+/** Is the string compared with something, or looked for in it? */
+function isAsked(n) {
+	const p = n.parent;
+	if (ts.isBinaryExpression(p)) return /^[!=]==?$/.test(p.operatorToken.getText());
+	return ts.isCaseClause(p) || ts.isArrayLiteralExpression(p) || (ts.isCallExpression(p) && ts.isPropertyAccessExpression(p.expression) && ASKS.has(p.expression.name.text));
+}
+
+/** What in a source file reads a line's mark for itself, as it is written there: a pattern of the parse by name, a pattern that takes a marked line and no plain one, a mark asked for as a string. */
+function readsMarks(name, source) {
 	const found = [];
-	for (const name of readdirSync(dir).filter((n) => n.endsWith(".ts"))) {
-		if (PARSE.has(name) || Object.hasOwn(MAY, name)) continue;
-		readFileSync(join(dir, name), "utf8").split("\n").forEach((line, i) => {
-			if (!/^\s*(?:\/\/|\/?\*|import )/.test(line) && LINE_PATTERN.test(line) && !MAY_LINES.some(([file, part]) => file === name && line.includes(part))) found.push(`${name}:${i + 1}: ${line.trim()}`);
-		});
-	}
+	const visit = (n) => {
+		const re = patternOf(n);
+		if (re ? MARKED.some((l) => re.test(l)) && !PLAIN.some((l) => re.test(l)) : ts.isStringLiteralLike(n) && MARKS.has(n.text) && isAsked(n)) found.push(n.getText());
+		else if (ts.isIdentifier(n) && PATTERN_NAMES.has(n.text) && !ts.isImportSpecifier(n.parent)) found.push(n.text);
+		ts.forEachChild(n, visit);
+	};
+	visit(ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true));
 	return found;
 }
 
-test("no engine file outside the parse uses the line patterns or defines its own for a fence, a callout, a list or front matter", () => {
-	assert.deepEqual(outside(CORE), []);
-	for (const name of Object.keys(MAY)) assert.ok(readdirSync(CORE).includes(name), `${name} is listed and is no engine file`);
-	for (const [file, part] of MAY_LINES) assert.equal(readFileSync(join(CORE, file), "utf8").split(part).length, 2, `${file} has "${part}" once`);
+/** What the other engine files may hold of that, as it is written there, each with why it is no second reading of a note. */
+const MAY = {
+	"blocks.ts": {
+		why: "finds headings, list items and fences in the words of one block that is being moved or pasted, and fences a pasted run",
+		holds: ["\">\"", String.raw`/^ {0,3}-+[ \t]*$/`, String.raw`/^[ \t]*(?:[-*+]|\d+[.)])[ \t]/`, "/^[ \\t]*(`{3,}|~{3,})(.*)$/", String.raw`/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]/`],
+	},
+	"design-catalogue.ts": {
+		why: "asks whether a template's own text shows a picture or a fence",
+		holds: ["/!\\[|```/"],
+	},
+	"design-helps.ts": {
+		why: "reads the `>` lines of one callout the tree found, and says why a line of them is not just words",
+		holds: [String.raw`/^>( ?)([\s\S]*)$/`, String.raw`/^[ \t]*>/`, "THEMATIC_BREAK"],
+	},
+	"design-media.ts": {
+		why: "takes the `>` off the lines of one callout the tree found",
+		holds: ["/^>[ ]?/"],
+	},
+	"design-notice.ts": {
+		why: "reads the `>` lines of one notice the tree found, and writes a line in their style",
+		holds: [String.raw`/^>[ \t]?/`, "\">\"", "\">\"", String.raw`/^>[ \t]?/`],
+	},
+	"design-options.ts": {
+		why: "edits the list lines of one question the tree found",
+		holds: ["/^( *)([-*+])( +)(.*)$/", "/^( *)([0-9]+)([.)])( +)(.*)$/"],
+	},
+	"design-parts.ts": {
+		why: "takes the `>` off the lines of one description the tree found",
+		holds: [String.raw`/^>( ?)([\s\S]*)$/`],
+	},
+	"design-rich.ts": {
+		why: "reads the words of one field, and keeps typed words from starting a block",
+		holds: [String.raw`/^ {0,3}([*_-])([ \t]*\1){2,}[ \t]*$/`, "/^ {0,3}>/", String.raw`/^ {0,3}[-+*]([ \t]|$)/`, String.raw`/^ {0,3}\d{1,9}[.)]([ \t]|$)/`, String.raw`/^([ \t]*)[-+*]([ \t])/`],
+	},
+	"editor-line.ts": {
+		why: "takes the `>` marks off one line to reach the callout words the parse reads",
+		holds: [String.raw`/^>[ \t]?/`, "\">\""],
+	},
+	"editor-place.ts": {
+		why: "walks up the `>` lines round the cursor, asking the parse which of them is the group's line",
+		holds: ["\">\"", "\">\""],
+	},
+	"editor-scan.ts": {
+		why: "asks whether a line the parse gave is a bare `%%`, so that the words above it still count for the line after",
+		holds: ["\"%%\""],
+	},
+	"gate.ts": {
+		why: "makes one piece of Markdown safe to show, after the parse has given it",
+		holds: ["/^( {0,3})(`{3,}|~{3,})(.*)$/", "/^[ \\t]*(`{3,}|~{3,})[ \\t]*$/", "/^ {0,3}(<!--|%%)/", String.raw`/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]/`, "\"%%\"", "\">\"", "\">\""],
+	},
+	"nav.ts": {
+		why: "makes words plain for a list of contents, and splits one tab's lines into pages at the breaks the parse knows",
+		holds: [String.raw`/^ {0,3}(=+|-+)[ \t]*$/`, String.raw`/^(\d{1,9})([.)])(?=\s|$)/`, "\">\"", String.raw`/^(?:>[ \t]?)+/`, String.raw`/^\s*(?:[-*+]|\d+[.)])\s/`],
+	},
+	"reader.ts": {
+		why: "keeps the `>` of a callout's line when a link definition is taken out of it",
+		holds: [String.raw`/^(?:>[ \t]?)+/`],
+	},
+	"write.ts": {
+		why: "writes the records region, and keeps the blank lines round the `%%` lines the parse found",
+		holds: ["\"%%\"", "\"%%\"", "\"%%\"", "\"%%\"", "\"%%\"", "\"%%\"", "\"```\""],
+	},
+};
+
+test("no engine file outside the parse reads a fence, a callout, a list, front matter or a records mark for itself", () => {
+	const held = {};
+	for (const name of readdirSync(CORE).filter((n) => n.endsWith(".ts") && !PARSE.has(n))) {
+		const found = readsMarks(name, readFileSync(join(CORE, name), "utf8"));
+		if (found.length) held[name] = found.sort();
+	}
+	const may = Object.fromEntries(Object.entries(MAY).map(([name, { holds }]) => [name, [...holds].sort()]));
+	assert.deepEqual(held, may);
 });
 
-test("a file that reads a fence, a callout, a list or front matter for itself is found", () => {
-	const dir = mkdtempSync(join(tmpdir(), "planted-"));
-	try {
-		const planted = ["const F = /^(`{3,}|~{3,})/;", "const C = /^> \\[!/;", "const L = /^[-*+] /;", 'const front = (l) => l === "---";', "CALLOUT_LINE.exec(line);"];
-		planted.push('if (l.startsWith("```")) inFence = !inFence;', "const fence = /^(```|~~~)/;", 'if (l.startsWith("> [!")) kind = l.slice(4);', "const callout = /^>\\s*\\[!(\\w+)/;");
-		planted.push("const item = /^\\s*[-*]\\s+/;", "const num = /^\\s*\\d+\\.\\s/;", "const either = /^(\\d+)[.)] /;");
-		planted.push("if (l === '---') front = true;", "if (l.trimEnd() === `---`) front = true;", "if (/^---\\s*$/.test(l)) front = true;");
-		planted.push('if (l.trim() === "%%") inRecords = !inRecords;', "if (/^>\\s?\\[!records/.test(l)) records = true;");
-		writeFileSync(join(dir, "planted.ts"), planted.join("\n"));
-		assert.deepEqual(outside(dir).map((f) => f.replace(/^planted\.ts:\d+: /, "")), planted);
-	} finally {
-		rmSync(dir, { recursive: true });
-	}
+test("a file that reads one for itself is found, however it is written", () => {
+	const planted = [
+		"/^(`{3,}|~{3,})/", "/^([`~]{3,})/", "/^(```|~~~)/", "/^ {0,3}(`+)/", 'l.startsWith("```")',
+		"/^> \\[!/", "/^>\\s*\\[!(\\w+)/", "/^>\\s?\\[!records/", 'l.startsWith("> [!")', 'l.startsWith(">")', 'new RegExp("^> ?\\\\[!")',
+		"/^[-*+] /", "/^\\s*[-*]\\s+/", "/^\\s*[-+] /", "/^\\s*(-|\\*|\\+)\\s/", "/^\\s*\\d+\\.\\s/", "/^\\s*[0-9]+\\. /", "/^(\\d+)[.)] /", 'l.startsWith("- ")',
+		'l === "---"', "l === '---'", "l.trimEnd() === `---`", "/^---\\s*$/", "/^-{3}\\s*$/", "/^-{3,}$/",
+		'l.trim() === "%%"', "/^%%\\s*$/", "/^\\s*%%/",
+		"CALLOUT_LINE.exec(l)",
+	];
+	for (const p of planted) assert.equal(readsMarks("planted.ts", `const x = (l) => ${p};`).length, 1, p);
+	for (const p of ['l === ""', "/^\\s*$/", "/^\\d+$/", 'l.includes("a")', '"> [!tip] " + l', "/-+$/"]) assert.deepEqual(readsMarks("plain.ts", `const x = (l) => ${p};`), [], p);
 });
 
 /* ---- the texts ---- */

@@ -1247,16 +1247,26 @@ def body_end(lines, i):
     return k
 
 
-# what a Booklet line makes that a callout's body does not (a question, a hint, structure): written in any callout but a
-# group in an activity, it is drawn as text
+# what a Booklet line makes that plain Markdown does not (a question, a hint, structure): a callout in an activity holds
+# the questions and hints among them, and any other callout draws them all as text
 BOOKLET_KINDS = QUESTION_KINDS | {"hint", "solution", "activity", "module", "tab", "page", "row", "data", "records", "menu", "manifest", "notice", "copy"}
 
 
-def quoted_queries(lines, i):
-    """What the body of the callout at i holds, at any depth of `>` and not inside a fence there, that only a callout in an
-    activity reads (SPEC.md section 6): the line numbers of its `booklet query` blocks, and (line number, kind) of its Booklet
-    lines. In any other callout a renderer shows them as text (a query as code)."""
-    out, lns, fence = [], [], None
+def quoted_queries(lines: list[str], i: int) -> tuple[list[int], list[tuple[int, str]]]:
+    """Finds what the body of a callout holds, at any depth of `>` and not in a fence there, that only a callout in an activity reads.
+
+    In any other callout a renderer shows them as text, a query as code (SPEC.md section 6).
+
+    Args:
+        lines: The file's lines.
+        i: The index of the callout's own line.
+
+    Returns:
+        The line numbers of its `booklet query` blocks, and the line number and kind of each of its Booklet lines.
+    """
+    out: list[int] = []
+    lns: list[tuple[int, str]] = []
+    fence: str | None = None
     for k in range(i + 1, body_end(lines, i)):
         c = FENCE_LINE.match(re.sub(r'^(?:>[ \t]?)+', '', lines[k]))
         if fence:
@@ -1416,7 +1426,7 @@ def check_out_of_bounds(f: str, lines: list[str], start: int, regions: list[tupl
                 say(i)
             in_run, i = False, (m if has_id else k) + 1
             continue
-        if not seen[i].strip():
+        if seen[i].strip() in ("", "%%"):                                  # a bare `%%` is nothing a reader sees
             in_run, i = False, i + 1
             continue
         mm = None if hidden else CALLOUT_LINE.match(ln)

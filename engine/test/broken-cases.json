@@ -525,6 +525,46 @@
 			"absent": [
 				"Stray paragraph."
 			]
+		},
+		{
+			"name": "a-lone-mark-hides-nothing-and-is-nothing",
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!module|m] Module",
+				"",
+				"> [!activity|a] A",
+				"",
+				"Words here.",
+				"",
+				"> [!text|in] Inside",
+				"",
+				"> [!module|m end]",
+				"",
+				"%%",
+				"",
+				"Stray paragraph."
+			],
+			"refused": null,
+			"questions": [
+				"in"
+			],
+			"shown": [
+				"Words here."
+			],
+			"notDrawn": [
+				[
+					19,
+					"this stands after the end of the module \"m\", outside every module and activity, so it is not drawn."
+				]
+			],
+			"absent": [
+				"Stray paragraph."
+			]
 		}
 	]
 }
