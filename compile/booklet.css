@@ -5,8 +5,8 @@
 
      <link rel="stylesheet" href="/booklet/booklet.css">
 
-   The fonts it names sit beside it in fonts/, with their licence (OFL.txt); the compiler writes all three out of
-   booklet.html, unmodified, each time it runs.
+   The fonts it names sit beside it in fonts/, with their licence (OFL.txt); the compiler writes all of them,
+   the fonts unmodified, each time it runs.
 
    What it draws: the reading view of the Booklet renderer (booklet.html), made a plain page. The type, the measure, the
    colours and the callout looks are the renderer's own values; nothing of the renderer's app (its bar, its cards, its

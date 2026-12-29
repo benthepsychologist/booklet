@@ -1,9 +1,9 @@
 "use strict";
 /* compile/views.js: a query over a data block, drawn as plain HTML and SVG (SPEC.md sections 6 and 7).
 
-   The renderer's own pipeline decides what a view shows: engine.js hands a data block's query to it (dataSet, viewNodes:
-   the default view, `limit:`, `group:`, the nested list's tree, the roles each view reads and the fields it shows) and keeps
-   what the six view functions were handed, without letting them draw. This file draws that, and decides only the markup.
+   The query pipeline in web/query.ts decides what a view shows: renderer.js hands a data block's query to it (dataSet,
+   viewData: the default view, `limit:`, `group:`, the nested list's tree, the roles each view reads and the fields it
+   shows). This file draws that, and decides only the markup.
    Nothing is computed here beyond what a picture needs: a chart's scale comes from the renderer's own niceScale and
    lineDomain, its labels from thinLabels, a number is written as the renderer writes it (fmtNum).
 
@@ -31,7 +31,7 @@ const n1=v=>String(Math.round(v*10)/10);
    width the page has, which a build step does not know */
 const LINE_W=460;
 
-/* draw(cap, o): the view `cap` (what engine.js's queryView returns: {as, set, groups, roles, cols, tree}) as one element.
+/* draw(cap, o): the view `cap` (what renderer.js's queryView returns: {as, set, groups, roles, cols, tree}) as one element.
    o: {R: the renderer's names, T: its "dv" words, icon(name) -> a node or null, lead(set, row, roles, kids) -> nodes}. */
 function draw(cap,o){
   const R=o.R,T=o.T,{set,groups,roles,cols,tree}=cap,text=R.cellText;

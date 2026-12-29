@@ -14,16 +14,15 @@
 //     --report <file>     also write the build report to this file (it is always printed)
 //     --force             overwrite a page or a stylesheet that was changed by hand since it was compiled, or one the
 //                         compiler did not write
-//     --renderer <file>   the booklet.html to read the format with (default: the one beside compile/). Name only a file
-//                         you trust as much as this compiler: its script runs with the compiler's own rights (it is
-//                         evaluated in a Node vm context, which keeps names apart and is not a security boundary)
 //     --no-browser        draw no diagram: each mermaid diagram is shown as its source, with the reason in the report (the same as
 //                         PLAYWRIGHT set to nothing). Without it, a diagram is drawn at build time in headless Chromium when
 //                         a Playwright package is found: the PLAYWRIGHT variable (a path to the package), else node_modules/playwright
 //                         or node_modules/playwright-core beside compile/, else ../.tools/node_modules/playwright-core. Never the folder you
 //                         run it from. The package found is run, so name only one you trust. Without one nothing else changes: a diagram is
 //                         its source, and a body map's figure and a picture are drawn as before
-//     --version           print the compiler's version and the renderer's
+//     --version           print the compiler's version and the format's
+// It reads a booklet through the engine (engine/) and draws with web/, both as `npm run build` wrote them: with no build, or a
+// build older than its source, it says so and writes nothing.
 // Each file is compiled on its own; its address is its name before .booklet.md (two files whose names differ only in
 // case are one address). A booklet that shows two or more activities is many pages: a contents page at <name>/ and a page
 // for each activity at <name>/<id>/ (draw.js, planPages); booklets of one run with one front matter id and each its own
@@ -33,12 +32,12 @@
 //
 // The stamp guard: a page and the stylesheet carry a stamp, and one changed by hand since it was compiled is kept back
 // (not overwritten, page by page: the booklet's other pages are still written) unless --force is given. The fonts, their licence and the images copied beside a page carry none:
-// they are always written again from their sources (booklet.html, and the images beside the booklet), so change an
+// they are always written again from their sources (web/fonts/, and the images beside the booklet), so change an
 // image at its source and the look with --bk-* variables in the site's own stylesheet.
 //
 // What it reads and what it never reads:
-//   - the format only through booklet.html's own parse and Markdown engine (engine.js), so a file the renderer refuses is
-//     refused here, and the problems it reports are in the report;
+//   - the format only through the engine's reading (read.js), so a file the engine refuses is refused here, and the
+//     problems it reports are in the report;
 //   - the booklet's design only: its records (answers, kept entries, drafts) are never read, so none can reach a page or
 //     the report; a file in which they would be read as design (a code fence that never closes, a records line or a
 //     record block in the design's text) is refused;

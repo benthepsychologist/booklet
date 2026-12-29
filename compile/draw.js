@@ -6,7 +6,7 @@
    quiet divider; its folds as <details>; its footnotes as numbered marks with the notes at the foot; its questions and
    widgets as a quiz that forgets (a pick-one or pick-any question answers when pressed, a widget's words highlight; the
    stylesheet does it, nothing is stored) or, where no response is defined, read-only. Prose is drawn by the renderer's own Markdown
-   engine (engine.js hands it this file's hooks for images, marks, math, figures and links), and every decision about
+   engine (renderer.js hands it this file's hooks for images, marks, math, figures and links), and every decision about
    the design (what is shown, a callout's look, a heading link's target, a citation's source) is the renderer's own helper,
    called by name. This file decides only the markup.
 
@@ -135,7 +135,7 @@ function drawPage(X,P,o){
   /* ---- the renderer's Markdown engine, with this page's hooks ---- */
   const headingLink=(hit,kids)=>{const a=el("a",{class:"bk-link"},...kids);st.pend.push({a,hit,where:st.where});return a;};
   /* The links in prose are the renderer's own link hooks (linkHooks, for the module in hand): which targets are links,
-     which heading a link finds and which module a link names are its rules. engine.js has its headingLink and
+     which heading a link finds and which module a link names are design.js's and web/'s rules. Its headingLink and
      moduleLinkNode return what they were handed, and the element is made here. */
   const linkOut=x=>{if(x&&typeof x==="object"&&x.__heading) return headingLink(x.__heading.hit,Array.from(x.__heading.kids||[]));
     if(x&&typeof x==="object"&&x.__module) return moduleLink(x.__module.target,x.__module.kids?Array.from(x.__module.kids):null);

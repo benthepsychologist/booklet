@@ -1,10 +1,10 @@
 "use strict";
 /* compile/theme.js: a booklet's own look (a `booklet theme` block, SPEC.md section 7), as attributes of its page.
 
-   The renderer does the work: it reads the block key by key (readTheme: a value that is not exactly a hex colour or one of
+   The engine reads the block key by key (readThemeBlock: a value that is not exactly a hex colour or one of
    the listed words is dropped, and said so among the file's problems) and works every other colour out from the few the
    booklet names (themeDerive), holding each pair that is read to 4.5 to 1: a colour that would not be is left out, and the
-   base theme's own is used. engine.js hands that over as plain data (themeOf). This file turns it into the page's
+   base theme's own is used. renderer.js hands that over as plain data (themeOf). This file turns it into the page's
    --bk-* variables and writes nothing else:
 
      - the base theme the booklet names (or Paper, when it names only colours) is the article's data-bk-base;
@@ -44,7 +44,7 @@ const HEX=/^[#][0-9a-f]{6}$/;
 const hasOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 
 /* theme(spec, derived): {attrs, report}. `spec` is the design's theme (what the renderer kept of the block), `derived` the
-   renderer's themeDerive of it (engine.js's themeOf). attrs: the attributes for the article (and a standalone page's body),
+   drawing's themeDerive of it (renderer.js's themeOf). attrs: the attributes for the article (and a standalone page's body),
    or null when the booklet's look changes nothing. report: what the build report says, in the compiler's words. */
 function theme(spec,derived){
   if(!spec||typeof spec!=="object"||!Object.keys(spec).length||!derived) return {attrs:null,report:null};
