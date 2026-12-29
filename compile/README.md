@@ -430,7 +430,8 @@ words and never quoting the file:
   the fence's opening line also causes: close it with a line of the same marks;
 - a records line (`> [!records…]`) stands in the booklet's own text: inside a code block (an example of the format is
   refused too), or after something that swallowed the region's start;
-- a record block (`booklet answers`, `entries`, `draft`) stands outside the region.
+- a record block (`booklet answers`, `entries`, `draft`) stands outside the region, wherever its line is: indented, quoted, in a list, under a
+  footnote or inside a comment. An example of one is fine inside a longer fence, or a fence of the other mark.
 
 The checks are the engine's (`publishHazards`, `engine/core/parse.ts`), and they run before anything is read or drawn. `test/compile-content.test.js` compiles a fixture whose records hold unique words and
 fails if any reaches anything written.
