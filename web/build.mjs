@@ -3,6 +3,7 @@
  * formula library given an export, for the compiler and the registry's builder.
  *
  * Effects:
+ *   - reads: web/lib/temml.min.js
  *   - writes: build/engine.js, build/web.js and build/temml.js
  */
 import { build } from "esbuild";

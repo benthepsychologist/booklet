@@ -1,12 +1,14 @@
+/*
+ * compile/design.js: the engine's model of a booklet, put into the shape draw.js draws.
+ *
+ * The engine reads the booklet (parseBooklet, and buildNav for its modules, cards, tabs and pages). This file reads no note
+ * text: it arranges what the engine says into modules, activities, pages and blocks, and holds the lookups a drawing asks of
+ * that shape (a tab's pages, a module's sources and citations, where a link to a heading leads). The lookups that look into
+ * a block's Markdown look at one piece of prose at a time, for its headings and its first paragraph.
+ *
+ * Effects: none
+ */
 "use strict";
-/* compile/design.js: the engine's model of a booklet, put into the shape draw.js draws.
-
-   The engine reads the booklet (parseBooklet, and buildNav for its modules, cards, tabs and pages). This file reads no note
-   text: it arranges what the engine says into modules, activities, pages and blocks, and holds the lookups a drawing asks of
-   that shape (a tab's pages, a module's sources and citations, where a link to a heading leads). The lookups that look into
-   a block's Markdown look at one piece of prose at a time, for its headings and its first paragraph.
-
-   Effects: none */
 const path=require("path");
 const E=require("../build/engine.js"),W=require("../build/web.js");
 

@@ -1,11 +1,15 @@
+/*
+ * compile/read.js: what the compiler asks of the engine about one booklet, and the refusals that keep saved answers out.
+ *
+ * The engine reads the booklet (engine/core, built by `npm run build`), always without its saved answers. Before it does,
+ * the text is checked for the shapes in which a records region would be read as design and so published (publishHazards), and
+ * author comments (`%%` … `%%`) are taken out. Neither a refusal nor the list of comments quotes the file: they name lines.
+ *
+ * The data files a booklet's fences name are read by data.js.
+ *
+ * Effects: none
+ */
 "use strict";
-/* compile/read.js: what the compiler asks of the engine about one booklet, and the refusals that keep saved answers out.
-
-   The engine reads the booklet (engine/core, built by `npm run build`), always without its saved answers. Before it does,
-   the text is checked for the shapes in which a records region would be read as design and so published (publishHazards), and
-   author comments (`%%` … `%%`) are taken out. Neither a refusal nor the list of comments quotes the file: they name lines.
-
-   Effects: reads */
 const E=require("../build/engine.js");
 const DATA=require("./data.js");
 const D=require("./design.js");

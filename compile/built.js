@@ -1,10 +1,13 @@
+/*
+ * compile/built.js: is what `npm run build` writes there, and newer than the source it is made from?
+ *
+ * The compiler and the registry's builder run the engine and the drawing from build/. Neither builds or installs anything:
+ * with a file missing, or older than a source, they say which command to run and stop.
+ *
+ * Effects:
+ *   - reads: build/ and the times of the sources it is made from
+ */
 "use strict";
-/* compile/built.js: is what `npm run build` writes there, and newer than the source it is made from?
-
-   The compiler and the registry's builder run the engine and the drawing from build/. Neither builds or installs anything:
-   with a file missing, or older than a source, they say which command to run and stop.
-
-   Effects: reads */
 const fs=require("fs"),path=require("path");
 
 const ROOT=path.join(__dirname,"..");

@@ -1,12 +1,15 @@
+/*
+ * compile/renderer.js: what the drawing asks of the format and of the look, from the engine, web/ and design.js.
+ *
+ * draw.js, views.js, diagrams.js and compile.js are handed the object load() returns: `R`, the engine's names, the drawing's
+ * (web/) and the lookups over the model being drawn (design.js), with `R.linkHooks`, `R.registries` and `R.figureHooks`
+ * reading the design last given to setBook; `M`, the Markdown drawing; the formula library; the icons; the query pipeline;
+ * the theme; and the fonts.
+ *
+ * Effects:
+ *   - reads: build/, art/icons/ and web/fonts/
+ */
 "use strict";
-/* compile/renderer.js: what the drawing asks of the format and of the look, from the engine, web/ and design.js.
-
-   draw.js, views.js, diagrams.js and compile.js are handed the object load() returns: `R`, the engine's names, the drawing's
-   (web/) and the lookups over the model being drawn (design.js), with `R.linkHooks`, `R.registries` and `R.figureHooks`
-   reading the design last given to setBook; `M`, the Markdown drawing; the formula library; the icons; the query pipeline;
-   the theme; and the fonts.
-
-   Effects: reads */
 const fs=require("fs"),path=require("path");
 const B=require("./built.js");
 B.check();
