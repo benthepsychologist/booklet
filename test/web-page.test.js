@@ -139,6 +139,7 @@ for(const q of queries){
 assert.ok(views>50,"too few views were drawn");
 
 /* ---- the safety screens ---- */
+same(W.TONES,plain(page.run("TONES")),"the tones a row may have");
 for(const name of ["SVG_KEEP","SVG_STYLE_PROPS"]) same([...W[name]].sort(),[...page.run(name)].sort(),name);
 same(String(W.SVG_ID),String(page.run("SVG_ID")),"SVG_ID");
 same([W.LIB_SRI,W.LIB_GLOBAL],plain(page.run("[LIB_SRI,LIB_GLOBAL]")),"the diagram library's pin");

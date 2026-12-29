@@ -151,7 +151,7 @@ for(const [what,re] of [["fetch",/\bfetch\(/],["XMLHttpRequest",/new XMLHttpRequ
 
 /* ---- 5. writes only where it is told ---- */
 /* a write is found by its name alone, however fs is reached: fs.writeFileSync, require("fs").writeFileSync or a name taken out of it */
-const writes=files.flatMap(f=>[...code[f].matchAll(/\b(writeFileSync|writeFile|appendFileSync|appendFile|copyFileSync|renameSync|rmSync|unlinkSync|createWriteStream|symlinkSync|cpSync|openSync|writeSync|writevSync|promises)\b/g)].map(m=>f+": "+m[1]));
+const writes=files.flatMap(f=>[...code[f].matchAll(/\b(writeFileSync|writeFile|appendFileSync|appendFile|copyFileSync|renameSync|rmSync|unlinkSync|createWriteStream|symlinkSync|cpSync|openSync|writeSync|writevSync|truncateSync|truncate|ftruncateSync|rm|rmdirSync|unlink|mkdtempSync|promises)\b(?=\s*[(.,}])/g)].map(m=>f+": "+m[1]));
 chk("the only file writes are write()'s one and the report's",writes.length===2&&writes.every(w=>w==="compile.js: writeFileSync"),writes.join("; "));
 {const hits=files.filter(f=>modsIn(f).has("fs")&&/\bfs\s*(?:\?\.)?\[/.test(code[f]));chk("no function of fs is reached by a name made in the code",!hits.length,hits.join(", "));}
 chk("the report may not be a .md file",/--report names a \.md file/.test(code["compile.js"]));
