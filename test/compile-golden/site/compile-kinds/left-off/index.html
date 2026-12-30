@@ -3,7 +3,7 @@ title: "What the compiler leaves off"
 description: "A diagram, a figure, a link to a booklet that is not compiled with this one, a broken citation mark, and two widgets it cannot draw."
 weight: 4
 ---
-<!-- booklet compile 0.4.0 · from compile-kinds.booklet.md · sha256:1dbf56ef1472bdb82c222fecf4f2fa0c12ef06fe2a941c4cd0bf03b95a408308 -->
+<!-- booklet compile 0.4.0 · from compile-kinds.booklet.md · sha256:f79bb0c098c486047ffb670a77824096eb4a89648bd4cf45eb4f61b8fed57317 -->
 <article class="booklet" lang="en">
   <p class="bk-crumb"><a href="../">A kite workshop</a></p>
   <p class="bk-lede">A diagram, a figure, a link to a booklet that is not compiled with this one, a broken citation mark, and two widgets it cannot draw.</p>
@@ -78,12 +78,16 @@ weight: 4
       </g>
     </svg>
   </figure>
-  <p>See also <!-- booklet: the link to “spare-kites” (activity “What the compiler leaves off”): a link to a booklet not compiled with this one: drawn as its words -->spare-kites and a mark that names nothing.<!-- booklet: the mark [^nowhere] (activity “What the compiler leaves off”): a citation mark that names no note in its module: drawn as [?id] --><span class="bk-broken" title="No citation called “nowhere” in this module">[?nowhere]</span></p>
-  <!-- booklet: the widget “odd-engine” (engine “weather-vane”) (activity “What the compiler leaves off”): a widget whose engine this compiler does not draw: left off -->
+  <p>See also <!-- booklet: the link to “spare-kites” (activity “What the compiler leaves off”): a link to a booklet not compiled with this one: drawn as its words, and that it is not here --><span class="bk-away">spare-kites<span class="bk-away-n"> (not in this booklet)</span></span> and a mark that names nothing.<!-- booklet: the mark [^nowhere] (activity “What the compiler leaves off”): a citation mark that names no note in its module: drawn as [?id] --><span class="bk-broken" title="No citation called “nowhere” in this module">[?nowhere]</span></p>
+  <!-- booklet: the widget “odd-engine” (engine “weather-vane”) (activity “What the compiler leaves off”): a widget whose engine this compiler does not draw: its title and a line saying so are shown -->
+  <div class="bk-q">
+    <p class="bk-q-ask">An engine nobody draws</p>
+    <p class="bk-hint">This page cannot draw a widget of the engine “weather-vane”.</p>
+  </div>
   <!-- booklet: the widget block “gone” (widget “no-such-widget”) (activity “What the compiler leaves off”): a widget block whose widget is not in the file: left off -->
   <div class="bk-foot">
-    <section class="bk-about">
-      <p class="bk-about-h">About this module</p>
+    <details class="bk-about">
+      <summary class="bk-about-h">About this module</summary>
       <dl>
         <div>
           <dt>Licence</dt>
@@ -102,7 +106,7 @@ weight: 4
           <dd>0.1</dd>
         </div>
       </dl>
-    </section>
+    </details>
   </div>
   <nav class="bk-pager" aria-label="Contents"><a class="bk-prev" rel="prev" href="../asks/" aria-label="Back: Every question kind">← Every question kind</a><a class="bk-up" href="../">Contents</a><a class="bk-next" rel="next" href="../tabbed/" aria-label="Next: A day in two tabs">A day in two tabs →</a></nav>
 </article>

@@ -38,8 +38,9 @@ function load(){
   return {R,M:{mdNodes:W.mdNodes,renderInline:W.renderInline,textOf:W.textOf,isModuleLink:W.isModuleLink},temml,icons:icons(),
     setBook:d=>{book=d;},
     setLang:l=>{tag=String(l||"en");W.setLang(tag);},
-    /* a data block's query: null when it draws no rows, else {as, set, groups, roles, cols, tree} */
-    queryView:(b,scope)=>W.viewData(W.dataSet(b.data),{...(b.view||{}),fields:b.fields},String(scope||"")),
+    /* a data block's query: null when it draws no rows, else {as, set, groups, roles, cols, tree, lead, ask}. `asks`: the activity's
+       questions asked for each row of the block */
+    queryView:(b,scope,asks)=>W.viewData(W.dataSet(b.data),{...(b.view||{}),fields:b.fields},String(scope||""),asks||[]),
     /* a booklet's own look: what the drawing works out of its theme block over the four base tables, as plain data */
     themeOf:spec=>JSON.parse(JSON.stringify(W.themeDerive(spec,name=>W.BASE_THEMES[name]||null))),
     fonts,

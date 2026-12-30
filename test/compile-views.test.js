@@ -131,8 +131,8 @@ chk("each of the five queries over kept entries or answers is marked kept, in th
 const afterAt=V.page.indexOf('<h1 id="after"'),after=V.page.slice(afterAt,V.page.indexOf("</article>",afterAt));
 chk("…and each mark and report line says which query it is (its view, or a summary, and its place on the page), so the list can be told apart",
   new Set(keptMarks.map(m=>m.what)).size===5&&keptMarks.every(m=>/\(query \d+ on the page\)$/.test(m.what))&&keptMarks.some(m=>/a summary/.test(m.what))&&keptMarks.some(m=>/as cards/.test(m.what)),keptMarks.map(m=>m.what).join(" | "));
-chk("…and they draw no view, no row and no number: only the empty: lines the author wrote (two of five)",
-  !/data-bk-|<table|<ul/.test(after)&&count(after,/<p class="bk-hint(?: bk-lede)?">/g)===2&&after.includes("Orders are kept in the app.")&&after.includes("Summaries are not drawn here."));
+chk("…and they draw no view, no row and no number: only its empty: line each, the author's (two of five) or the plain words that say there is nothing",
+  !/data-bk-|<table|<ul/.test(after)&&count(after,/<p class="bk-hint(?: bk-lede)?">/g)===5&&count(after,/>Nothing to show here\.</g)===3&&after.includes("Orders are kept in the app.")&&after.includes("Summaries are not drawn here."));
 /* the same, for a summary with no empty: line, as a page of its own */
 const sumText='---\nbooklet: "0.21"\nid: t/sum\ntitle: Summary\nlang: en\n---\n\n# Summary\n\n> [!activity|log repeat] Log\n\n> [!number|n] How many?\n\n> [!activity|look] Look\n\n```booklet query\nfrom: log\nsummary: on\n```\n\n```booklet query\nfrom: log\nsummary: on\nas: bars\n```\n\n%%\n> [!records] App record — do not edit below this line\n\n> [!records|t] Summary\n\n```booklet entries log\n{"items": [{"ts": "2026-10-01T08:00:00Z", "n": 777001}, {"ts": "2026-10-02T08:00:00Z", "n": 777002}]}\n```\n%%\n';
 const S=C.compile([{text:sumText,name:"sum",dir:TMP}],{form:"standalone",engine:X}),sp=S.results[0].rep.pages.map(p=>S.results[0].files.get(p)||"").join("\n");

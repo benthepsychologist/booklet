@@ -32,9 +32,15 @@ const n1=v=>String(Math.round(v*10)/10);
 const LINE_W=460;
 
 /* draw(cap, o): the view `cap` (what renderer.js's queryView returns: {as, set, groups, roles, cols, tree}) as one element.
-   o: {R: the renderer's names, T: its "dv" words, icon(name) -> a node or null, lead(set, row, roles, kids) -> nodes}. */
+   o: {R: the renderer's names, T: its "dv" words, icon(name) -> a node or null, lead(set, row, roles, kids) -> nodes,
+   ask(question, row) -> a node, askLine(question, row) -> nodes for a line}. */
 function draw(cap,o){
-  const R=o.R,T=o.T,{set,groups,roles,cols,tree}=cap,text=R.cellText;
+  const R=o.R,T=o.T,{set,groups,roles,cols,tree,ask}=cap,text=R.cellText;
+  /* A question asked for each row: in the column, extra or card line that `fields:` names it in (a cell of a row it is not asked of is
+     empty), else in the row's open part. o.ask(question, row) draws it whole, o.askLine(question, row) as words on the row's line. */
+  const placed=k=>ask.placed.has(k)?ask.qById.get(k):null;
+  const valueOf=(r,k)=>{const q=placed(k);return !q?[text(r[k])]:ask.of(r,q)?o.askLine(q,r):[];};
+  const holds=(r,k)=>{const q=placed(k);return q?ask.of(r,q):text(r[k])!=="";};
   /* A field named constructor, toString or __proto__ is read as r[k] here, and a row lacking it must give nothing, not the Object
      function or a method. The renderer's dataSet and entrySet hand over rows with no prototype, at every depth (a child of a row
      too), so every cell read below is an own read. */
@@ -71,21 +77,20 @@ function draw(cap,o){
      a <tbody> of its own (it carries data-bk-row, so a sort or a filter moves a row and its rest together), and a group's heading has
      one too. The stylesheet hides the rest while its disclosure is shut; a browser that cannot tell (no :has) shows it always. */
   function tableOf(gs,rl,cs,tag,opens){
-    const lead1=(cs.find(c=>!(rl.badge&&c.key===rl.badge))||{}).key;
+    const first=(cs.find(c=>!(rl.badge&&c.key===rl.badge))||{}).key,lead1=tag?cap.lead:first;
     const cell=(r,c)=>{const num=numeric(c.key)?"bk-num":null,a={"data-bk-col":tag?c.key:null,class:num};
       if(rl.badge&&c.key===rl.badge){const t=R.rowTone(r,rl);
         return el("td",{},tag?col(c.key,"bk-dv-b",...pills(R.partsOf(r[c.key]),t)):pills(R.partsOf(r[c.key]),t),toneWords(t));}
-      if(opens&&c.key===lead1&&tree.has(r)){
-        const words=rl.link||rl.icon?[pic(r),...lead(r,[text(r[c.key])])]:[text(r[c.key])];
+      const led=c.key===lead1&&(rl.link||rl.icon),words=led?[pic(r),...lead(r,valueOf(r,c.key))]:valueOf(r,c.key);
+      if(opens&&c.key===first&&tree.has(r)){
         return el("td",{class:num},el("details",{open:tree.open(r)},el("summary",{class:"bk-dv-sum"},el("span",{"data-bk-col":c.key},...words))));}
-      if(c.key===lead1&&(rl.link||rl.icon)) return el("td",a,pic(r),...lead(r,[text(r[c.key])]));
-      return el("td",a,text(r[c.key]));};
+      return el("td",a,...words);};
     const span=String(cs.length);
     const head=g=>el("tr",{class:"bk-grouprow"},el("th",{scope:"rowgroup",colspan:span},g.name||"–",el("span",{class:"bk-count"},T.rows(g.rows.length))));
     const one=r=>{newRow();const tr=el("tr",{"data-bk-row":tag&&!opens?true:null},...cs.map(c=>cell(r,c)));
       if(!opens) return tr;
-      const rest=tree.has(r)?restNode(tree.more(r)):null;
-      return el("tbody",{"data-bk-row":true},tr,rest?el("tr",{class:"bk-dv-trmore"},el("td",{colspan:span},rest)):null);};
+      const rest=tree.has(r)?openParts(r):[];
+      return el("tbody",{"data-bk-row":true},tr,rest.length?el("tr",{class:"bk-dv-trmore"},el("td",{colspan:span},...rest)):null);};
     return el("table",{},
       el("thead",{},el("tr",{},...cs.map(c=>el("th",{scope:"col","data-bk-col":tag?c.key:null,class:numeric(c.key)?"bk-num":null},c.label)))),
       ...(opens?gs.flatMap(g=>[g.name!==null?el("tbody",{class:"bk-grouprow"},head(g)):null,...g.rows.map(one)])
@@ -99,7 +104,7 @@ function draw(cap,o){
     if(roles.badge&&c.key===roles.badge){const t=R.rowTone(r,roles);
       return el("span",{class:"bk-dv-c"+(num?" "+num:"")},col(c.key,"bk-dv-b",...pills(R.partsOf(r[c.key]),t)),toneWords(t));}
     const first=lead1&&c.key===lead1.key,depth=first?(d>0?" bk-dv-d"+Math.min(d,8):"")+" bk-dv-first":"";
-    const words=first&&(roles.link||roles.icon)?[pic(r),...lead(r,[text(r[c.key])])]:[text(r[c.key])];
+    const words=c.key===cap.lead&&(roles.link||roles.icon)?[pic(r),...lead(r,valueOf(r,c.key))]:valueOf(r,c.key);
     return el("span",{class:"bk-dv-c"+(num?" "+num:"")+depth,"data-bk-col":nameOf(c.key)},first?null:sr(c.label+": "),...words);}
   const treeCells=(r,d)=>{newRow();return cols.map((c,i)=>treeCell(r,c,i,d));};
   const treeHead=()=>el("div",{class:"bk-dv-thead","aria-hidden":"true"},...cols.map(c=>el("span",{class:"bk-dv-c"+(numeric(c.key)?" bk-num":"")},c.label)));
@@ -118,6 +123,8 @@ function draw(cap,o){
      the groups of a query that groups stay (see treeBlocks). Nothing here decides which rows are whose children or what
      opens: the pipeline does, and the renderer draws the same. */
   const restNode=items=>items.length?el("dl",{class:"bk-dv-rest"},...items.flatMap(x=>[el("dt",{},x.label),el("dd",{class:"bk-dv-text"},x.text)])):null;
+  /* what a row shows when it opens, before its children: its other fields, then the questions asked of it */
+  const openParts=r=>[restNode(tree.more(r)),...ask.open(r).map(q=>o.ask(q,r))].filter(Boolean);
   const kidHead=g=>el("div",{class:"bk-dv-group",role:"heading","aria-level":"4"},g.label);
   /* A branch more than MAXD levels down is drawn flat: its rows, in order, one after another at that level. The page
      keeps every row, and a file whose list is thousands of levels deep (made by a generator gone wrong) does not take
@@ -130,10 +137,10 @@ function draw(cap,o){
      body) and holder(rows, d) (the element that holds child rows). */
   function node(V,r,d){
     if(!tree.has(r)) return V.plain(r,d);
-    const rest=restNode(tree.more(r)),gs=tree.groups.get(r)||[];
+    const gs=tree.groups.get(r)||[];
     if(d>=MAXD) return below(r,x=>V.plain(x,d));
-    const body=[rest,...gs.map(g=>g.label===null?V.holder(g.rows,d+1):el("div",{class:"bk-dv-kg"},kidHead(g),V.holder(g.rows,d+1)))];
-    return V.shell(r,V.sum(r,d),body.filter(Boolean),d);}
+    const body=[...openParts(r),...gs.map(g=>g.label===null?V.holder(g.rows,d+1):el("div",{class:"bk-dv-kg"},kidHead(g),V.holder(g.rows,d+1)))];
+    return V.shell(r,V.sum(r,d),body,d);}
   /* The rows a nested view draws at its top, in the blocks the renderer draws them in: one block holding the roots, or, when the
      query groups (a flat view whose rows open, never a truly nested one: the pipeline leaves `group:` out there), one block for
      each group, headed as a flat view's groups are, each group's rows nested as they are in the tree. */
@@ -143,12 +150,12 @@ function draw(cap,o){
   /* ---- list: one line per row, nested when the rows carry a parent or hold rows ---- */
   function listParts(r){
     newRow();
-    const t=R.rowTone(r,roles),badges=roles.badge?R.partsOf(r[roles.badge]):[],extras=cols.filter(c=>!roleKeys.has(c.key)&&text(r[c.key])!==""),
+    const t=R.rowTone(r,roles),badges=roles.badge?R.partsOf(r[roles.badge]):[],extras=cols.filter(c=>!roleKeys.has(c.key)&&holds(r,c.key)),
       val=R.rolePart(r,roles.value),lab=R.rolePart(r,roles.label),note=R.rolePart(r,roles.note);
     return [pic(r),
       badges.length?col(roles.badge,"bk-dv-b",...pills(badges,t)):null,
       lab!==""?col(roles.label,"bk-dv-t",...lead(r,[lab])):null,
-      extras.length?el("span",{class:"bk-dv-x"},...extras.map(c=>el("span",{title:c.label},sr(c.label+": "),col(c.key,null,text(r[c.key]))))):null,
+      extras.length?el("span",{class:"bk-dv-x"},...extras.map(c=>el("span",{title:c.label},sr(c.label+": "),col(c.key,null,...valueOf(r,c.key))))):null,
       val!==""?col(roles.value,"bk-dv-val"+(t&&!badges.length?" bk-tone-"+t:""),val):null,
       note!==""?col(roles.note,"bk-dv-n",note):null,
       toneWords(t)];}
@@ -182,13 +189,13 @@ function draw(cap,o){
   function cardParts(r){
     newRow();
     const lab=R.rolePart(r,roles.label),note=R.rolePart(r,roles.note),val=R.rolePart(r,roles.value),t=R.rowTone(r,roles),
-      badges=roles.badge?R.partsOf(r[roles.badge]):[],lines=cols.filter(c=>!roleKeys.has(c.key)&&text(r[c.key])!=="");
+      badges=roles.badge?R.partsOf(r[roles.badge]):[],lines=cols.filter(c=>!roleKeys.has(c.key)&&holds(r,c.key));
     return {t,kids:[pic(r),
       lab!==""?el("div",{class:"bk-dv-k","data-bk-col":nameOf(roles.label)},...lead(r,[lab])):null,
       note!==""?el("div",{class:"bk-dv-n","data-bk-col":nameOf(roles.note)},note):null,
       badges.length?col(roles.badge,"bk-dv-b",...pills(badges,t)):null,
       val!==""?col(roles.value,"bk-dv-v",val):null,
-      lines.length?el("dl",{},...lines.flatMap(c=>[el("dt",{},c.label),el("dd",{"data-bk-col":nameOf(c.key)},text(r[c.key]))])):null,
+      lines.length?el("dl",{},...lines.flatMap(c=>[el("dt",{},c.label),el("dd",{"data-bk-col":nameOf(c.key)},...valueOf(r,c.key))])):null,
       toneWords(t)]};}
   const cardCls=t=>"bk-dv-card"+(t?" bk-tone-"+t:"");
   const plainCard=r=>{const c=cardParts(r);return el("div",{class:cardCls(c.t),"data-bk-row":true},...c.kids);};

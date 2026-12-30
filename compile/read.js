@@ -35,13 +35,11 @@ function problemsOf(book,nav){
   const ofView=new Set(book.viewRemarks.map(v=>v.said)),inRow=new Map();
   for(const a of book.activities) for(const p of a.rowPages||[]) inRow.set("Line "+p.line+": a page line inside a row,",p.row);
   const inRowSaid=p=>[...inRow.keys()].some(k=>p.startsWith(k));
-  const loops=nav&&nav.loops||[],ofLoop=p=>loops.some(l=>p.startsWith("Line "+l.line+": the page \""));
   const out=[...book.problems.filter(p=>!ofView.has(p.replace(/^Line \d+: /,""))&&!ofView.has(p)&&!inRowSaid(p)),
-    ...book.unread.filter(u=>!ofView.has(u.why)).map(u=>"Line "+u.line+": "+u.why+"."),...(nav?nav.problems.filter(p=>!ofLoop(p)):[]),...themeProblems(book),...book.remarks];
+    ...book.unread.filter(u=>!ofView.has(u.why)).map(u=>"Line "+u.line+": "+u.why+"."),...(nav?nav.problems:[]),...themeProblems(book),...book.remarks];
   for(const v of book.viewRemarks){
-    if(v.kind==="kind") out.push("Line "+v.line+": this page does not know the kind \u201c"+v.name+"\u201d, so it is shown as a callout.");
+    if(v.kind==="kind"&&!v.plain) out.push("Line "+v.line+": this page does not know the kind \u201c"+v.name+"\u201d, so it is shown as a callout.");
     if(v.kind==="block"&&v.name!=="theme") out.push("Line "+v.line+": a \u201cbooklet "+v.name+"\u201d block is not one this page reads.");}
-  for(const l of loops) if(l.cut) out.push("Line "+l.line+": this page and the pages above it name each other as parents, so it is at the top.");
   for(const row of inRow.values()) if(row!==null) out.push("Line "+row+": the row opened here runs into a page line, so it was closed there.");
   for(const a of book.activities) for(const p of a.rowPages||[]) if(p.stray) out.push("Line "+p.stray+": a row is closed that was never opened, so its line was ignored.");
   if(!Object.prototype.hasOwnProperty.call(book.frontMatter,"lang")) out.push("The front matter has no `lang:`, so this page took the file to be in English.");
@@ -67,7 +65,7 @@ function parse(text,opts){
   const nav=E.buildNav(book,own);
   const files=DATA.files(opts&&opts.dir!=null?opts.dir:null,book.data);
   const design=D.design(book,nav,files.dataOf);
-  const problems=problemsOf(book,nav);
+  const problems=[...problemsOf(book,nav),...E.strayRecords(t).map(x=>"Line "+x.line+(x.where==="after"?": there is text after the records section. It is read as design.":": this stands in the records section and is no record, so it was not read."))];
   if(design.twice) return {...refused([(design.twice.line>0?"Line "+design.twice.line+": an":"An")+" activity with no id takes “"+design.twice.id+"” from its title, and that id is used twice. Give it an id of its own."]),problems};
   return {ok:true,refused:[],problems,lang:E.languageTag(book.frontMatter.lang||"")||"en",id:String(book.frontMatter.id||"").trim(),
     design,comments,dataFiles:files.list};}

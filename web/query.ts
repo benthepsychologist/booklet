@@ -147,8 +147,7 @@ export const chClip=(s: string,n: number)=>s.length>n?s.slice(0,n-1)+"…":s;
 export const CH_DASH=["","7 4","2 4","9 3 2 3","","4 2"];
 /* A view whose rows carry a parent is nested (0.19: list, table and cards). The tree is built in one pass over a
    Map keyed by the rows' ids (the first row with an id wins). A row whose parent is
-   empty or not among the rows is a top row; a cycle is cut at the first row met, which
-   is then drawn at the top. Children keep the file's order. `limit` counts top rows.
+   empty or not among the rows is a top row, and so is every row that is its own ancestor (a cycle). Children keep the file's order. `limit` counts top rows.
    `given` (optional): a Map from a row to the row it is nested in as data (a field that holds rows), which wins over the row's `parent`. */
 export function nestRows(rows: Row[],pk: string,limit?: number,given?: Map<Row,Row>){
   const idOf=(r: Row)=>cellText(r.id).trim(),byId=new Map<string,Row>();
@@ -157,7 +156,7 @@ export function nestRows(rows: Row[],pk: string,limit?: number,given?: Map<Row,R
   rows.forEach(r=>{const p=given&&given.has(r)?given.get(r):byId.get(cellText(r[pk]).trim());up.set(r,p&&p!==r?p:null);});
   const done=new Set<Row>();
   rows.forEach(r=>{const path=new Set<Row>();let x: Row|null|undefined=r;
-    while(x&&!done.has(x)){if(path.has(x)){up.set(x,null);break;}path.add(x);x=up.get(x);}
+    while(x&&!done.has(x)){if(path.has(x)){let y: Row|null|undefined=x;do{const n: Row|null|undefined=up.get(y);up.set(y,null);y=n;}while(y&&y!==x);break;}path.add(x);x=up.get(x);}
     path.forEach(y=>done.add(y));});
   const kids=new Map<Row,Row[]>(),roots: Row[]=[];
   rows.forEach(r=>{const p=up.get(r);if(p){const k=kids.get(p);if(k) k.push(r);else kids.set(p,[r]);}else roots.push(r);});
@@ -200,13 +199,24 @@ export function colsOf(as: string,set: RowSet,v: Query,roles: Roles,acts: Acts|n
   if(as==="table") return mk(fields||own);
   if(as==="list") return mk(fields||rest());
   if(as==="line") return mk(fields||(roles.value?[roles.value]:[]));
-  if(as==="cards") return mk(set.kind!=="entries"?(fields||rest()):fields?fields.filter(k=>(set.qs||[]).some(q=>q.id===k)):(set.qs||[]).map(q=>q.id));
+  if(as==="cards") return mk(set.kind!=="entries"?(fields?fields.filter(k=>k!=="id"&&k!==v.group):rest()):fields?fields.filter(k=>(set.qs||[]).some(q=>q.id===k)):(set.qs||[]).map(q=>q.id));
   return [];}
+
+/* The questions asked for each row of a data block (`each:` over it, SPEC.md section 5) in the query's activity, as they lie on its
+   rows. A question is asked of the rows that carry a field with its id, or of every row when none does; a field that holds child rows
+   is no question's. One that `fields:` names is drawn there (`placed`), any other in the open part of each row (`open`). */
+export interface Ask { id: string; label?: unknown }
+export function asksOf(set: RowSet,asks: readonly Ask[],fields: string[]|null|undefined){
+  const all=set.all||set.rows,held=(r: Row,k: string)=>(set.groupsOf?.get(r)||[]).some(g=>g.key===k);
+  const some=new Map(asks.map(q=>[q.id,all.some(r=>hasOwn(r,q.id))]));
+  const of=(r: Row,q: Ask)=>(some.get(q.id)?hasOwn(r,q.id):true)&&!held(r,q.id);
+  const placed=new Set(asks.filter(q=>(fields||[]).includes(q.id)).map(q=>q.id));
+  return {placed,qById:new Map(asks.map(q=>[q.id,q])),of,open:(r: Row)=>asks.filter(q=>!placed.has(q.id)&&of(r,q))};}
 
 /* What a query's view is drawn from: the view's kind, the rows in their groups, the roles and columns, and, where rows nest or
    open, the tree. Null when no row is left to draw. This is the page's pipeline as it stands before a reader has sorted,
    filtered or opened anything. */
-export function viewData(data: RowSet, v: Query, scope = "") {
+export function viewData(data: RowSet, v: Query, scope = "", asks: readonly Ask[] = []) {
   const set: RowSet = { ...data, scope };
   const as = v.as || (set.kind === "entries" ? "cards" : "table"), drawn = VIEW_DRAWS[as];
   let rows = set.rows, tree: ReturnType<typeof nestData> | null = null;
@@ -216,7 +226,8 @@ export function viewData(data: RowSet, v: Query, scope = "") {
   if (nests) { tree = nestData(set, pk, v.limit); rows = tree.rows; }
   else if (v.limit && drawn.includes("limit")) rows = set.kind === "entries" && (as === "bars" || as === "line") ? rows.slice(-v.limit) : rows.slice(0, v.limit);
   if (!rows.length) return null;
-  const roles = rolesOf({ ...set, rows }, v, as), cols = colsOf(as, set, v, roles, null);
+  const roles = rolesOf({ ...set, rows }, v, as),
+    ask = asksOf(set, drawn.includes("parent") ? asks : [], v.fields), cols = colsOf(as, set, v, roles, ask.qById.size ? ask : null);
   if (as === "table" && !(roles.badge && cols.some(c => c.key === roles.badge))) { roles.badge = null; roles.tone = null; }
   const gk = drawn.includes("group") && v.group && !nests ? v.group : null;
   /* what a row shows when it opens (SPEC.md section 6, "What opens"): every field of that row that plays no role, is not one of the
@@ -227,12 +238,12 @@ export function viewData(data: RowSet, v: Query, scope = "") {
     if (set.kind !== "data") return [];
     /* "does not hold child rows" is the row's own: a field that holds rows in one row is a plain value in a row whose value is not rows */
     const held = new Set((set.groupsOf?.get(r) || []).map(g => g.key));
-    const out: string[] = []; for (const k of new Set([...set.own, ...Object.keys(r)])) if (!lineKeys.has(k) && !skipKeys.has(k) && !held.has(k)) out.push(k);
+    const out: string[] = []; for (const k of new Set([...set.own, ...Object.keys(r)])) if (!lineKeys.has(k) && !skipKeys.has(k) && !held.has(k) && !ask.qById.has(k)) out.push(k);
     return out;
   };
   const moreOf = (r: Row) => openKeys(r).map(k => ({ key: k, label: set.lab(k), text: hasOwn(r, k) ? cellText(r[k]) : "" })).filter(f => f.text !== "");   /* an own read: a row without a field named constructor or toString has no such field */
   /* a flat row with more to show than its line opens too: it is drawn by the same tree, with no children */
-  if (!nests && drawn.includes("parent") && rows.some(r => moreOf(r).length)) { tree = nestData(set, pk, v.limit); rows = tree.rows; }
+  if (!nests && drawn.includes("parent") && rows.some(r => moreOf(r).length || ask.open(r).length)) { tree = nestData(set, pk, v.limit); rows = tree.rows; }
   let shape: { roots: Row[]; groups: Map<Row, { key: string | null; label: string | null; rows: Row[] }[]>; kids: Map<Row, Row[]>; more: (r: Row) => { key: string; label: string; text: string }[]; has: (r: Row) => boolean; open: () => boolean; keyOf: (r: Row) => string | undefined } | null = null;
   if (tree) {
     const groups = new Map<Row, { key: string | null; label: string | null; rows: Row[] }[]>();
@@ -244,12 +255,16 @@ export function viewData(data: RowSet, v: Query, scope = "") {
     /* `kids`: a row's children as one list */
     const kids = new Map<Row, Row[]>(); groups.forEach((gs, p) => kids.set(p, gs.flatMap(g => g.rows)));
     const keys = tree.keyOf;
-    shape = { roots: tree.roots, groups, kids, more: moreFor, has: r => groups.has(r) || moreFor(r).length > 0, open: () => false, keyOf: r => keys.get(r) };
+    shape = { roots: tree.roots, groups, kids, more: moreFor, has: r => groups.has(r) || moreFor(r).length > 0 || ask.open(r).length > 0, open: () => false, keyOf: r => keys.get(r) };
   }
   let groups: { name: string | null; rows: Row[] }[] = [{ name: null, rows }];
   if (gk) {
     groups = []; const at = new Map<string, { name: string | null; rows: Row[] }>();
     rows.forEach(r => { const n = cellText(r[gk]); let g = at.get(n); if (!g) { g = { name: n, rows: [] }; at.set(n, g); groups.push(g); } g.rows.push(r); });
   }
-  return { as, set, groups, roles, cols, tree: shape };
+  /* where a row's `link` and `icon` stand in a table: the column of the row's label (the field `label`, else the source's first), else
+     the first column that is not the badge */
+  const shown = (k: string | undefined) => k !== undefined && k !== roles.badge && lineKeys.has(k) ? k : null;
+  const lead = shown("label") ?? shown(set.first) ?? (cols.find(c => c.key !== roles.badge) || { key: null }).key;
+  return { as, set, groups, roles, cols, tree: shape, lead, ask };
 }

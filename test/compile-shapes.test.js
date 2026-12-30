@@ -7,6 +7,11 @@
 //   6. What a hint belongs to, and the words of tab and page lines.
 //   7. A page's id, and a page line in a row that is still open.
 //   8. The licence of a file that holds next to nothing.
+//   9. Views over a data block, and what is said where a view, a widget or a file cannot be drawn.
+//   10. The booklet's opening, notices, tabs, titles and links.
+//   11. Emphasis, pictures, embeds, and callouts of other kinds.
+//   12. Footnotes and the marks that name them.
+//   13. What stands in the records region and is no record.
 //
 // Effects: none
 // Run: npm run build && node test/compile-shapes.test.js
@@ -139,5 +144,62 @@ for(const [what,body] of [["a query",GONE],["a copy line","> [!copy|c of:nothing
 /* ---- 8. a file with no activity line is one activity, whatever it holds ---- */
 for(const [what,body] of [["a footnote","[^n]: a note"],["a page break","***"],["a data line","> [!data] Data"]]){
   const t=all(C.compile([{text:HEAD.replace("lang: en","lang: en\nlicense: CC-BY-4.0")+body+"\n",name:"s.booklet.md",dir:null}],{form:"site",engine:X}).results[0]);chk("a file that holds only "+what+" shows its licence (SPEC.md section 3)",count(t,/bk-about-h/g)>0&&/CC-BY-4\.0/.test(t));}
+
+/* ---- 9. views over a data block (SPEC.md section 7) ---- */
+const block=rows=>F+"booklet data\n"+JSON.stringify({rows})+"\n"+F+"\n^d\n",query=(q,rows,before)=>ACT+(before||"")+F+"booklet query\nfrom: d\n"+q+"\n"+F+"\n\n"+block(rows);
+const EACH="> [!choice|decision each:d] Your *call*\n- [ ] Yes\n- [ ] No\n\n";
+{const t=all(make(query("as: list\nlabel: title",[{id:1,title:"One",decision:"yes"},{id:2,title:"Two"}],EACH)));
+  chk("a question asked for each row is drawn in the row's open part, holding the answer the row carries, and only on rows that carry its field",
+    count(t,/<fieldset class="bk-q bk-q-choice"/g)===1&&/class="bk-dv-open">\s*<fieldset[\s\S]*? checked>/.test(t)&&/Your <em>call<\/em>/.test(t));}
+{const t=all(make(query("as: table\nfields: title, decision",[{id:1,title:"One"},{id:2,title:"Two"}],EACH)));
+  chk("a question asked for each row that fields: names is a column, headed by its words",/<th scope="col" data-bk-col="decision">Your call</.test(t)&&count(t,/<td data-bk-col="decision">[\s\S]*?Yes[\s\S]*?No/g)===2&&!/<fieldset/.test(t));}
+{const r=make(ACT+"> [!text|w each:d] ASKED\n\n"+block([{id:1}]));chk("a question asked for each row that no view draws is said in the report",r.rep.marked.some(m=>m.kind==="eachRow"&&/ASKED/.test(m.what)));}
+{const t=all(make(query("as: table\nfields: id, label",[{id:1,label:"Top\n\nBottom",link:"https://example.org"}])));
+  chk("a table's label column carries the row's link, and a value keeps its blank line",/data-bk-col="label"><a href="https:\/\/example\.org"[^>]*>Top\n\nBottom</.test(t),t.match(/<td data-bk-col="label">[\s\S]{0,120}/)?.[0]);}
+{const t=all(make(query("as: list",[{id:"a",parent:"b",label:"AA"},{id:"b",parent:"a",label:"BB"},{id:"c",parent:"b",label:"CC"}])));
+  chk("every row of a cycle is drawn once, at the top",/<ul class="bk-dv-list bk-dv-tree">\s*<li class="bk-dv-row"[^>]*><span[^>]*>AA<[\s\S]*<li class="bk-dv-node">[\s\S]*BB<[\s\S]*CC</.test(t)&&count(t,/>AA</g)===1&&count(t,/>BB</g)===1);}
+{const t=all(make(query("as: cards\ngroup: kind\nfields: id, kind, x",[{id:"a",kind:"k",label:"A",x:"1"}])));chk("a card never has its id or its group as a line",/<dt>x</.test(t)&&!/<dt>(id|kind)</.test(t));}
+{const t=all(make(ACT+"> [!widget|w] Try *it*\n> ![[#^z]]\n\n"+F+'booklet widget\n{"engine":"nope","copy":{}}\n'+F+"\n^z\n"));chk("a widget of an unknown engine shows its title and says so",/Try <em>it<\/em>/.test(t)&&/cannot draw a widget of the engine “nope”/.test(t));}
+{const t=all(make("> [!activity|k repeat] K\n\n> [!text|t] T\n\n"+F+"booklet query\nfrom: k\n"+F+"\n"));chk("a query over kept entries with no empty: says there is nothing to show",/<p class="bk-hint">Nothing to show here\.</.test(t));}
+{const t=all(make(ACT+F+"booklet query\nfrom: d\n"+F+"\n\n"+F+"booklet data x.json\n"+F+"\n^d\n"));chk("a data file that cannot be read is named where its rows would be, with the reason",/<p class="bk-hint">The data file “x\.json” could not be read\. The page was built with no folder/.test(t));}
+
+/* ---- 10. the booklet's opening, notices, tabs and links ---- */
+{const r=make("Opens here.[^n] See [[#Deep]]. Broken.[^zz]\n\n"+inModule(ACT+"## Deep\n\nCited.[^k]\n\n[^k]: Kay\n")+"\n[^n]: Note *en*\n"),t=all(r);
+  chk("the opening numbers its own footnotes from 1 and lists them apart from the module's (SPEC.md section 3)",
+    count(t,/class="bk-notes-h">/g)===2&&/Opens here\.<sup[^>]*><a[^>]*>1<\/a>/.test(t)&&/Cited\.<sup[^>]*><a[^>]*>1<\/a>/.test(t)&&/Note \*en\*/.test(t)&&/\[\?zz\]/.test(t));
+  const ids=[...t.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]);chk("…every id on the page is its own, and each link to a note finds it",new Set(ids).size===ids.length&&[...t.matchAll(/href="#([^"]+)"/g)].every(m=>ids.includes(m[1])));
+  chk("a link in the opening reaches a heading of a module",/<a class="bk-link" href="#deep">Deep</.test(t));}
+{const t=all(make(inModule("> [!notice]\n> license: CC-BY-4.0\n\n> [!activity|a] A\n> *Do* it <!-- PRIVATE -->\n\nW.\n\n> [!activity|bee]\n\nX.")));
+  chk("a module's notice is a closed fold at the end of its part of the contents page",/<details class="bk-about">\s*<summary[^>]*>About this module<[\s\S]*?CC-BY-4\.0[\s\S]*?<\/details>\s*<\/section>/.test(t));
+  chk("a card's status line is drawn with its Markdown, and never its comment",/bk-card-status"><em>Do<\/em> it/.test(t)&&!/PRIVATE/.test(t));
+  chk("an activity line with no title has its id for one",/class="bk-card-title"[^>]*>bee</.test(t));}
+{const r=make(ACT+"> [!tab] Plan\n\nOne.\n\n> [!tab] Plan\n\nTwo.\n");chk("two tabs of one id are both drawn and reported",/id="plan"/.test(all(r))&&/id="plan-2"/.test(all(r))&&/the tab id "plan" is used twice/.test(r.rep.problems.join("\n")));}
+{const t=all(make(ACT+"[Week two](week-2.booklet.md)\n"));chk("a link to a booklet that is not here says so",/Week two<span class="bk-away-n"> \(not in this booklet\)/.test(t));}
+{const t=all(make(ACT+"See [[#Rain]].\n\n## 🌧 Rain\n\nWet.\n"));chk("a link finds a title without its leading emoji",/<a class="bk-link" href="#[^"]*rain"/.test(t),t.match(/See[\s\S]{0,90}/)?.[0]);}
+
+/* ---- 11. Markdown ---- */
+for(const [md,html] of [["***both***","<em><strong>both</strong></em>"],["*a **b** c*","<em>a <strong>b</strong> c</em>"],["_a __b__ c_","<em>a <strong>b</strong> c</em>"],["**x*y*z**","<strong>x<em>y</em>z</strong>"],
+  ["2 * 3 * 4 a_b_c","2 * 3 * 4 a_b_c"],["**open","**open"],["\\*no\\* `*c*`","*no* <code>*c*</code>"]])
+  chk("emphasis: "+md,all(make(ACT+"S "+md+" E\n")).includes("S "+html+" E"));
+{const r=make(ACT+'[![Alt](https://example.org/a.png)](https://example.org/p) ![Talk](https://v.example.org/watch) ![x](https://example.org/b.png "Its title")\n\n![[#^nope]]\n'),t=all(r);
+  chk("a picture in a link is inside that link, with no link inside a link",/<a href="https:\/\/example\.org\/p"[^>]*>[\s\S]*?Alt[\s\S]*?<\/a>/.test(t)&&!/<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<a\b/.test(t));
+  chk("a web address with no extension written as a picture is a link",/<a href="https:\/\/v\.example\.org\/watch"[^>]*>Talk</.test(t));
+  chk("a picture's title is its caption",/<span class="bk-caption">Its title</.test(t));
+  chk("an embed of a block that is not there draws nothing and is reported",!/nope\]\]<|!\[\[/.test(t.replace(/<!--[\s\S]*?-->/g,""))&&r.rep.marked.some(m=>m.kind==="figure"));}
+{const r=make(ACT+"> [!zzz] Own kind\n> Body.\n");chk("a callout of the author's own kind is a plain callout, and nothing is reported",/Own kind/.test(all(r))&&r.rep.problems.length===0,r.rep.problems.join("|"));}
+{const r=make(ACT+"> [!note] N\n> before\n> > [!tab|t] TABLINE\n>\n> after\n");chk("a line of structure inside a callout is ignored and reported",/before/.test(all(r))&&/after/.test(all(r))&&!/TABLINE/.test(all(r))&&/a tab line cannot go inside a callout/.test(r.rep.problems.join("\n")));}
+
+/* ---- 12. footnotes ---- */
+{const t=all(make(ACT+'A[^1] b[^2] c[^3] d[^4]\n\n> [!note] N\n> text\n> [^4]: *Four*, ed, p. 12: "q4"\n\n[^1]: *One*, art. 14: "q1"\n[^2]: *Two*, pp. 12–14: "q2"\n[^3]: plain\n'));
+  chk("a footnote defined in a callout is a footnote, and no text of the callout",/<li [\s\S]*Four/.test(t)&&!/\[\^4\]/.test(t));
+  chk("a place in a source is as written; a page by its number is said in the page's language",/art\. 14/.test(t)&&/pp\. 12–14/.test(t)&&/Page 12\b/.test(t),t.match(/bk-notes-list[\s\S]*/)?.[0].slice(0,900));}
+{const t=all(make(ACT+"> [!choice|c] Title[^1]\n> Help[^1]\n- [ ] Opt[^1]\n\n[^1]: n\n"));
+  chk("a mark in help and in an option is its number (no link in an option), and one in a title is left out",/bk-q-help">Help<sup/.test(t)&&/<label[^>]*>Opt<sup[^>]*>1<\/sup><\/label>/.test(t)&&/bk-q-ask"[^>]*>Title</.test(t));}
+{const t=all(make(ACT+"> [!matrix|m] How\n- one\n- two\n\n1. Never\n2. Always\n"));
+  chk("a matrix carries its anchors beside each choice too, for a narrow column",count(t,/<span class="bk-mx-a" hidden> (?:Never|Always)<\/span>/g)===4&&/class="bk-mx bk-mx-s"/.test(t));}
+
+/* ---- 13. the records region ---- */
+{const r=make(ACT+'Words.\n\n%%\n> [!records]\n\nSTRAYWORDS\n\n'+F+'booklet answers\n{"a":"ANSWERWORDS"}\n'+F+"\n%%\n\nAfter it.\n"),t=all(r)+C.reportText({results:[r]});
+  chk("text in the records section, and after it, is reported by its line and never quoted (SPEC.md section 8)",/Line \d+: this stands in the records section and is no record/.test(r.rep.problems.join("\n"))&&/there is text after the records section/.test(r.rep.problems.join("\n"))&&!/STRAYWORDS|ANSWERWORDS/.test(t)&&/After it\./.test(t));}
 
 console.log(fails?"\n"+fails+" FAILURES":"\ncompile shapes passed");process.exit(fails?1:0);

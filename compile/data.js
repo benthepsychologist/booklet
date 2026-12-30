@@ -42,13 +42,13 @@ function reader(dir,maxBytes){
   return rel=>{
     if(cache.has(rel)) return cache.get(rel);
     const got=(()=>{
-      if(dir==null) return {ok:false,why:"no folder was given for the booklet, so no file beside it is read"};
-      if(!root) return {ok:false,why:"the booklet's folder could not be read"};
-      let real;try{real=fs.realpathSync(path.join(root,rel));}catch(e){return {ok:false,why:"no such file beside the booklet"};}
-      if(!real.startsWith(root+path.sep)) return {ok:false,why:"the path leads outside the booklet's folder"};
-      let size;try{const s=fs.statSync(real);if(!s.isFile()) return {ok:false,why:"not a file"};size=s.size;}catch(e){return {ok:false,why:"no such file"};}
-      if(size>maxBytes) return {ok:false,why:"larger than "+maxBytes+" bytes"};
-      try{return {ok:true,json:JSON.parse(fs.readFileSync(real,"utf8").replace(/^﻿/,""))};}catch(e){return {ok:false,why:"not JSON"};}})();
+      if(dir==null) return {ok:false,why:"no folder was given for the booklet, so no file beside it is read",code:"closed"};
+      if(!root) return {ok:false,why:"the booklet's folder could not be read",code:"closed"};
+      let real;try{real=fs.realpathSync(path.join(root,rel));}catch(e){return {ok:false,why:"no such file beside the booklet",code:"missing"};}
+      if(!real.startsWith(root+path.sep)) return {ok:false,why:"the path leads outside the booklet's folder",code:"name"};
+      let size;try{const s=fs.statSync(real);if(!s.isFile()) return {ok:false,why:"not a file",code:"missing"};size=s.size;}catch(e){return {ok:false,why:"no such file",code:"missing"};}
+      if(size>maxBytes) return {ok:false,why:"larger than "+maxBytes+" bytes",code:"big"};
+      try{return {ok:true,json:JSON.parse(fs.readFileSync(real,"utf8").replace(/^﻿/,""))};}catch(e){return {ok:false,why:"not JSON",code:"json"};}})();
     cache.set(rel,got);
     return got;};}
 
@@ -61,18 +61,18 @@ function files(dir,blocks){
     if(!b.file) continue;
     const src=b.file.name,key=b.file.path,rec={src,key,id:b.id,ok:false};
     const rel=fileName(src);
-    if(!rel) rec.why="the name is not one the renderer reads: letters, digits, _ . / and -, at most "+NAME_MAX+" characters, no part starting with a dot, ending .json";
+    if(!rel) rec.code="name",rec.why="the name is not one the renderer reads: letters, digits, _ . / and -, at most "+NAME_MAX+" characters, no part starting with a dot, ending .json";
     else{
       const f=read(rel);
-      if(!f.ok) rec.why=f.why;
-      else if(!E.dataKeyPathOk(key)) rec.why="the key path “"+key+"” is not keys of letters, digits, _ and - joined by dots";
+      if(!f.ok){rec.why=f.why;rec.code=f.code;}
+      else if(!E.dataKeyPathOk(key)) rec.code="path",rec.why="the key path “"+key+"” is not keys of letters, digits, _ and - joined by dots";
       else{
         const found=E.dataRead(b.file,f.json),got=E.dataMerge(found,{fields:b.fields,edits:b.edits,idFormat:b.idFormat,idPattern:b.idPattern});
-        if("note" in got) rec.why=found.nopath?"nothing at “"+key+"” in it":found.bad?"what it finds there "+found.bad:got.note;
+        if("note" in got) rec.code=found.nopath?"path":"rows",rec.why=found.nopath?"nothing at “"+key+"” in it":found.bad?"what it finds there "+found.bad:got.note;
         else{
           /* a list nested past what the serializer holds is a block with no rows */
           try{JSON.stringify(got.data.rows);rec.ok=true;rec.rows=got.data.rows.length;merged.set(b,got.data);}
-          catch(e){rec.why="it is nested too deeply to be written into the booklet";}}}}
+          catch(e){rec.code="rows";rec.why="it is nested too deeply to be written into the booklet";}}}}
     list.push(rec);}
   const dataOf=b=>{const d=merged.get(b)||b;
     return {rows:d.rows,fields:d.fields||undefined,edits:d.edits,...(b.file&&!merged.has(b)?{file:{name:b.file.name,path:b.file.path}}:{}),id:b.id,mod:b.module};};

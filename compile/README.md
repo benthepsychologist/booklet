@@ -200,7 +200,7 @@ it settles nothing itself. In the markup:
 - **A page line the format ignores** is drawn as the SPEC says, and the report's problem list says so in the renderer's words: a page
   line in an activity's opening (before the first tab line of an activity with tabs) is not a page and its words stay in the
   opening; one outside every activity is dropped; of two pages with one id both are drawn and the second is numbered; a page
-  with a missing parent, a page that is its own ancestor and the page where a cycle is cut are drawn at the top of their tab.
+  with a missing parent and every page that is its own ancestor (a cycle) are drawn at the top of their tab.
 - **A link by a page's words** (`[[#Spring tides]]`, `[Spring tides](#spring-tides)`) reaches the page's heading, in the same page
   or, in a booklet of many pages, on the activity's page, as a link by a heading's words does; nothing is reported for it.
 - **The front matter's `description:`** (format 0.17) is the description of the booklet's own page, the one page or the contents
@@ -366,7 +366,9 @@ own `--bk-font-text` and `--bk-font-head` never loads them.
   order, each under its title (a booklet of two or more shown activities draws them on pages of their own, above);
 - an activity's tabs one after another, each under its name, and its pages run on with a quiet divider (a named page is a titled section, above);
 - rows, callouts of every kind in their own colour and icon, groups, and folds as `<details>` that open with no script;
-- footnotes and citations as numbered marks, with the notes at the page's foot (source, edition, page, quote, verified);
+- footnotes and citations as numbered marks, with the notes at the page's foot (source, edition, page, quote, verified). The
+  booklet's opening numbers its own from 1 and has a list of its own. A mark in a title is left out, and one in an option is its
+  number with no link, since pressing an option picks it;
 - formulas as MathML, made at build time by the Temml copy in `web/lib/`, so the browser draws them itself;
 - images (below), each written with the width and height read from its file; diagrams and the body map's figure, drawn
   at build time as inline SVG (below); tables, code, quotes, highlights, and links to headings on the same page;
@@ -375,11 +377,16 @@ own `--bk-font-text` and `--bk-font-head` never loads them.
   The ids the page fixes for itself start with `bk-` (`bk-top`, `bk-toc-h`, `bk-notes-h`, `bk-note-1`), and a heading
   whose own id would take one is given the next free name, with every link and `aria-labelledby` following it. Temml's
   `\label` ids and `\ref` / `\eqref` links take the `bk-tml-` prefix the same way;
-- a module's notice (licence, copyright, source, version) at the foot, in a plain box (not a `<footer>`, so a host's
-  own footer styles do not reach it);
+- a module's notice (licence, copyright, source, version), a fold that starts closed: at the end of the module's part of a
+  contents page, else at the page's foot (in no `<footer>`, so a host's own footer styles do not reach it). An activity's own page
+  carries its module's notice too, since a reader may land there from a search;
+- an image's title under it, as its caption;
 - pick-one and pick-any questions as a quiz (below); every other kind of question read-only: it shows what it asks and
   offers (a scale's anchors, a matrix's items) with nothing to press, and the build report lists it under "Read-only
-  here"; a question's hint and solution are folds;
+  here"; a question's hint and solution are folds. A matrix is a grid where its column has the room, and in a narrower one each
+  item with the anchors under it;
+- a question asked for each row of a data block, in the row's open part or, when `fields:` names it, as a column, a list's extra
+  or a card's line, with the answer the row itself carries;
 - both widget engines: the grid by its axes and cells, in their colour names, with its items; the body map by its places,
   figure by figure, with the author's figure drawn above them. Each word can be pressed (below), unless the widget line says `readonly`.
 - a query over a data block, as the view it asks for: a table, a list (nested when the rows name their parents), cards or
@@ -390,17 +397,19 @@ own `--bk-font-text` and `--bk-font-head` never loads them.
 list. These are:
 
 - a query over kept entries or answers, which the compiler never reads (it is drawn empty: its `empty:` line if the
-  author wrote one, and nothing otherwise, and a `summary: on` query never has rows);
+  author wrote one, else a line saying there is nothing to show);
 - a diagram the compiler could not draw (no browser, or the drawing was refused): shown as its mermaid source in a code
   block, with the reason in the comment and the report line;
 - a body map's figure that failed the build-time check: its places are still listed, and the comment and the report line
   say what the check refused;
-- a link to a booklet that is not compiled in the same run (drawn as its words; one that is, links to its page by its
-  title);
+- a link to a booklet that is not compiled in the same run (drawn as its words and that it is not in this booklet; one that is,
+  links to its page by its title);
 - a question asked for each pick in another (`each:`): the reference renderer does not draw it either, and a page keeps no
-  picks to draw it from;
-- an unknown callout kind (drawn as a note, with the renderer's line saying the kind is not known; a callout of a kind
-  the page has no look for takes the note's look folded or not), a widget engine the compiler does not draw, a widget
+  picks to draw it from; and a question asked for each row that no view in its activity draws;
+- an embed of a block that its module does not hold (nothing is drawn);
+- an unknown callout kind that has an id or a setting after its bar (drawn as a note, with the renderer's line saying the kind is
+  not known; one with neither is the author's own kind of callout, drawn as a note and not marked), a widget engine the compiler
+  does not draw (its title is drawn, and a line saying so), a widget
   that is missing, a broken citation mark;
 - an image that is not drawn: its alt text and address are shown in its place.
 
@@ -415,9 +424,9 @@ inside fenced code is code, and is drawn; one inside inline code (`` `%%` ``) is
 the engine finds comments by the lines of fenced code and has no inline-code reading of its own.
 
 **Never read: the records region.** The compiler is handed the booklet's design and nothing else. It has the engine
-read the file with the records region taken out first (`parseBooklet(text, {answers: false, asPage: true})`; `asPage` reads a question in a module's opening, a
-`listen` line and a line of hyphens as `booklet.html` does), and takes the design and
-every problem it reports from that reading. So no answer, kept entry, draft or sync note can reach a page, its head, its front matter or the report, and the
+read the file with the records region taken out first (`parseBooklet(text, {answers: false})`), and takes the design and
+every problem it reports from that reading. What stands in the region and is no record, and any text after it, is reported by its
+line number and never quoted. So no answer, kept entry, draft or sync note can reach a page, its head, its front matter or the report, and the
 report cannot even say whether the file keeps any. A source file that keeps records is not for a public site; publish
 the compiled page, not the file.
 
@@ -505,7 +514,8 @@ not be is left out, the base theme's own is used, and the build report says whic
 compiler turns the rest into attributes and nothing more: `data-bk-base` (the base theme the booklet names, or Paper), one
 `style` attribute of `--bk-*` variables the stylesheet reads, each set to a `#rrggbb` the compiler has checked again, a
 length, a number or a `var()` of its own, `font:` and `density:` as the renderer's own two tables (kept equal to them by
-`test/compile-views.test.js`), and `style: briefing` as its corners. They go on the `<article>` and, on a standalone page,
+`test/compile-views.test.js`), and `style:` as its corners and `data-bk-style`, which gives `briefing` its solid tiles and
+its pictures and figures first. They go on the `<article>` and, on a standalone page,
 on the `<body class="bk-page">` too, so the paper under the article is the booklet's. A theme cannot write a declaration
 of its own, load anything or leave the article's box. A page whose theme names a base or a colour keeps that base whatever the device's
 colour scheme says; a page with no theme, or one that sets only a face, spacing or corners, follows the device.
@@ -516,7 +526,7 @@ sideways in its own box and never the page. The renderer draws at the page's wid
 A drawing with a number in it that no picture can use (1e300, or a scale that is not finite) is not drawn at all: its numbers
 table stays. A bar for such a number is left out and its row, value and table stay.
 
-Not done, and said here so nobody looks for it: `style: briefing`'s solid tiles and spot drawings (a compiled page draws no
+Not done, and said here so nobody looks for it: `style: briefing`'s spot drawings (a compiled page draws no
 pictures of its own); a query has no sort key, so rows stand in the order the file wrote them, and a reader's sorting
 belongs to the optional script. **A host whose Content-Security-Policy refuses inline styles** shows a themed page with the
 stylesheet's own look (the page reads the same, in the booklet's default colours): the theme is a `style` attribute, and a

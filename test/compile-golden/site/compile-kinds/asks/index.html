@@ -2,7 +2,7 @@
 title: "Every question kind"
 weight: 3
 ---
-<!-- booklet compile 0.4.0 · from compile-kinds.booklet.md · sha256:7c2cf88878fa687e12681974a2d491bdd2cd4ca037022195357ab88889535db0 -->
+<!-- booklet compile 0.4.0 · from compile-kinds.booklet.md · sha256:ea28ad5178107fb90bdaa870eb8bb20bdfb34863aceaa7ef81f238a320d447f5 -->
 <article class="booklet" lang="en">
   <p class="bk-crumb"><a href="../">A kite workshop</a></p>
   <fieldset class="bk-q bk-q-text" data-bk-kind="text" aria-labelledby="bk-compile-kinds-asks-q1-ask">
@@ -58,31 +58,33 @@ weight: 3
   </fieldset>
   <fieldset class="bk-q bk-q-matrix" data-bk-kind="matrix" aria-labelledby="bk-compile-kinds-asks-q8-ask">
     <p class="bk-q-ask" id="bk-compile-kinds-asks-q8-ask">How did each wind feel?</p>
-    <div class="bk-table">
-      <table class="bk-matrix">
-        <thead>
-          <tr>
-            <td></td>
-            <th scope="col">Too little</th>
-            <th scope="col">Right</th>
-            <th scope="col">Too much</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row">A light breeze</th>
-            <td aria-hidden="true">○</td>
-            <td aria-hidden="true">○</td>
-            <td aria-hidden="true">○</td>
-          </tr>
-          <tr>
-            <th scope="row">A strong gust</th>
-            <td aria-hidden="true">○</td>
-            <td aria-hidden="true">○</td>
-            <td aria-hidden="true">○</td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="bk-mx bk-mx-m">
+      <div class="bk-table">
+        <table class="bk-matrix">
+          <thead>
+            <tr>
+              <td></td>
+              <th scope="col">Too little</th>
+              <th scope="col">Right</th>
+              <th scope="col">Too much</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">A light breeze</th>
+              <td aria-hidden="true">○<span class="bk-mx-a" hidden> Too little</span></td>
+              <td aria-hidden="true">○<span class="bk-mx-a" hidden> Right</span></td>
+              <td aria-hidden="true">○<span class="bk-mx-a" hidden> Too much</span></td>
+            </tr>
+            <tr>
+              <th scope="row">A strong gust</th>
+              <td aria-hidden="true">○<span class="bk-mx-a" hidden> Too little</span></td>
+              <td aria-hidden="true">○<span class="bk-mx-a" hidden> Right</span></td>
+              <td aria-hidden="true">○<span class="bk-mx-a" hidden> Too much</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </fieldset>
   <aside class="bk-callout bk-plain" role="note">
@@ -192,8 +194,8 @@ weight: 3
     </div>
   </fieldset>
   <div class="bk-foot">
-    <section class="bk-about">
-      <p class="bk-about-h">About this module</p>
+    <details class="bk-about">
+      <summary class="bk-about-h">About this module</summary>
       <dl>
         <div>
           <dt>Licence</dt>
@@ -212,7 +214,7 @@ weight: 3
           <dd>0.1</dd>
         </div>
       </dl>
-    </section>
+    </details>
   </div>
   <nav class="bk-pager" aria-label="Contents"><a class="bk-prev" rel="prev" href="../looks/" aria-label="Back: Every callout look">← Every callout look</a><a class="bk-up" href="../">Contents</a><a class="bk-next" rel="next" href="../left-off/" aria-label="Next: What the compiler leaves off">What the compiler leaves off →</a></nav>
 </article>

@@ -18,7 +18,7 @@ export const tx=<F>(v: unknown,fallback: F)=>typeof v==="string"?v:fallback;
    paragraph the same way, and draws it). Read as text with no page: the reader makes text (TEXT_EL), not elements. */
 /* what a caller may draw itself; each hook's null is "draw it as written" */
 export interface MdOptions {
-  image?: (alt: string,src: string)=>unknown; mark?: (id: string)=>unknown; embed?: (target: string)=>unknown;
+  image?: (alt: string,src: string,title?: string)=>unknown; mark?: (id: string)=>unknown; embed?: (target: string)=>unknown;
   link?: (target: string,label?: string)=>unknown; moduleLink?: (target: string,kids: unknown)=>unknown;
   anchor?: (slug: string,kids: unknown)=>unknown; math?: (tex: string,display: boolean)=>unknown;
   fence?: (lang: string,code: string)=>unknown; flat?: boolean; idPrefix?: string;
@@ -80,9 +80,9 @@ export const mkLink=(label: unknown,url: string,title: string|undefined,ctx: Ctx
    address as plain text beneath, so a reader can see what was meant. Nothing is requested for any other address, and a
    typed or file-written address of any kind (remote, //host, data:, or a relative path in a booklet not opened from the
    store or the folder) is treated alike. The address is shown, never used. */
-export const mkImg=(alt: string,src: string,ctx?: Ctx): unknown=>{
+export const mkImg=(alt: string,src: string,ctx?: Ctx,title?: string): unknown=>{
   /* a caller that draws the image, or wants only text in its place (a card's blurb), says so here */
-  if(ctx&&ctx.opts&&typeof ctx.opts.image==="function"){const n=ctx.opts.image(alt,src);if(n!=null) return n;}
+  if(ctx&&ctx.opts&&typeof ctx.opts.image==="function"){const n=ctx.opts.image(alt,src,title);if(n!=null) return n;}
   const a=String(src==null?"":src).replace(CTRL,""),shown=a.length>160?a.slice(0,160)+"\u2026":a;
   const E=(ctx&&ctx.el)||el;
   return E("span",{class:"imgbox"},
@@ -105,15 +105,12 @@ export const INLINE_RE=new RegExp(
   "|!\\[(?<imgalt>[^\\]]*)\\]\\((?<imgurl><[^>]*>|(?:[^()\\s]|\\([^()\\s]*\\))*)(?:\\s+\"(?<imgtitle>[^\"]*)\"|\\s+'(?<imgtitle2>[^']*)')?\\)"+
   "|\\[\\[(?<wikitarget>[^\\]|]+)(?:\\|(?<wikilabel>[^\\]]+))?\\]\\]"+
   "|\\[\\^(?<footref>[^\\]\\s]+)\\]"+
-  "|\\[(?<linklabel>[^\\]]*)\\]\\((?<linkurl><[^>]*>|(?:[^()\\s]|\\([^()\\s]*\\))*)(?:\\s+\"(?<linktitle>[^\"]*)\"|\\s+'(?<linktitle2>[^']*)')?\\)"+
-  "|\\[(?<linkreflabel>[^\\]]*)\\]\\[(?<linkrefid>[^\\]]*)\\]"+
-  "|\\[(?<shortlabel>[^\\]]+)\\]"+
+  "|\\[(?<linklabel>(?:\\\\[\\s\\S]|\\[[^\\[\\]]*\\]|[^\\[\\]\\\\])*)\\]\\((?<linkurl><[^>]*>|(?:[^()\\s]|\\([^()\\s]*\\))*)(?:\\s+\"(?<linktitle>[^\"]*)\"|\\s+'(?<linktitle2>[^']*)')?\\)"+
+  "|\\[(?<linkreflabel>(?:\\\\[\\s\\S]|\\[[^\\[\\]]*\\]|[^\\[\\]\\\\])*)\\]\\[(?<linkrefid>[^\\]]*)\\]"+
+  "|\\[(?<shortlabel>[^\\[\\]]+)\\]"+
   "|<(?<autourl>https?:\\/\\/[^\\s<>]+|mailto:[^\\s<>]+)>"+
   "|(?<bareurl>https?:\\/\\/[^\\s<>\\)\\]]+)"+
-  "|\\*\\*(?<strongstar>[\\s\\S]+?)\\*\\*"+
-  "|(?<![A-Za-z0-9_])__(?<strongunder>[^\\s][\\s\\S]*?[^\\s]|[^\\s])__(?![A-Za-z0-9_])"+
-  "|\\*(?<emstar>[^\\s*][\\s\\S]*?)\\*"+
-  "|(?<![A-Za-z0-9_])_(?<emunder>[^\\s_][\\s\\S]*?)_(?![A-Za-z0-9_])"+
+  "|(?<run>\\*+|_+)"+
   "|~~(?<strike>[\\s\\S]+?)~~"+
   "|==(?<mark>[\\s\\S]+?)=="
   ,"g");
@@ -124,7 +121,7 @@ export function renderInline(src: string,ctx: Ctx): unknown[]{
   // an outer and inner call would let the inner call's exhaustion reset it
   // to 0 under the outer loop's feet, matching the same span forever.
   const re=new RegExp(INLINE_RE.source,"g"),E=ctx.el||el;
-  const out: unknown[]=[];let last=0;let m: RegExpExecArray|null;
+  const out: unknown[]=[];let last=0,runs=false;let m: RegExpExecArray|null;
   while((m=re.exec(src))){
     if(m.index>last) out.push(src.slice(last,m.index));
     const g=m.groups||{};
@@ -137,9 +134,9 @@ export function renderInline(src: string,ctx: Ctx): unknown[]{
       if(typeof ctx.opts.embed==="function") n=ctx.opts.embed(t);
       out.push(n!=null?n:("![["+t+"]]"));}
     else if(g.imgreflabel!==undefined){const ref=resolveRef(ctx,g.imgrefid||g.imgreflabel);
-      out.push(ref?mkImg(g.imgreflabel,ref.url,ctx):("![" +g.imgreflabel+"]["+g.imgrefid+"]"));}
+      out.push(ref?mkImg(g.imgreflabel,ref.url,ctx,ref.title):("![" +g.imgreflabel+"]["+g.imgrefid+"]"));}
     else if(g.imgalt!==undefined){const u=(g.imgurl||"").replace(/^<|>$/g,"");
-      out.push(mkImg(g.imgalt,u,ctx));}
+      out.push(mkImg(g.imgalt,u,ctx,g.imgtitle!==undefined?g.imgtitle:g.imgtitle2));}
     else if(g.wikitarget!==undefined){const t=g.wikitarget.trim();const lb=g.wikilabel!==undefined?g.wikilabel.trim():undefined;let n=null;
       if(typeof ctx.opts.link==="function"){try{n=ctx.opts.link(t,lb);}catch(e){n=null;}}
       out.push(n!=null?n:(lb!==undefined?"[["+t+"|"+lb+"]]":"[["+t+"]]"));}
@@ -157,17 +154,42 @@ export function renderInline(src: string,ctx: Ctx): unknown[]{
     else if(g.bareurl!==undefined){const raw=g.bareurl;const trimmed=raw.replace(/[.,;:!?]+$/,"");
       if(trimmed.length<raw.length) re.lastIndex=m.index+trimmed.length;
       out.push(mkLink([trimmed],trimmed,undefined,ctx));}
-    else if(g.strongstar!==undefined) out.push(E("strong",{},...renderInline(g.strongstar,ctx)));
-    else if(g.strongunder!==undefined) out.push(E("strong",{},...renderInline(g.strongunder,ctx)));
-    else if(g.emstar!==undefined) out.push(E("em",{},...renderInline(g.emstar,ctx)));
-    else if(g.emunder!==undefined) out.push(E("em",{},...renderInline(g.emunder,ctx)));
+    else if(g.run!==undefined){const r=new Run(g.run,src[m.index-1]||" ",src[re.lastIndex]||" ");runs=runs||r.closes;out.push(r);}
     else if(g.strike!==undefined) out.push(E("del",{},...renderInline(g.strike,ctx)));
     else if(g.mark!==undefined) out.push(E("mark",{},...renderInline(g.mark,ctx)));
     last=re.lastIndex;
   }
   if(last<src.length) out.push(src.slice(last));
-  return out;
+  if(runs) emphasis(out,E);
+  return asWords(out);
 }
+/* ---- emphasis ----
+   A run of `*` or `_` opens emphasis when words follow it and closes it when words come before it; `_` does neither inside a word.
+   Each closing run is paired with the nearest run before it that can open, two marks at a time where both have two (strong), else one
+   (emphasis), so one may stand inside the other and `***both***` is both. A mark left over is itself. */
+class Run{ch: string;n: number;whole: number;opens: boolean;closes: boolean;
+  constructor(run: string,before: string,after: string){this.ch=run[0]!;this.n=this.whole=run.length;
+    const inWord=(c: string)=>this.ch==="_"&&/[A-Za-z0-9]/.test(c);
+    this.opens=!/\s/.test(after)&&!inWord(before);this.closes=!/\s/.test(before)&&!inWord(after);}}
+const pairs=(o: Run,c: Run)=>o.opens&&o.n>0&&o.ch===c.ch&&(!(o.closes||c.opens)||(o.whole+c.whole)%3!==0||(o.whole%3===0&&c.whole%3===0));
+function emphasis(out: unknown[],E: El){
+  for(let c=0;c<out.length;c++){const C=out[c];if(!(C instanceof Run)||!C.closes) continue;
+    while(C.n>0){
+      let o=c-1;while(o>=0&&!(out[o] instanceof Run&&pairs(out[o] as Run,C))) o--;
+      if(o<0) break;
+      const O=out[o] as Run,two=O.n>1&&C.n>1,kids=asWords(out.splice(o+1,c-o-1));
+      out.splice(o+1,0,E(two?"strong":"em",{},...kids));c=o+2;
+      O.n-=two?2:1;C.n-=two?2:1;}}}
+/* the pieces with each unpaired mark as the text it is, joined to the words beside it */
+function asWords(list: unknown[]): unknown[]{
+  if(!list.some(x=>x instanceof Run)) return list;
+  const out: unknown[]=[];let glue=false;
+  for(const x of list){const t=x instanceof Run?x.ch.repeat(x.n):x;
+    if(t===""){glue=true;continue;}
+    const prev=out[out.length-1];
+    if(typeof t==="string"&&typeof prev==="string"&&(glue||x instanceof Run)) out[out.length-1]=prev+t;else out.push(t);
+    glue=x instanceof Run&&x.n>0;}
+  return out;}
 /* ======================= BLOCK ======================= */
 export const FENCE_RE=/^ {0,3}(`{3,}|~{3,})(.*)$/;
 /* Open-fence tracking, one line at a time. `st` is null outside a fence, else

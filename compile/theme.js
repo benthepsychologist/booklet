@@ -35,8 +35,8 @@ const FONTS={serif:"var(--bk-fam-serif)",sans:"var(--bk-fam-sans)",mono:"var(--b
 const DENSITY={
   compact:{"--bk-line":"1.45","--bk-pgap":".7rem","--bk-v-fs":".88rem","--bk-v-pad":".3rem","--bk-gap":".5rem","--bk-tile-v":"1.45rem"},
   roomy:{"--bk-line":"1.75","--bk-pgap":"1.3rem","--bk-v-fs":"1rem","--bk-v-pad":".7rem","--bk-gap":"1rem","--bk-tile-v":"2.3rem"}};
-/* `style:` changes shapes and never colours: here, the corners (the renderer's --r-md and --r-sm). Its solid tiles and its
-   spot drawings are not drawn (a compiled page draws no pictures of its own). `teaching` is the stylesheet's default. */
+/* `style:` changes shapes and where colour goes, never the colours: here, the corners. The article also names its style
+   (data-bk-style), by which the stylesheet makes a card's picture and a view's tiles solid. `teaching` is the stylesheet's default. */
 const STYLES={briefing:{"--bk-radius":"6px","--bk-radius-small":"4px"}};
 const STYLE_BASES={paper:1,daylight:1,night:1,contrast:1};
 const COLOUR_KEYS=["paper","ink","accent","good","warn","bad"];
@@ -56,7 +56,7 @@ function theme(spec,derived){
       decl.push(VAR_OF[k]+":"+v);}}
   if(hasOwn(FONTS,derived.font)) decl.push("--bk-font-text:"+FONTS[derived.font],"--bk-font-head:"+FONTS[derived.font]);
   if(hasOwn(DENSITY,derived.density)) for(const [k,v] of Object.entries(DENSITY[derived.density])) decl.push(k+":"+v);
-  if(hasOwn(STYLES,derived.style)) for(const [k,v] of Object.entries(STYLES[derived.style])) decl.push(k+":"+v);
+  if(hasOwn(STYLES,derived.style)){attrs["data-bk-style"]=derived.style;for(const [k,v] of Object.entries(STYLES[derived.style])) decl.push(k+":"+v);}
   if(decl.length) attrs.style=decl.join(";");
   const dropped=(derived.dropped||[]).filter(d=>d&&COLOUR_KEYS.includes(d.key)).map(d=>({key:d.key,pair:String(d.pair).replace(/[^a-z -]/g,""),ratio:Number(d.ratio)}));
   /* the colours the page uses: those the booklet named, less those left out for their contrast */

@@ -178,7 +178,8 @@ function activityHeadings(a){const ps=a.pages,out=[];
 function findHeading(mods,target,bySlug){
   let want;try{want=bySlug?linkSlug(decodeURIComponent(target)):linkNorm(target);}catch(e){want=bySlug?linkSlug(target):linkNorm(target);}
   if(!want) return null;
-  const is=text=>(bySlug?linkSlug(text):linkNorm(text))===want;
+  /* a title's leading emoji is its picture: a link finds the title with it or without it */
+  const is=text=>[text,text.replace(W.LEAD_EMOJI,"")].some(t=>(bySlug?linkSlug(t):linkNorm(t))===want);
   for(const m of mods){
     for(const t of isMulti(m)&&tabsIn(m)||[]){const n=W.plainText(tx(t.title,null));if(n&&is(n)) return {mod:m.id,mtab:t.id,heading:n};}
     for(const a of m.activities) for(const h of activityHeadings(a))
@@ -233,8 +234,8 @@ const wordsBlock=(text,line)=>markdownBlock(text.replace(/\n{3,}/g,"\n\n").trim(
 const iconOf=name=>name&&E.LINTER_ICON_SET.has(name)?name:undefined;
 
 /* a question's block */
-function questionBlock(q,module){
-  const help=String(q.help).split("\n").filter(l=>!/^\s*!\[\[/.test(l)).join("\n").trim()||undefined;
+function questionBlock(q,ctx){const module=ctx.module;
+  const help=String(q.help).split("\n").filter(l=>!/^\s*(?:!\[\[|\[\^[^\]]+\]:)/.test(l)).join("\n").trim()||undefined;
   const b={id:q.id,type:q.kind,label:q.title,help};
   if(q.kind==="choice"||q.kind==="multi"){
     const listed=q.menu===null;
@@ -246,7 +247,10 @@ function questionBlock(q,module){
   if(q.kind==="scale") b.anchors=q.anchors;
   if(q.kind==="widget"){b.widget=q.embed;b.module=module||undefined;if(q.readonly) b.readonly=true;if(q.describe) b.describe=true;}
   if(q.kind==="listen"&&q.media) b.media=q.media;
-  if(q.each) b.each=q.each;
+  if(q.each){b.each=q.each;
+    /* asked for each row of a data block (its module, "" for the shared data), unless a question of the activity has the id */
+    const src=ctx.act.segments.some(s=>s.id===q.each&&(s.type==="question"||s.type==="unsupported"))?null:ctx.data.find(d=>d.id===q.each&&d.module===(ctx.module||null))||ctx.data.find(d=>d.id===q.each&&d.module===null);
+    if(src) b.eachRow=src.module||"";}
   return b;}
 
 /* a query's block: what it reads and how it shows it */
@@ -293,7 +297,7 @@ function blocksOf(segments,ctx){
       if(cells.length) out.push({id:"row"+s.line,type:"row",blocks:cells});
       i+=s.count;}
     else if(s.type==="question"){
-      const b=questionBlock(s,ctx.module);ctx.last=b;out.push(b);}
+      const b=questionBlock(s,ctx);ctx.last=b;out.push(b);}
     else if(s.type==="query"){if(s.source) out.push(queryBlock(s,ctx.address,ctx.dataOf));}
     else if(s.type==="copy") out.push({id:s.id||"copy"+s.line,type:"copy",label:s.title||s.label||undefined,lead:s.prompt,of:s.of});
     else if(s.type==="unsupported"&&s.callout)
@@ -303,7 +307,7 @@ function blocksOf(segments,ctx){
 /* design(book, nav, data): the booklet as draw.js draws it. `data(block)`: the rows and labels of a data block, as a query over
    it takes them. */
 function design(book,nav,data){
-  const fm=book.frontMatter,loops=nav.loops=[];
+  const fm=book.frontMatter;
   const scopes=new Map(),refsIn=scope=>{if(!scopes.has(scope)) scopes.set(scope,refsOf(book,scope));return scopes.get(scope);};
   const openingOf=id=>{const o=book.pageOpenings.find(x=>x.module===id);return o?o.parts:[];};
   const openingBlocks=parts=>parts.flatMap(p=>p.type==="text"?[wordsBlock(p.markdown,p.line)]
@@ -322,8 +326,8 @@ function design(book,nav,data){
   /* a file with no activity line is one activity, whatever it holds: its notice is shown even when nothing else is drawn */
   const holds=e=>e.fenced||entries.length===1||e.acts.some(a=>a.line>=0||a.segments.length);
   const idOf=a=>a.id||idWord((a.untitled?fm.title:a.title)||"")||idWord(fm.id||"")||"activity-1";
-  /* an activity no activity line opens has the booklet's title */
-  const titleOf=a=>!a.untitled?a.title:a.line<0?fm.title||undefined:undefined;
+  /* an activity no activity line opens has the booklet's title; one whose line gives none has its id (SPEC.md section 3, "A card's parts") */
+  const titleOf=a=>!a.untitled?a.title:a.line<0?fm.title||undefined:idOf(a);
   const addresses=new Map();
   for(const e of entries){const scope=e.fenced?(e.fenced.m.id||"module-"+(e.fenced.n+1)):"";
     for(const a of e.acts) addresses.set(a,addrOf(scope,idOf(a)));}
@@ -339,7 +343,7 @@ function design(book,nav,data){
   const navActs=new Map(nav.mods.flatMap(m=>m.acts).map(x=>[x.act,x]));
 
   const activity=(a,module,holder)=>{
-    const na=navActs.get(a),refs=refsIn(module||""),ctx={module,address,dataOf:data,last:null,loops};
+    const na=navActs.get(a),refs=refsIn(module||""),ctx={module,address,dataOf:data,data:book.data,act:a,last:null};
     const id=address(a),title=titleOf(a);
     const out={id,kind:a.repeat?"entry":"board",title,...(a.hidden?{home:false}:{})};
     /* no page is made of a hidden activity, but a link may name a heading in it */
@@ -347,7 +351,7 @@ function design(book,nav,data){
     if(iconOf(na.icon)) out.icon=na.icon;
     if(holder&&holder.modTab) out.tab=na.modTab;
     if(na.statusOff) out.statusOff=true;
-    const status=na.statusMd?W.plainText(na.statusMd,refs):"";if(status) out.status=status;
+    const status=String(na.statusMd||"").replace(/<!--[\s\S]*?-->/g,"").trim();if(status) out.status=status;
     const all=[],npages=[];
     const screen=(segments,tab,np)=>all.push({id:"p"+(all.length+1),...(tab?{tab}:{}),...(np?{np}:{}),blocks:blocksOf(segments,ctx)});
     if(na.named&&na.opening.length) for(const part of E.pagesOf(na.opening)) screen(part,null,null);
@@ -355,12 +359,11 @@ function design(book,nav,data){
     for(const t of na.tabs){
       const tabId=na.named?t.id:null;
       if(na.named) tabs.push({id:t.id,title:t.title==="Tab"&&/^tab-\d+(-\d+)?$/.test(t.id)?t.id:t.title||t.id});
-      /* The pages nest as rows do (the rule a page's `parent:` and a row's share): a loop is cut at the first page met, which is
+      /* The pages nest as rows do (the rule a page's `parent:` and a row's share): every page of a loop is
          drawn at the top, and the screens are in that tree's order, depth first. */
       const named=t.tree.filter(p=>p.named).sort((x,y)=>x.line-y.line);
       const rows=named.map(p=>({id:p.id,parent:p.parentId||"",pg:p})),nest=W.nestData({rows,all:rows,groupsOf:new Map()},"parent",null);
       for(const pg of t.tree) if(!pg.named) for(const part of pg.parts) screen(part,tabId,null);
-      loopsOf(rows,nest,ctx.loops);
       for(const row of nest.rows){
         const pg=row.pg,up=nest.up.get(row);
         npages.push({id:pg.id,title:pg.written,...(iconOf(pg.icon)?{icon:pg.icon}:{}),...(up?{parent:up.id}:{}),...(tabId?{tab:tabId}:{})});
@@ -379,7 +382,7 @@ function design(book,nav,data){
       return {id,title:title||fm.title||id,activities:[activity(a,null,null)]};}
     const {m,n,nav:nm}=e.fenced,id=m.id||"module-"+(n+1);
     const written=nm?nm.written:m.title;
-    const out={id,title:written||fm.title||id};
+    const out={id,title:written||undefined};
     const holder={modTab:!!(nm&&nm.tabs.length)};
     if(nm&&iconOf(nm.icon)) out.icon=nm.icon;
     const parts=openingOf(m.id),opening=[],tabs=[],intro=[];
@@ -407,10 +410,11 @@ function design(book,nav,data){
   const notes=list=>{const sources=[],citations=[];
     list.forEach((n,i)=>{const s=n.source;
       if(!s){citations.push({id:n.id,quote:String(n.text).trim()});return;}
-      const paged=/^(?:pp?\.?|art\.?)\s*/i.exec(s.page);
-      const edition=[s.detail,paged?"":s.page].filter(Boolean).join(", "),key="s"+(i+1);
+      /* a page by its number (`p. 12`) is said in the page's language; any other place is as written */
+      const paged=/^p\.\s*(?=\d+$)/i.exec(s.page),place=paged?s.page.slice(paged[0].length):s.page;
+      const edition=s.detail,key="s"+(i+1);
       sources.push({key,title:s.title,edition:edition||undefined});
-      citations.push({id:n.id,source:key,page:paged?s.page.slice(paged[0].length).trim()||undefined:undefined,quote:s.quote,verifiedOn:s.verified||undefined});});
+      citations.push({id:n.id,source:key,page:place||undefined,quote:s.quote,verifiedOn:s.verified||undefined});});
     return {sources,citations};};
   const out={id:fm.id||W.slugify(fm.title)||"booklet",version:fm.version||"",title:fm.title||undefined,modules};
   Object.defineProperty(out,"refsIn",{value:refsIn});
@@ -431,15 +435,6 @@ function design(book,nav,data){
   if(Object.keys(figures).length) out.figures=figures;
   if(book.theme&&Object.keys(book.theme.spec).length) out.theme=book.theme.spec;
   return out;}
-
-/* The pages of a tab whose parents run in a loop, into `loops`: the line of each, and whether the tree drawn here cuts the loop
-   at it (booklet.html cuts a loop at one page; the engine's trees put every page of it at the top, and say so of each). */
-function loopsOf(rows,nest,loops){
-  const byId=new Map();for(const r of rows) if(!byId.has(r.id)) byId.set(r.id,r);
-  for(const row of rows){
-    const seen=new Set();let at=byId.get(row.parent);
-    while(at&&at!==row&&!seen.has(at)){seen.add(at);at=byId.get(at.parent);}
-    if(at===row&&byId.get(row.parent)!==row) loops.push({line:row.pg.line,cut:!nest.up.get(row)});}}
 
 /* A page line in an open row ends the row and starts its page (booklet.html), where the engine's model keeps the row open and
    draws no page: the model is put that way before the pages are read from it. */

@@ -92,11 +92,11 @@ chk("the booklet compiles",rep.ok);
 /* ---- 5. page lines the format ignores ---- */
 {const lines=text.split("\n").filter(l=>/^    - Line \d+: /.test(l));
  chk("the renderer's own words for each of them are in the report (outside an activity, in the opening, a missing parent, a cycle, a duplicate id)",
-   lines.length===5&&/a page line belongs in an activity/.test(text)&&/before the activity's first tab line, belongs to no tab/.test(text)&&/names the parent "nowhere", which is no page of this tab/.test(text)
-   &&/name each other as parents/.test(text)&&/the page id "dup" is used twice in this tab, so this page is "dup-2"/.test(text),lines.join("\n"));
+   lines.length===6&&/a page line belongs in an activity/.test(text)&&/before the activity's first tab line, belongs to no tab/.test(text)&&/names the parent "nowhere", which is no page of this tab/.test(text)
+   &&/"cycle-a" is its own ancestor/.test(text)&&/"cycle-b" is its own ancestor/.test(text)&&/the page id "dup" is used twice in this tab, so this page is "dup-2"/.test(text),lines.join("\n"));
  const edge=titles(heads(body(r,"harbour/edge/index.html")));
- chk("a missing parent and a cycle sit at the top (the page where the cycle closes under the other), a duplicate id is numbered: all drawn",
-   edge.map(h=>h.level+":"+h.id).join("|")==="2:lost|2:cycle-a|3:cycle-b|2:dup|2:dup-2",edge.map(h=>h.level+":"+h.id).join("|"));
+ chk("a missing parent and every page of a cycle sit at the top, a duplicate id is numbered: all drawn",
+   edge.map(h=>h.level+":"+h.id).join("|")==="2:lost|2:cycle-a|2:cycle-b|2:dup|2:dup-2",edge.map(h=>h.level+":"+h.id).join("|"));
  const home=body(r,"harbour/index.html");
  chk("a page line in a module's opening is no page: no heading, its words stay in the opening",!/>Stray</.test(home)&&/A page line in a module's opening is no page: its words stay in the opening\./.test(home));
  const tabbed=body(r,"harbour/tabbed/index.html");

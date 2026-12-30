@@ -458,6 +458,13 @@
 .booklet:not(#bk):not(#bk):not(#bk) .bk-scale{list-style:none!important;margin:.5rem 0 0!important;padding:0!important;display:flex!important;flex-wrap:wrap!important;gap:.4rem!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-scale li{margin:0!important;padding:.25rem .8rem!important;border:var(--bk-border) solid var(--bk-rule)!important;border-radius:999px!important;font-size:.92rem!important;line-height:1.35!important}
 /* a matrix: its items down the side, its anchors across the top, an empty circle in each cell */
+.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-a{display:none!important}
+.booklet:not(#bk):not(#bk):not(#bk) .bk-mx{container-type:inline-size!important}
+/* narrower than the grid needs: each item, with the anchors under it */
+@container (max-width:26rem){.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-s .bk-matrix thead{display:none!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-s :is(.bk-matrix,tbody,tr,th,td){display:block!important;border:0!important;text-align:left!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-s tr{padding:.6rem 0!important;border-bottom:1px solid var(--bk-rule)!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-s td{padding:.15rem .4rem!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-s .bk-mx-a{display:inline!important;color:var(--bk-ink)!important}}
+@container (max-width:36rem){.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-m .bk-matrix thead{display:none!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-m :is(.bk-matrix,tbody,tr,th,td){display:block!important;border:0!important;text-align:left!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-m tr{padding:.6rem 0!important;border-bottom:1px solid var(--bk-rule)!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-m td{padding:.15rem .4rem!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-m .bk-mx-a{display:inline!important;color:var(--bk-ink)!important}}
+@container (max-width:46rem){.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-l .bk-matrix thead{display:none!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-l :is(.bk-matrix,tbody,tr,th,td){display:block!important;border:0!important;text-align:left!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-l tr{padding:.6rem 0!important;border-bottom:1px solid var(--bk-rule)!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-l td{padding:.15rem .4rem!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-l .bk-mx-a{display:inline!important;color:var(--bk-ink)!important}}
+@container (max-width:60rem){.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-x .bk-matrix thead{display:none!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-x :is(.bk-matrix,tbody,tr,th,td){display:block!important;border:0!important;text-align:left!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-x tr{padding:.6rem 0!important;border-bottom:1px solid var(--bk-rule)!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-x td{padding:.15rem .4rem!important}.booklet:not(#bk):not(#bk):not(#bk) .bk-mx-x .bk-mx-a{display:inline!important;color:var(--bk-ink)!important}}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-matrix td{text-align:center!important;color:var(--bk-muted)!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-matrix thead th{text-align:center!important;white-space:normal!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-matrix thead td{border-bottom:var(--bk-border) solid var(--bk-accent)!important}
@@ -542,7 +549,8 @@
 .booklet:not(#bk):not(#bk):not(#bk) .bk-foot{margin:2.5rem 0 0!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-about{margin:0 0 1rem!important;padding:.8rem 1rem!important;border:var(--bk-border) dashed var(--bk-rule)!important;border-radius:12px!important;
   color:var(--bk-muted)!important;font-size:.88rem!important;line-height:1.5!important}
-.booklet:not(#bk):not(#bk):not(#bk) .bk-about-h{margin:0 0 .4rem!important;font-weight:700!important;color:var(--bk-ink)!important}
+.booklet:not(#bk):not(#bk):not(#bk) .bk-about-h{margin:0!important;font-weight:700!important;color:var(--bk-ink)!important;cursor:pointer!important}
+.booklet:not(#bk):not(#bk):not(#bk) .bk-about[open] .bk-about-h{margin:0 0 .4rem!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-about dl{margin:0!important;display:grid!important;grid-template-columns:max-content minmax(0,1fr)!important;gap:.3rem .9rem!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-about dl>div{display:contents!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-about dt{font-weight:700!important}
@@ -662,7 +670,11 @@
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-rest{display:grid!important;grid-template-columns:minmax(6rem,max-content) minmax(0,1fr)!important;gap:.15rem .9rem!important;margin:.1rem 0 .5rem!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-rest dt{margin:0!important;color:var(--bk-muted)!important;font-size:.88em!important;font-weight:700!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-rest dd{margin:0!important;min-width:0!important}
-.booklet:not(#bk):not(#bk):not(#bk) .bk-dv-text{white-space:pre-line!important;overflow-wrap:anywhere!important}
+.booklet:not(#bk):not(#bk):not(#bk) :is(.bk-dv-text,.bk-dv-t,.bk-dv-n,.bk-dv-l,.bk-dv-k,.bk-dv-val,.bk-dv-c,.bk-dv-card dd,.bk-dv-x [data-bk-col],.bk-ch-l){white-space:pre-line!important;overflow-wrap:anywhere!important}
+.booklet:not(#bk):not(#bk):not(#bk) .bk-view .bk-table [data-bk-col]{white-space:pre-line!important}
+/* a question asked for each row: what the row holds, and its options on a row's line */
+.booklet:not(#bk):not(#bk):not(#bk) .bk-q-held{margin:.4rem 0 0!important;white-space:pre-line!important}
+.booklet:not(#bk):not(#bk):not(#bk) .bk-q-opt{display:inline-block!important;padding:0 .5em!important;border:1px solid var(--bk-rule)!important;border-radius:999px!important;font-size:.9em!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-open>.bk-dv-kg>.bk-dv-group{margin:.6rem 0 .2rem!important;font-size:.9em!important;color:var(--bk-muted)!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-open .bk-dv-list{margin:0 0 .3rem!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-tree details>.bk-dv-open{border-left:1px solid var(--bk-rule)!important;margin-left:.45rem!important}
@@ -706,6 +718,10 @@
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-ncard[open]>.bk-dv-csum::before{transform:rotate(45deg)!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-ncard>.bk-dv-open{margin-top:.6rem!important;padding:0!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-ncard .bk-dv-cards{margin:.3rem 0 0!important}
+.booklet:not(#bk):not(#bk):not(#bk) .bk-captioned{display:block!important}
+.booklet:not(#bk):not(#bk):not(#bk) .bk-caption{display:block!important;margin:.3rem 0 0!important;color:var(--bk-muted)!important;font-size:.9rem!important}
+.booklet:not(#bk):not(#bk):not(#bk) .bk-away{border-bottom:1px dashed var(--bk-rule)!important}
+.booklet:not(#bk):not(#bk):not(#bk) .bk-away-n{color:var(--bk-muted)!important;font-size:.9em!important}
 /* tiles: a big value over a label; with no value anywhere, a strip of pills */
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-tiles{list-style:none!important;margin:0 0 1rem!important;padding:0!important;display:grid!important;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))!important;gap:var(--bk-gap)!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-tile{position:relative!important;display:flex!important;flex-direction:column!important;gap:.15rem!important;min-width:0!important;margin:0!important;padding:calc(var(--bk-v-pad)*1.5) 1rem!important;overflow-wrap:anywhere!important;background:var(--bk-surface)!important;border:var(--bk-border) solid var(--bk-rule)!important;border-radius:var(--bk-radius)!important}
@@ -722,6 +738,12 @@
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-strip .bk-pill{position:relative!important;display:inline-flex!important;flex-wrap:wrap!important;align-items:baseline!important;gap:0 .5rem!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:.2rem .75rem!important;border-radius:1rem!important;font-size:var(--bk-v-fs)!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-strip .bk-pill .bk-dv-l{font-weight:700!important;color:inherit!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-strip .bk-pill .bk-dv-n{color:inherit!important;font-weight:400!important;font-size:.9em!important}
+/* `style: briefing`: solid tiles, the figure first and its icon beside it */
+.booklet:not(#bk):not(#bk):not(#bk)[data-bk-style="briefing"] .bk-card-pic{background:var(--bk-accent)!important;color:var(--bk-surface)!important;border-color:var(--bk-accent)!important}
+.booklet:not(#bk):not(#bk):not(#bk)[data-bk-style="briefing"] .bk-dv-tile:not([class*="bk-tone-"]){background:var(--bk-accent)!important;border-color:var(--bk-accent)!important}
+.booklet:not(#bk):not(#bk):not(#bk)[data-bk-style="briefing"] .bk-dv-tile:not([class*="bk-tone-"]) :is(.bk-dv-v,.bk-dv-l,.bk-dv-n,.bk-dv-i){color:var(--bk-surface)!important}
+.booklet:not(#bk):not(#bk):not(#bk)[data-bk-style="briefing"] .bk-dv-tile .bk-dv-i{position:absolute!important;top:.6rem!important;right:.8rem!important;margin:0!important}
+.booklet:not(#bk):not(#bk):not(#bk)[data-bk-style="briefing"] .bk-dv-tile:has(.bk-dv-i) .bk-dv-v{padding-right:2rem!important}
 /* cards: one per row, led by its label */
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-cards{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(22rem,100%),1fr))!important;gap:0 var(--bk-gap)!important;align-items:start!important}
 .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-cards .bk-dv-group{grid-column:1/-1!important;margin:.4rem 0 0!important}
@@ -827,6 +849,14 @@
   .booklet:not(#bk):not(#bk):not(#bk) .bk-fold>summary::after{display:none!important}
   .booklet:not(#bk):not(#bk):not(#bk) :is(.bk-fold,.bk-ch-nums,.bk-dv-tree details,.bk-dv-ncard)::details-content{content-visibility:visible!important;display:block!important;height:auto!important}
   .booklet:not(#bk):not(#bk):not(#bk) :is(.bk-callout,.bk-group,.bk-fold,.bk-q,.bk-cell,.bk-dv-card,.bk-dv-tile,.bk-panel,pre,figure){break-inside:avoid!important}
+  /* side by side on screen, one under another on paper */
+  .booklet:not(#bk):not(#bk):not(#bk) :is(.bk-row,.bk-dv-groups,.bk-dv-cards){display:block!important}
+  .booklet:not(#bk):not(#bk):not(#bk) .bk-callout{box-shadow:none!important}
+  .booklet:not(#bk):not(#bk):not(#bk) :is(.bk-fold,.bk-panel){border:0!important;background:none!important;padding-left:0!important;padding-right:0!important}
+  .booklet:not(#bk):not(#bk):not(#bk) .bk-dv-gcard{border:0!important;break-inside:avoid!important}
+  .booklet:not(#bk):not(#bk):not(#bk) :is(.bk-dv-row,.bk-ch-row,img,.bk-imgbox,.bk-math-display){break-inside:avoid!important}
+  /* the rest of a table's row prints whether or not its row is open */
+  .booklet:not(#bk):not(#bk):not(#bk) .bk-table tbody:has(details:not([open]))>.bk-dv-trmore{display:table-row!important}
   .booklet:not(#bk):not(#bk):not(#bk) .bk-table{overflow:visible!important}
   .booklet:not(#bk):not(#bk):not(#bk) .bk-table tr{break-inside:avoid!important}
   .booklet:not(#bk):not(#bk):not(#bk) .bk-table thead{display:table-header-group!important}
