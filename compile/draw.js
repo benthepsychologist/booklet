@@ -562,13 +562,21 @@ function drawPage(X,P,o){
     return nodes;}
   const heading=(lv,kids,cls)=>el("h"+Math.min(6,lv),cls?{class:cls}:{},...kids);
   /* a section of blocks drawn at `base`; `title`: the words a leading heading would repeat, drawn once */
-  function section(list,base,title){const nodes=blocks(list);
-    if(title) dropTitle(nodes,title);
+  function section(list,base,title,titleNode){const nodes=blocks(list);
+    if(title) dropTitle(nodes,title,titleNode);
     return level(nodes,base);}
   /* "draw the title once": the first heading that repeats the title above it is dropped, as the renderer drops it */
-  function dropTitle(nodes,title){let first=null;
+  /* the pictures and formulas among some nodes, each as it is written on the page */
+  const drawnIn=nodes=>{const out=[];H.walk(nodes,x=>{if(!(x instanceof H.Node)||typeof x.said!=="string") return true;out.push(H.html(x));return false;});return out;};
+  /* does a title's Markdown draw a picture or a formula? asked, not drawn: nothing is counted */
+  const draws=md=>{const c={...st.counts},i=st.images.length,k=st.marked.length,n=drawnIn(words(md)).length;
+    Object.assign(st.counts,c);st.images.length=i;st.marked.length=k;return n>0;};
+  function dropTitle(nodes,title,titleNode){let first=null;
     H.walk(nodes,x=>{if(first) return false;if(levelOf(x)){first=x;return false;}});
-    if(first&&R.sameWords(H.nameOf(first).replace(/\s+/g," "),String(title).replace(/\s+/g," "))) H.removeFirst(nodes,x=>x===first);}
+    if(!first||!R.sameWords(H.nameOf(first).replace(/\s+/g," "),String(title).replace(/\s+/g," "))) return;
+    /* a picture or a formula the title does not draw is no repeat of it */
+    const shown=drawnIn(titleNode||[]);
+    if(drawnIn(first).every(x=>shown.includes(x))) H.removeFirst(nodes,x=>x===first);}
   /* the first paragraph under a title, drawn larger in place (the lede); the page's first one is its description */
   /* a line the page says of itself, or of rows that are not there, is no paragraph of the booklet: neither its lede nor its description */
   const isHint=p=>/\bbk-hint\b/.test(String(p.attrs.class||""));
@@ -627,7 +635,7 @@ function drawPage(X,P,o){
       if(ts&&head) tabsDrawn.push([plain(ts[0].title)||ts[0].id,head]);}
     /* the title is drawn once: the first heading of the activity's own text that repeats it goes */
     const all=flow.flatMap(f=>f.nodes);
-    dropTitle(all,titleText);
+    dropTitle(all,titleText,head);
     flow.forEach(f=>{f.nodes=f.nodes.filter(n=>all.includes(n));level(f.nodes,f.base);});
     if(first) lede(flow[0]?flow[0].nodes:[]);
     flow.forEach(f=>{if(f.head) out.push(el("section",{class:"bk-tab"},f.head,...f.nodes,...f.pages));else out.push(...f.nodes,...f.pages);});
@@ -642,13 +650,14 @@ function drawPage(X,P,o){
     if(!acts.length&&!opening.length&&!(multi&&R.tabsIn(m))) return [];
     st.counts.modules++;
     const titleText=plain(m.title)||(multi?m.id:plain((acts[0]||{}).title)||m.id);
-    const own=!R.sameWords(titleText,pageTitle),out=[];
+    const mt=tx(m.title,""),pageMd=(U.md||tx(design.title,"")||mt).trim();
+    const own=!R.sameWords(titleText,pageTitle)||mt.trim()!==pageMd&&draws(mt),out=[];
     let head=st.top,cb=base;
     if(own){head=heading(base,words(R.nonEmpty(tx(m.title,""))?tx(m.title,""):titleText));out.push(head);cb=base+1;}
     st.modHead.set(m.id,head);
     let first=!st.lede;
     if(opening.length){st.where="the opening of the module “"+titleText+"”";
-      const nodes=section(opening,cb,titleText);if(first) lede(nodes);first=false;out.push(...nodes);}
+      const nodes=section(opening,cb,titleText,head);if(first) lede(nodes);first=false;out.push(...nodes);}
     if(!multi){if(acts[0]) out.push(...activity(acts[0],cb,false,head,titleText,first));}
     else{
       const mts=R.tabsIn(m);
@@ -727,7 +736,7 @@ function drawPage(X,P,o){
   const look=Th.theme(design.theme,design.theme&&typeof design.theme==="object"&&Object.keys(design.theme).length?X.themeOf(design.theme):null);
   if(look.attrs) Object.assign(article.attrs,look.attrs);
   if(!deep&&Array.isArray(design.opening)&&design.opening.length){st.where="the booklet's opening";st.scope=null;st.defs=design.refsIn(null);st.reg=R.registries(null);st.regKey="";
-    const nodes=section(design.opening,2,pageTitle);lede(nodes);kids.push(...nodes);
+    const nodes=section(design.opening,2,pageTitle,st.top);lede(nodes);kids.push(...nodes);
     /* the opening's notes are numbered and listed on their own (SPEC.md section 3, "Footnotes in the opening") */
     st.openNotes=st.notes;st.notes=[];st.noteBy=new Map();}
   if(deep) kids.push(...(U.multi?lone(U.m,U.a):module(U.m,2)));
@@ -785,7 +794,7 @@ function drawPage(X,P,o){
   H.walk(article,x=>{if(!(x instanceof H.Node)) return;
     if(x.tag==="details"||x.tag==="aside"||x.tag==="nav"||/\bbk-(notes|foot|q|group)\b/.test(String(x.attrs.class||""))) return false;
     if(/\bbk-page-more\b/.test(String(x.attrs.class||""))) return;
-    const L=levelOf(x);if(L>1){if(L<topLevel){topLevel=L;tops.length=0;}if(L===topLevel) tops.push(x);}});
+    const L=levelOf(x);if(L>1&&H.nameOf(x).trim()){if(L<topLevel){topLevel=L;tops.length=0;}if(L===topLevel) tops.push(x);}});
   let toc=null;
   if(tops.length>=2){
     /* a plain list: a heading that carries its own number keeps it, and the list adds none */

@@ -13,7 +13,10 @@
 //   12. Footnotes and the marks that name them.
 //   13. What stands in the records region and is no record.
 //
-// Effects: none
+// Effects:
+//   - writes: one picture, in a new temporary folder
+//   - deletes: that temporary folder
+//
 // Run: npm run build && node test/compile-shapes.test.js
 const C=require("../compile/compile.js"),E=require("../compile/renderer.js");
 process.env.PLAYWRIGHT="/nonexistent/playwright-core";
@@ -230,6 +233,19 @@ for(const [md,html] of [["***both***","<em><strong>both</strong></em>"],["*a **b
     chk("a reference link in an activity's title is read wherever the title is drawn",!/\]\[ref\]/.test(u)&&/<h1[^>]*><a href="https:\/\/example\.org\/ref"[^>]*><img/.test(u)&&/<a class="bk-card-title" href="a\/">Pone<\/a>/.test(u)&&/← Pone</.test(u));
     const v=of("> [!activity|a] A\n\n> [!text|q] [![Talk](https://v.example.org/watch)](https://example.org/p)\n");
     chk("a link inside a question's link is its words",/<p class="bk-q-ask"[^>]*><a href="https:\/\/example\.org\/p"[^>]*>Talk<\/a><\/p>/.test(v));
+    /* "draw the title once": only a heading that repeats the title is left out, and what the title does not draw is no repeat */
+    const under=(title,head)=>of("> [!activity|a] "+title+"\n\n## "+head+"\n\nBody.\n\n> [!activity|b] Two\n\nWords.\n").split("</article>").find(x=>/Body\./.test(x)&&!/bk-cards/.test(x));
+    const PIC=/<h2[^>]*>(?:(?!<\/h2>)[\s\S])*<img/,TEX=/<h2[^>]*>(?:(?!<\/h2>)[\s\S])*<math>/;
+    for(const [title,head,re] of [["Tides","![Tides](p.svg)",PIC],["Tides","[![Tides](p.svg)](https://example.org/x)",PIC],["The water cycle","The water ![cycle](p.svg)",PIC],["p.svg","![[p.svg]]",PIC],["x^2","$x^2$",TEX],["Rate $k$ and q","Rate $k$ and $q$",TEX]])
+      chk("a heading with a picture or a formula stays under a title of the same words: "+head,re.test(under(title,head)));
+    for(const [title,head] of [["Tides","Tides"],["![Tides](p.svg)","![Tides](p.svg)"],["$x^2$","$x^2$"],["![Tides](p.svg)","Tides"]])
+      chk("a heading that repeats the title is left out: "+title+" / "+head,!/<h2/.test(under(title,head)));
+    const op=of("# ![Title](p.svg)\n\nOpening.\n\n> [!module|m] Moon\n\n## ![Moon](p.svg)\n\nMore.\n\n> [!activity|a] A\n\nW\n\n> [!module|m end]\n\n> [!activity|b] B\n\nW\n");
+    chk("a picture that begins an opening is drawn under a title of the same words",/<img[^>]*alt="Title"/.test(op)&&/<img[^>]*alt="Moon"/.test(op),op.match(/<article[\s\S]{0,900}/)?.[0]);
+    const li=of("> [!activity|a] A\n\n## One\n\nw\n\n## ![](p.svg)\n\nw\n\n## Three\n\nw\n");
+    chk("a heading with no words has no line in the contents list",count(li,/<li><a href="#/g)===2&&!/<li><a[^>]*><\/a>/.test(li));
+    const mo=of("> [!module|m] ![Title](p.svg)\n\n> [!activity|a] A\n\nW\n\n> [!activity|b] B\n\nW\n\n> [!module|m end]\n");
+    chk("a module's title that is a picture is drawn under a booklet title of the same words",/<img[^>]*alt="Title"/.test(mo));
   }finally{fs.rmSync(dir,{recursive:true,force:true});}}
 for(const kind of ["tip","note","group","hint"]){const t=all(make(ACT+"> [!"+kind+"] OUTER\n> before\n>\n> > [!law]- INNER\n> > held\n>\n> after\n"));
   chk("a callout in a "+kind+" is drawn as a callout",/OUTER[\s\S]*before[\s\S]*<details[^>]*bk-k-law[\s\S]*INNER[\s\S]*held[\s\S]*<\/details>[\s\S]*after/.test(t)&&!/\[!law/.test(t),t.match(/OUTER[\s\S]{0,300}/)?.[0]);}
