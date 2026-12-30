@@ -69,6 +69,7 @@ const MARKED={
   heading:"a link to a heading that is not on this page: drawn as its words",
   brokenMark:"a citation mark that names no note in its module: drawn as [?id]",
   figure:"an embed of a block that its module does not hold, or that is no figure: left off",
+  figureInWords:"a figure embedded in a title, an option or other words of one line, which have no place for one: left off",
   image:"an image that is not drawn: its words and address are shown instead",
   media:"audio or video, which a compiled page does not play: its name and address are shown instead",
   copy:"a copy button: a compiled page keeps no answers and holds no clipboard code, so the button is left off"};
@@ -154,16 +155,16 @@ function drawPage(X,P,o){
     moduleLink:(target,kids)=>linkOut(R.linkHooks(st.scope).moduleLink(target,kids))};
   const proseOpts=()=>({idPrefix:"",image,mark:id=>noteMark(id),math,embed,refs:st.defs,...linkHooks,
     fence:(lang,code)=>lang==="mermaid"?diagram(code,"a mermaid fence"):null});
-  /* a booklet line's words (a title, a label, help, an option): inline Markdown as the renderer's words() reads it, an image
-     as its alt text, no citation mark; `flat` (inside a fold's summary, an option) a link as its words */
-  const labelOpts=flat=>({...R.PLAIN_OPTS,math:tex=>math(tex,false),anchor:(h,k)=>M.textOf(k),flat:!!flat,...(flat?{}:linkHooks)});
-  const words=(s,flat)=>{const t=String(s==null?"":s);return M.renderInline(t,{opts:labelOpts(flat),refs:st.defs});};
+  /* a booklet line's words (a title, a label, help, an option): inline Markdown (SPEC.md section 4), an image
+     as in prose, no citation mark; `flat` (inside a fold's summary, an option) a link as its words */
+  const labelOpts=flat=>({...R.PLAIN_OPTS,image,embed:embedInWords,math:tex=>math(tex,false),anchor:(h,k)=>M.textOf(k),flat:!!flat,...(flat?{}:linkHooks)});
+  const words=(s,flat,more)=>{const t=String(s==null?"":s);return M.renderInline(t,{opts:{...labelOpts(flat),...more},refs:st.defs});};
   /* the words under a line (help, an option, a reply, an anchor, an item): the same, with their citation marks. A mark in an option is
      its number alone, since pressing the option picks it */
-  const said=(s,flat)=>M.renderInline(String(s==null?"":s),{opts:{...labelOpts(flat),mark:id=>noteMark(id,flat)},refs:st.defs});
+  const said=(s,flat,more)=>words(s,flat,{mark:id=>noteMark(id,flat),...more});
   /* the same words drawn a second time on a page (a title again in a crumb, a pager link or a card, or a card's blurb): a formula
-     in them is not another formula of the booklet, so it is not counted again */
-  const again=s=>{const n=st.counts.math,r=words(s,true);st.counts.math=n;return r;};
+     in them is not another formula of the booklet, so it is not counted again, and an image in them is its alt text */
+  const again=s=>{const n=st.counts.math,r=words(s,true,{image:R.PLAIN_OPTS.image,embed:R.PLAIN_OPTS.embed});st.counts.math=n;return r;};
   const prose=text=>tidyProse(M.mdNodes(String(text==null?"":text),proseOpts()));
 
   /* the engine's own classes renamed into the compiler's, its tables wrapped so a wide one scrolls on its own, and a
@@ -247,6 +248,8 @@ function drawPage(X,P,o){
     const g=f.__figure;
     if(g.lang==="mermaid") return diagram(g.code,"the figure “"+g.id+"”");
     return el("pre",{},el("code",g.lang?{"data-lang":g.lang}:{},g.code));}
+  const isFigure=t=>{const f=R.figureHooks(st.scope).embed(t);return !!(f&&f.__figure);};
+  const embedInWords=t=>isFigure(t)?mark("figureInWords","the figure “"+String(t)+"”"):embed(t);
   /* the ids an SVG carries are kept apart from the page's own: no heading takes one */
   const ownIds=svg=>{for(const m of String(svg).matchAll(/\sid="([^"]*)"/g)) st.mathIds.add(m[1]);};
   /* a diagram drawn at build time (o.diagram, compile.js), else its source with the reason in the mark; the source is the
@@ -378,7 +381,7 @@ function drawPage(X,P,o){
   /* the question's words; returns the ask line, which names the fieldset to a screen reader */
   function qHead(box,n,label,help){let ask=null;
     const head=tx(label,"");if(R.nonEmpty(head)){ask=el("p",{class:"bk-q-ask",id:IDP+"q"+n+"-ask"},...words(head));box.append(ask);st.labelled.push([box,ask]);}
-    const h=tx(help,"");if(R.nonEmpty(h)) box.append(el("p",{class:"bk-q-help"},...said(h)));
+    const h=tx(help,"");if(R.nonEmpty(h)) tidyProse([el("p",{},...said(h,false,{embed}))]).forEach(x=>{if(x instanceof H.Node&&x.tag==="p") x.attrs.class="bk-q-help";box.append(x);});
     return ask;}
   const readOnly=(b,why)=>{if(!st.said.has(b)){st.said.add(b);readOnlyOnce(b,why);}},readOnlyOnce=(b,why)=>st.readOnly.push({kind:b.type,what:"the "+b.type+" question “"+(plain(b.label)||b.id||"?")+"”",where:st.where,why});
   const READ_ONLY={text:"a free-text prompt is shown as text: a box to type in would need somewhere to keep what was typed",
@@ -414,6 +417,8 @@ function drawPage(X,P,o){
     else if(READ_ONLY[kind]) readOnly(b,READ_ONLY[kind]);
     if(b.media) box.append(el("div",{class:"bk-q-media"},...prose(b.media)));
     return box;}
+  /* an option in bare words: one that is a picture alone is named by its alt text, or by its file */
+  const named=o=>R.plainText(o)||H.textOf(M.renderInline(String(o),{opts:{...R.PLAIN_OPTS,embed:t=>t.split("|")[0].trim()}})).trim();
   /* the options of a quiz, with their verdicts, replies and (pick-any with a right answer) Check, all in the markup and shown by the stylesheet */
   function quizOptions(box,n,b,Qz,picked){const Q=T("question"),{listed,multi,right,graded,gated}=Qz;
     /* Everything that only a press shows (a verdict, a reply, the verdict sentences, Check) is written with the hidden
@@ -435,7 +440,7 @@ function drawPage(X,P,o){
         lab=el("label",{class:"bk-check-btn",for:cid,"aria-hidden":"true"},Q.check);
       st.forIds.push([lab,cb]);box.append(el("p",{class:"bk-acts",hidden:true},cb,lab));}
     if(graded){
-      const answer=right.map(k=>R.plainText(listed[k-1])).join(", ");
+      const answer=right.map(k=>named(listed[k-1])).join(", ");
       box.append(el("p",{class:"bk-say",hidden:true},el("span",{class:"bk-say-ok",hidden:true},Q.liveRight),el("span",{class:"bk-say-no",hidden:true},Q.liveNot(answer))),
         el("p",{class:"bk-live bk-sr","aria-live":"polite"}));
       st.keyed=true;}}
@@ -614,7 +619,9 @@ function drawPage(X,P,o){
       if(op.length) flow.push({nodes:blocks(op),pages:[],base:cb});
       ts.forEach(t=>{const h=heading(cb,words(tx(t.title,t.id),true));tabsDrawn.push([plain(t.title)||t.id,h]);
         flow.push({head:h,...tabBody(t.id,cb+1),base:cb+1});});}
-    else{const op=blocks(R.tabOpening(a)),b=tabBody(ts?ts[0].id:null,cb);flow.push({nodes:[...op,...b.nodes],pages:b.pages,base:cb});}
+    else{const op=blocks(R.tabOpening(a)),b=tabBody(ts?ts[0].id:null,cb);flow.push({nodes:[...op,...b.nodes],pages:b.pages,base:cb});
+      /* a lone tab draws no title, so a link to its name goes to the activity (SPEC.md section 3) */
+      if(ts&&head) tabsDrawn.push([plain(ts[0].title)||ts[0].id,head]);}
     /* the title is drawn once: the first heading of the activity's own text that repeats it goes */
     const all=flow.flatMap(f=>f.nodes);
     dropTitle(all,titleText);

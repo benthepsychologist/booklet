@@ -539,9 +539,9 @@ const STRUCTURE_KINDS: ReadonlySet<string> = new Set(["module", "activity", "tab
 
 /** The embed in a widget line's body that names its data block (booklet.html's widget question). */
 const WIDGET_EMBED = /!\[\[[^\]#|]*#\^([A-Za-z0-9-]+)[^\]]*\]\]/;
-/** The footnotes defined in a run of `>` lines, [from, to): the words of each, with the marks before them off. */
-function notesInQuote(lines: readonly string[], from: number, to: number): { id: string; text: string; line: number }[] {
-	const out: { id: string; text: string; line: number }[] = [];
+/** The footnotes defined in a run of `>` lines, [from, to): the words of each, with the marks before them off, and its lines [line, end). */
+function notesInQuote(lines: readonly string[], from: number, to: number): { id: string; text: string; line: number; end: number }[] {
+	const out: { id: string; text: string; line: number; end: number }[] = [];
 	const depth = (l: string): string => /^(?: {0,3}>[ \t]?)*/.exec(l)?.[0] ?? "";
 	for (let i = from; i < to; i++) {
 		const ln = lines[i] ?? "";
@@ -566,7 +566,7 @@ function notesInQuote(lines: readonly string[], from: number, to: number): { id:
 			if (!at || !/^[ \t]+\S/.test(rest)) break;
 			words.push(rest.trim());
 		}
-		out.push({ id: def[1], text: words.filter(Boolean).join(" "), line: i });
+		out.push({ id: def[1], text: words.filter(Boolean).join(" "), line: i, end: j });
 		i = j - 1;
 	}
 	return out;
@@ -581,9 +581,16 @@ export function quotedNotes(p: Parsed): { id: string; text: string; line: number
 		if (b.from < done || b.hidden || b.place.past !== null || (b.kind !== "callout" && b.kind !== "text") || !isQuote(b.from)) continue;
 		done = b.from;
 		while (isQuote(done)) done++;
-		for (const n of notesInQuote(p.lines, b.from, done)) out.push({ ...n, place: b.place });
+		for (const n of notesInQuote(p.lines, b.from, done)) out.push({ id: n.id, text: n.text, line: n.line, place: b.place });
 	}
 	return out;
+}
+
+/** Words written on `>` lines (their marks off) without the footnotes defined among them, which are drawn with the notes. */
+export function withoutNotes(words: string): string {
+	const lines = words.split("\n");
+	const notes = notesInQuote(lines.map((l) => "> " + l), 0, lines.length);
+	return lines.filter((_, i) => !notes.some((n) => i >= n.line && i < n.end)).join("\n");
 }
 
 /** A footnote's definition line: `[^id]: words`. */
@@ -697,13 +704,12 @@ export function quotedQuestionIds(p: Parsed, kinds: ReadonlySet<string>): string
 	return out;
 }
 
-/** Does a callout's body hold anything only a block can be: a question, a copy or menu line, or a `booklet` fence? */
+/** Does a callout's body hold anything only a block can be: a callout or another Booklet line, or a `booklet` fence? */
 function holdsBlocks(lines: readonly string[], from: number, to: number, hidden: readonly boolean[]): boolean {
 	for (let i = from; i < to; i++) {
 		if (hidden[i]) continue;
 		const l = unquoteAll(lines[i] ?? "");
-		const kind = calloutHead(l)?.kind;
-		if (kind !== undefined && (QUESTION_KINDS.has(kind) || STRUCTURE_KINDS.has(kind) || kind === "copy" || kind === "menu")) return true;
+		if (calloutHead(l)) return true;
 		const f = FENCE_OPEN.exec(unquote1(l));
 		if (f && /^booklet(?:[ \t]|$)/i.test((f[2] ?? "").trim())) return true;
 	}

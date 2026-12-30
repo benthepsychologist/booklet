@@ -301,3 +301,17 @@ test("what stands in the records region and is no record is given by its line, a
 	assert.deepEqual(norm(core.strayRecords(text)), [{ line: 11, where: "inside" }, { line: 17, where: "inside" }, { line: 22, where: "after" }]);
 	assert.deepEqual(norm(core.strayRecords(note("> [!activity|a] A", "", "Words."))), []);
 });
+
+test("a callout in a callout is a block of its own in an activity, and words in a booklet's opening", () => {
+	const held = ["> [!tip] Outer", "> > [!note] Inner", "> > Words."];
+	const outer = (...lines) => core.parseNote(note(...lines)).blocks.find((b) => b.kind === "callout" && b.name === "tip");
+	const inner = outer("> [!activity|a] A", "", ...held).inner;
+	assert.deepEqual(norm(inner.blocks.filter((b) => b.kind === "callout").map((b) => b.name)), ["note"]);
+	assert.equal(outer(...held, "", "> [!activity|a] A").inner ?? null, null);
+});
+
+test("words on quote lines are given without the footnotes defined among them", () => {
+	assert.equal(core.withoutNotes("One[^a]\n[^a]: Note\n    more\nTwo"), "One[^a]\nTwo");
+	assert.equal(core.withoutNotes("```\n[^a]: code\n```"), "```\n[^a]: code\n```");
+	assert.equal(core.withoutNotes(""), "");
+});

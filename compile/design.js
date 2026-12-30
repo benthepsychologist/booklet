@@ -235,7 +235,7 @@ const iconOf=name=>name&&E.LINTER_ICON_SET.has(name)?name:undefined;
 
 /* a question's block */
 function questionBlock(q,ctx){const module=ctx.module;
-  const help=String(q.help).split("\n").filter(l=>!/^\s*(?:!\[\[|\[\^[^\]]+\]:)/.test(l)).join("\n").trim()||undefined;
+  const help=E.withoutNotes(String(q.help)).trim()||undefined;
   const b={id:q.id,type:q.kind,label:q.title,help};
   if(q.kind==="choice"||q.kind==="multi"){
     const listed=q.menu===null;

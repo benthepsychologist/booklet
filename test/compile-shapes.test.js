@@ -202,6 +202,19 @@ for(const [md,html] of [["***both***","<em><strong>both</strong></em>"],["*a **b
 {const t=all(make(ACT+"> [!matrix|m] How\n- one\n- two\n\n1. Never\n2. Always\n"));
   chk("a matrix carries its anchors beside each choice too, for a narrow column",count(t,/<span class="bk-mx-a" hidden> (?:Never|Always)<\/span>/g)===4&&/class="bk-mx bk-mx-s"/.test(t));}
 
+/* ---- pictures and callouts in a booklet line's words and in callouts (SPEC.md sections 4 and 6) ---- */
+{const FIG="\n\n```mermaid\ngraph TD; A-->B\n```\n^fig\n";
+  const r=make(ACT+"> [!choice|c] Which ![asked](a.png)?\n> Look:[^1] ![[b.png]] KEEPME\n>\n> [^1]: The note.\n>     Its second line.\n- [ ] ![[c.png]] Sad\n- [x] ![[d.png]]\n  - ![reply](e.png)\n"),t=all(r);
+  chk("a picture in a question, its help, an option or a reply is shown, by its words and address where the file is not there",
+    ["a.png","b.png","c.png","d.png","e.png"].every(x=>t.includes('bk-imgsrc">'+x+"<"))&&/asked</.test(t)&&/KEEPME/.test(t)&&/ Sad</.test(t),t.match(/<fieldset[\s\S]*?<\/fieldset>/)?.[0]);
+  chk("a footnote defined in help is a note, and no text of the help",count(t,/The note\. Its second line\./g)===1&&!/\[\^1\]/.test(t));
+  chk("a right option that is a picture alone is named by its file",/The answer is d\.png\./.test(t));
+  const h=make(ACT+"> [!text|h] ![[#^fig]] Asked\n> Before ![[#^fig]] after"+FIG),u=all(h);
+  chk("a figure in help is drawn, and one in a title is left off and reported",count(u,/class="bk-figure-src"/g)===1&&count(u,/<p class="bk-q-help">(?:Before|after)<\/p>/g)===2&&h.rep.marked.some(m=>m.kind==="figureInWords"),u.match(/<fieldset[\s\S]*?<\/fieldset>/)?.[0]);}
+for(const kind of ["tip","note","group","hint"]){const t=all(make(ACT+"> [!"+kind+"] OUTER\n> before\n>\n> > [!law]- INNER\n> > held\n>\n> after\n"));
+  chk("a callout in a "+kind+" is drawn as a callout",/OUTER[\s\S]*before[\s\S]*<details[^>]*bk-k-law[\s\S]*INNER[\s\S]*held[\s\S]*<\/details>[\s\S]*after/.test(t)&&!/\[!law/.test(t),t.match(/OUTER[\s\S]{0,300}/)?.[0]);}
+{const t=all(make(ACT+"> [!tab|only] Lone tab\n\nSee [[#Lone tab]].\n"));chk("a link to the name of an activity's only tab goes to the activity",/<a class="bk-link" href="#[^"]+">Lone tab</.test(t),t.match(/See[\s\S]{0,90}/)?.[0]);}
+
 /* ---- 13. the records region ---- */
 {const r=make(ACT+'Words.\n\n%%\n> [!records]\n\nSTRAYWORDS\n\n'+F+'booklet answers\n{"a":"ANSWERWORDS"}\n'+F+"\n%%\n\nAfter it.\n"),t=all(r)+C.reportText({results:[r]});
   chk("text in the records section, and after it, is reported by its line and never quoted (SPEC.md section 8)",/Line \d+: this stands in the records section and is no record/.test(r.rep.problems.join("\n"))&&/there is text after the records section/.test(r.rep.problems.join("\n"))&&!/STRAYWORDS|ANSWERWORDS/.test(t)&&/After it\./.test(t));}

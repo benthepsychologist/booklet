@@ -406,7 +406,8 @@ list. These are:
   links to its page by its title);
 - a question asked for each pick in another (`each:`): the reference renderer does not draw it either, and a page keeps no
   picks to draw it from; and a question asked for each row that no view in its activity draws;
-- an embed of a block that its module does not hold (nothing is drawn);
+- an embed of a block that its module does not hold (nothing is drawn), and a figure embedded in a title, an option or other
+  words of one line (a question's help text draws it);
 - an unknown callout kind that has an id or a setting after its bar (drawn as a note, with the renderer's line saying the kind is
   not known; one with neither is the author's own kind of callout, drawn as a note and not marked), a widget engine the compiler
   does not draw (its title is drawn, and a line saying so), a widget
