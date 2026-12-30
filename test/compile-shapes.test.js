@@ -242,7 +242,7 @@ for(const [md,html] of [["***both***","<em><strong>both</strong></em>"],["*a **b
       chk("a heading that repeats the title is left out: "+title+" / "+head,!/<h2/.test(under(title,head)));
     const op=of("# ![Title](p.svg)\n\nOpening.\n\n> [!module|m] Moon\n\n## ![Moon](p.svg)\n\nMore.\n\n> [!activity|a] A\n\nW\n\n> [!module|m end]\n\n> [!activity|b] B\n\nW\n");
     chk("a picture that begins an opening is drawn under a title of the same words",/<img[^>]*alt="Title"/.test(op)&&/<img[^>]*alt="Moon"/.test(op),op.match(/<article[\s\S]{0,900}/)?.[0]);
-    const li=of("> [!activity|a] A\n\n## One\n\nw\n\n## ![](p.svg)\n\nw\n\n## Three\n\nw\n");
+    const li=of("> [!activity|a] A\n\n## One\n\nw\n\n## ![](p.svg)\n\nw\n\n## Three\n\nw\n\n> [!activity|b] B\n\nw\n");
     chk("a heading with no words has no line in the contents list",count(li,/<li><a href="#/g)===2&&!/<li><a[^>]*><\/a>/.test(li));
     const mo=of("> [!module|m] ![Title](p.svg)\n\n> [!activity|a] A\n\nW\n\n> [!activity|b] B\n\nW\n\n> [!module|m end]\n");
     chk("a module's title that is a picture is drawn under a booklet title of the same words",/<img[^>]*alt="Title"/.test(mo));
