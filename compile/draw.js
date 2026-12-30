@@ -29,13 +29,13 @@ const {el,frag,trusted,comment}=H;
 const PAGE_WORDS={
   en:{toc:"On this page",back:"Back to the text",anchor:"Link to this section",diagram:"Diagram",contents:"Contents",notHere:"not in this booklet",dataMissing:f=>"The data file “"+f+"” could not be read.",
     dataWhy:{closed:"The page was built with no folder to read it from.",name:"Its name is not one a page reads.",missing:"It was not found beside the booklet.",big:"It is too big.",json:"It is not JSON.",path:"It holds nothing at the path the booklet names.",rows:"What it holds there is not a list of rows."},
-    noEngine:e=>"This page cannot draw a widget of the engine “"+e+"”."},
+    noEngine:e=>e?"This page cannot draw a widget of the engine “"+e+"”.":"This widget names no engine, so it is not drawn."},
   fr:{toc:"Sur cette page",back:"Retour au texte",anchor:"Lien vers cette section",diagram:"Diagramme",contents:"Sommaire",notHere:"absent de ce livret",dataMissing:f=>"Le fichier de données « "+f+" » n’a pas pu être lu.",
     dataWhy:{closed:"La page a été produite sans dossier où le lire.",name:"Une page ne lit pas un fichier de ce nom.",missing:"Il est introuvable à côté du livret.",big:"Il est trop volumineux.",json:"Ce n’est pas du JSON.",path:"Il ne contient rien au chemin que le livret indique.",rows:"Ce qu’il y contient n’est pas une liste de lignes."},
-    noEngine:e=>"Cette page ne peut pas dessiner un widget du moteur « "+e+" »."},
+    noEngine:e=>e?"Cette page ne peut pas dessiner un widget du moteur « "+e+" ».":"Ce widget ne nomme aucun moteur : il n’est pas dessiné."},
   es:{toc:"En esta página",back:"Volver al texto",anchor:"Enlace a esta sección",diagram:"Diagrama",contents:"Contenido",notHere:"no está en este cuaderno",dataMissing:f=>"No se pudo leer el archivo de datos «"+f+"».",
     dataWhy:{closed:"La página se generó sin una carpeta de donde leerlo.",name:"Una página no lee un archivo con ese nombre.",missing:"No está junto al cuaderno.",big:"Es demasiado grande.",json:"No es JSON.",path:"No contiene nada en la ruta que indica el cuaderno.",rows:"Lo que contiene ahí no es una lista de filas."},
-    noEngine:e=>"Esta página no puede dibujar un widget del motor «"+e+"»."}};
+    noEngine:e=>e?"Esta página no puede dibujar un widget del motor «"+e+"».":"Este widget no nombra ningún motor, así que no se dibuja."}};
 
 /* How each block type the renderer draws is drawn here: the name of its drawer in drawPage (DRAWERS), or {marked: the
    kind of mark it gets}. block() dispatches from this table, and drawPage refuses to run when a drawer it names is
@@ -127,7 +127,7 @@ function drawPage(X,P,o){
   const T=g=>R.strings(g),W=PAGE_WORDS[ui.split("-")[0]]||PAGE_WORDS.en;
   const st={defs:Object.create(null),refs:[],pend:[],notes:[],noteBy:new Map(),heads:new Map(),mtabs:new Map(),modHead:new Map(),
     marked:[],pageHeads:[],images:[],links:[],readOnly:[],forIds:[],qn:0,needsScript:!!o.forceScript,counts:{modules:0,activities:0,callouts:0,folds:0,questions:0,widgets:0,queries:0,figures:0,diagrams:0,images:0,math:0,notes:0,links:0,pages:0},
-    asks:[],said:new Set(),openNotes:[],where:"",scope:"",reg:null,regKey:null,act:null,lede:null,ledeAt:null,notRead:new Set(),mathIds:new Set(),labelled:[],svgSeq:0,dgSeq:0};
+    asks:[],said:new Set(),openNotes:[],where:"",scope:"",reg:null,regKey:null,act:null,lede:null,ledeAt:null,mathIds:new Set(),labelled:[],svgSeq:0,dgSeq:0};
   const tx=(v,f)=>R.tx(v,f),plain=v=>R.plainText(tx(v,""),st.defs);
   const bookTitle=titleOf(X,P,o.name);
   const U=o.unit||{kind:"whole"},plan=o.plan||null,xr=o.xr||null,KEY=U.key||HOME,deep=U.kind==="activity";
@@ -450,7 +450,7 @@ function drawPage(X,P,o){
     /* a data block whose file could not be read is still a block that names a file (compile/data.js leaves its fence as written), so it
        is found in its own module by the parse; its quiet box names the file (the reason is in the report) */
     const nf=b.data.file,gone=nf?{...((P.dataFiles||[]).find(f=>!f.ok&&f.src===nf.name&&f.key===nf.path)||{why:""}),src:nf.name,id:b.from}:null;
-    if(gone){st.counts.queries++;const note=el("p",{class:"bk-hint"},W.dataMissing(gone.src)+(W.dataWhy[gone.code]?" "+W.dataWhy[gone.code]:""));st.notRead.add(note);
+    if(gone){st.counts.queries++;const note=el("p",{class:"bk-hint"},W.dataMissing(gone.src)+(W.dataWhy[gone.code]?" "+W.dataWhy[gone.code]:""));
       return frag(mark("data","the data file “"+gone.src+"” (block “"+gone.id+"”)",gone.why),note);}
     const asks=st.asks.filter(a=>a.b.each===b.from&&a.mod===(b.data.mod||""));
     const cap=X.queryView(b,st.scope,asks.map(a=>a.b));
@@ -558,11 +558,12 @@ function drawPage(X,P,o){
   function dropTitle(nodes,title){let first=null;
     H.walk(nodes,x=>{if(first) return false;if(levelOf(x)){first=x;return false;}});
     if(first&&R.sameWords(H.textOf(first).replace(/\s+/g," "),String(title).replace(/\s+/g," "))) H.removeFirst(nodes,x=>x===first);}
-  /* the first paragraph under a title, drawn larger in place (the lede); the page's first one is its description. The note where a
-     data file could not be read (st.notRead) is the page's words, not the author's, and is neither. */
+  /* the first paragraph under a title, drawn larger in place (the lede); the page's first one is its description */
+  /* a line the page says of itself, or of rows that are not there, is no paragraph of the booklet: neither its lede nor its description */
+  const isHint=p=>/\bbk-hint\b/.test(String(p.attrs.class||""));
   function lede(nodes){const f=nodes.find(n=>!(n instanceof H.Comment)&&!(typeof n==="string"&&!n.trim()));
     let p=f;if(p instanceof H.Node&&p.tag==="") p=p.kids.find(k=>!(typeof k==="string"&&!k.trim()));
-    if(p instanceof H.Node&&p.tag==="p"&&!st.notRead.has(p)){p.attrs.class=(p.attrs.class?p.attrs.class+" ":"")+"bk-lede";if(!st.lede) st.lede=p;}}
+    if(p instanceof H.Node&&p.tag==="p"&&!isHint(p)){p.attrs.class=(p.attrs.class?p.attrs.class+" ":"")+"bk-lede";if(!st.lede) st.lede=p;}}
 
   /* ---- an activity's headings, for links to them (findHeading says which activity; this finds the node) ---- */
   const norm=s=>R.linkNorm(s);

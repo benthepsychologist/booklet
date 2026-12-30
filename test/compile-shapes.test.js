@@ -163,6 +163,8 @@ const EACH="> [!choice|decision each:d] Your *call*\n- [ ] Yes\n- [ ] No\n\n";
 {const t=all(make("> [!activity|k repeat] K\n\n> [!text|t] T\n\n"+F+"booklet query\nfrom: k\n"+F+"\n"));chk("a query over kept entries with no empty: says there is nothing to show",/<p class="bk-hint">Nothing to show here\.</.test(t));}
 {const t=all(make(ACT+F+"booklet query\nfrom: d\n"+F+"\n\n"+F+"booklet data x.json\n"+F+"\n^d\n"));chk("a data file that cannot be read is named where its rows would be, with the reason",/<p class="bk-hint">The data file “x\.json” could not be read\. The page was built with no folder/.test(t));}
 
+{const t=all(make("> [!activity|k repeat] K\n\n> [!text|t] T\n\n> [!activity|l] L\n\n"+F+"booklet query\nfrom: k\n"+F+"\n\nTHEWORDS\n"));
+  chk("a line that says there is nothing to show is neither a page's first paragraph nor its description",/<p class="bk-hint">Nothing to show here\.</.test(t)&&/description: "THEWORDS"/.test(t)&&!/description: "Nothing/.test(t));}
 /* ---- 10. the booklet's opening, notices, tabs and links ---- */
 {const r=make("Opens here.[^n] See [[#Deep]]. Broken.[^zz]\n\n"+inModule(ACT+"## Deep\n\nCited.[^k]\n\n[^k]: Kay\n")+"\n[^n]: Note *en*\n"),t=all(r);
   chk("the opening numbers its own footnotes from 1 and lists them apart from the module's (SPEC.md section 3)",
