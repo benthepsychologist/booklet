@@ -539,6 +539,53 @@ const STRUCTURE_KINDS: ReadonlySet<string> = new Set(["module", "activity", "tab
 
 /** The embed in a widget line's body that names its data block (booklet.html's widget question). */
 const WIDGET_EMBED = /!\[\[[^\]#|]*#\^([A-Za-z0-9-]+)[^\]]*\]\]/;
+/** The footnotes defined in a run of `>` lines, [from, to): the words of each, with the marks before them off. */
+function notesInQuote(lines: readonly string[], from: number, to: number): { id: string; text: string; line: number }[] {
+	const out: { id: string; text: string; line: number }[] = [];
+	const depth = (l: string): string => /^(?: {0,3}>[ \t]?)*/.exec(l)?.[0] ?? "";
+	for (let i = from; i < to; i++) {
+		const ln = lines[i] ?? "";
+		const marks = depth(ln);
+		if (!marks) continue;
+		const inner = ln.slice(marks.length);
+		const f = FENCE_OPEN.exec(inner);
+		if (f && f[1]) {
+			const body = lines.slice(0, to).map((l, k) => (k < i ? "" : l.slice(depth(l).length)));
+			i = fenceEnd(body, i, f[1]);
+			continue;
+		}
+		const def = NOTE_DEF.exec(inner);
+		if (!def || !def[1]) continue;
+		const words = [(def[2] ?? "").trim()];
+		let j = i + 1;
+		for (; j < to; j++) {
+			const more = lines[j] ?? "";
+			const at = depth(more);
+			const rest = more.slice(at.length);
+			// `depth` takes one space after the last mark, so an indented line keeps the rest of its indent
+			if (!at || !/^[ \t]+\S/.test(rest)) break;
+			words.push(rest.trim());
+		}
+		out.push({ id: def[1], text: words.filter(Boolean).join(" "), line: i });
+		i = j - 1;
+	}
+	return out;
+}
+
+/** The footnotes defined inside a callout or a quote, and where each stands: a definition may be anywhere in the file (SPEC section 6). */
+export function quotedNotes(p: Parsed): { id: string; text: string; line: number; place: Standing }[] {
+	const isQuote = (i: number): boolean => i < p.lines.length && !p.inRegion[i] && /^ {0,3}>/.test(p.lines[i] ?? "");
+	const out: { id: string; text: string; line: number; place: Standing }[] = [];
+	let done = 0;
+	for (const b of p.blocks) {
+		if (b.from < done || b.hidden || b.place.past !== null || (b.kind !== "callout" && b.kind !== "text") || !isQuote(b.from)) continue;
+		done = b.from;
+		while (isQuote(done)) done++;
+		for (const n of notesInQuote(p.lines, b.from, done)) out.push({ ...n, place: b.place });
+	}
+	return out;
+}
+
 /** A footnote's definition line: `[^id]: words`. */
 const NOTE_DEF = /^ {0,3}\[\^([A-Za-z0-9][A-Za-z0-9_.:-]*)\]:[ \t]*(.*)$/;
 
@@ -656,7 +703,7 @@ function holdsBlocks(lines: readonly string[], from: number, to: number, hidden:
 		if (hidden[i]) continue;
 		const l = unquoteAll(lines[i] ?? "");
 		const kind = calloutHead(l)?.kind;
-		if (kind !== undefined && (QUESTION_KINDS.has(kind) || kind === "copy" || kind === "menu")) return true;
+		if (kind !== undefined && (QUESTION_KINDS.has(kind) || STRUCTURE_KINDS.has(kind) || kind === "copy" || kind === "menu")) return true;
 		const f = FENCE_OPEN.exec(unquote1(l));
 		if (f && /^booklet(?:[ \t]|$)/i.test((f[2] ?? "").trim())) return true;
 	}
@@ -1031,6 +1078,24 @@ export function withoutAuthorComments(text: string): { text: string; comments: A
 export interface PublishHazard {
 	kind: "open-fence" | "records-line" | "record-block";
 	line: number;
+}
+
+/**
+ * What stands in the records section and is no record, and text after the section (SPEC section 8, "The records region"): the line of each
+ * (1-based) and nothing of its words, since they may be a saved answer.
+ */
+export function strayRecords(text: string): { line: number; where: "inside" | "after" }[] {
+	const { lines, regions, inRegion } = parseNote(text);
+	const out: { line: number; where: "inside" | "after" }[] = [];
+	for (const r of regions)
+		for (const x of recordItems(lines, r)) {
+			if (x.type === "records" || (x.type === "fence" && /^booklet\s+(?:sync|answers|entries|draft)(?!\S)/i.test(x.info))) continue;
+			out.push({ line: (x.type === "fence" ? x.start : x.line) + 1, where: "inside" });
+		}
+	const first = regions[0];
+	const after = first?.closed ? lines.findIndex((l, i) => i > first.end && !inRegion[i] && !!l.trim()) : -1;
+	if (after >= 0) out.push({ line: after + 1, where: "after" });
+	return out;
 }
 
 const RECORD_BLOCK = /^(?:[\s>]|[-*+]\s|\d+[.)]\s|\[\^[^\]]*\]:)*(`{3,}|~{3,})\s*booklet\s+(?:answers|entries|draft)(?!\S)/i;

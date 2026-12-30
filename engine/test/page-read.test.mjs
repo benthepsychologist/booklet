@@ -271,3 +271,33 @@ test("the words of a page line are a block of their own, and none are read outsi
 	assert.ok(!JSON.stringify(above.pageOpenings).includes("quoted"));
 	assert.ok(above.problems.some((p) => p.includes("page line")));
 });
+
+test("a footnote defined in a callout or a quote is one, with its words and its line, but not one inside a fence", () => {
+	const book = read("> [!activity|a] A", "", "Words.[^1]", "", "> [!note] N", "> [^1]: First", ">   and more", "> ```", "> [^2]: code", "> ```", "", "> > [^3]: Deeper", "", "[^4]: Last");
+	assert.deepEqual(norm(book.notes.map((n) => [n.id, n.text, n.line])), [["1", "First and more", 11], ["3", "Deeper", 17], ["4", "Last", 19]]);
+});
+
+test("a footnote defined in a callout belongs to the module it stands in", () => {
+	const book = read("> [!module|m] M", "", "> [!activity|a] A", "", "> [!note] N", "> [^1]: In m", "", "> [!module|m end]");
+	assert.deepEqual(norm(book.notes.map((n) => [n.id, n.scope])), [["1", "m"]]);
+});
+
+test("a line of structure in a callout's body is ignored and reported", () => {
+	for (const line of ["> > [!tab|t] T", "> > [!activity|b] B", "> > [!row]"]) {
+		const book = read("> [!activity|a] A", "", "> [!note] N", "> Words.", line);
+		assert.equal(book.activities.length, 1);
+		assert.match(book.problems.join("\n"), /Line 10: an? \w+ line cannot go inside a callout/);
+	}
+});
+
+test("two tabs of one id keep both, and the second is numbered and reported", () => {
+	const text = note("> [!activity|a] A", "", "> [!tab] Plan", "", "One.", "", "> [!tab] Plan", "", "Two.");
+	const nav = core.buildNav(core.parseBooklet(text), text);
+	assert.match(nav.problems.join("\n"), /Line 12: the tab id "plan" is used twice among these tabs, so this tab is "plan-2"/);
+});
+
+test("what stands in the records region and is no record is given by its line, and never by its words", () => {
+	const text = note("> [!activity|a] A", "", "%%", "> [!records]", "", "stray words", "", "```booklet answers", "{}", "```", "", "```js", "x", "```", "%%", "", "after");
+	assert.deepEqual(norm(core.strayRecords(text)), [{ line: 11, where: "inside" }, { line: 17, where: "inside" }, { line: 22, where: "after" }]);
+	assert.deepEqual(norm(core.strayRecords(note("> [!activity|a] A", "", "Words."))), []);
+});

@@ -528,10 +528,20 @@ interface ModuleParts {
  * it, and its notice. Made from the parse's blocks in lines [from, to) the way the reader reads them, so a fenced block and a
  * widget placed by reference are left out of the prose, and nothing a reader does not see is a tab, a notice or a page line.
  */
-function moduleParts(parsed: Parsed, from: number, to: number, title: string): ModuleParts {
+/** The ids of a row of tabs, each its own, saying which tab had to be given another (SPEC section 3, "A tab's id"). */
+function tabIds(tabs: readonly { id: string | null; title: string; line: number }[], problems: string[]): string[] {
+	const wanted = tabs.map((t, n) => t.id ?? tabIdOf(t.title, n + 1));
+	const ids = uniqueIds(wanted);
+	ids.forEach((id, n) => {
+		if (id !== wanted[n]) problems.push(`Line ${tabs[n]!.line}: the tab id "${wanted[n]}" is used twice among these tabs, so this tab is "${id}".`);
+	});
+	return ids;
+}
+
+function moduleParts(parsed: Parsed, from: number, to: number, title: string, problems: string[]): ModuleParts {
 	const { lines } = parsed;
 	const open: string[] = [];
-	const found: { title: string; id: string | null; body: string[] }[] = [];
+	const found: { title: string; id: string | null; body: string[]; line: number }[] = [];
 	const notice: [string, string][] = [];
 	let hasNotice = false;
 	let into = open;
@@ -545,7 +555,7 @@ function moduleParts(parsed: Parsed, from: number, to: number, title: string): M
 			const kind = b.name!;
 			const end = b.bodyEnd!;
 			if (kind === "tab") {
-				const t = { title: b.title || b.words!.id || "Tab", id: b.words!.id, body: lines.slice(b.from + 1, end).map(unquote1) };
+				const t = { title: b.title || b.words!.id || "Tab", id: b.words!.id, body: lines.slice(b.from + 1, end).map(unquote1), line: b.from + 1 };
 				found.push(t);
 				into = t.body;
 			} else if (kind === "notice" && !hasNotice) {
@@ -561,7 +571,7 @@ function moduleParts(parsed: Parsed, from: number, to: number, title: string): M
 		// outside every activity a page break is no page, and is not drawn (`---` under a line of text is its heading)
 		for (let i = b.from; i < b.to; i++) if (!isPageBreak(lines, i)) into.push(lines[i] ?? "");
 	}
-	const ids = uniqueIds(found.map((t, n) => t.id ?? tabIdOf(t.title, n + 1)));
+	const ids = tabIds(found, problems);
 	return {
 		opening: openingMarkdown(open, title),
 		tabs: found.map((t, n) => ({ id: ids[n] as string, title: t.title, md: t.body.join("\n").replace(/^\s*\n|\s+$/g, "") })),
@@ -599,7 +609,7 @@ export function buildNav(book: Booklet, text: string): NavModel {
 		const written = (line?.title ?? "").trim();
 		const t = splitEmoji(m.title);
 		const firstAct = book.activities.find((a) => a.scope === m.id);
-		const parts = moduleParts(parsed, bodyEnd(lines, m.line), firstAct ? firstAct.line : (m.endLine ?? lines.length), m.title);
+		const parts = moduleParts(parsed, bodyEnd(lines, m.line), firstAct ? firstAct.line : (m.endLine ?? lines.length), m.title, problems);
 		mods.push({
 			id: m.id,
 			bare: false,
@@ -634,14 +644,14 @@ export function buildNav(book: Booklet, text: string): NavModel {
 		const w = calloutWords("activity", calloutHead(lines[a.line] ?? "")?.bar);
 		const t = splitEmoji(a.title);
 		const opening: Segment[] = [];
-		const raw: { id: string | null; title: string; segs: Segment[] }[] = [];
+		const raw: { id: string | null; title: string; segs: Segment[]; line: number }[] = [];
 		for (const s of a.segments) {
 			if (s.type === "tab") {
-				raw.push({ id: calloutWords("tab", calloutHead(lines[s.line - 1] ?? "")?.bar).id, title: s.title, segs: [] });
+				raw.push({ id: calloutWords("tab", calloutHead(lines[s.line - 1] ?? "")?.bar).id, title: s.title, segs: [], line: s.line });
 			} else if (raw.length) (raw[raw.length - 1] as (typeof raw)[number]).segs.push(s);
 			else opening.push(s);
 		}
-		const ids = uniqueIds(raw.map((r, n) => r.id ?? tabIdOf(r.title, n + 1)));
+		const ids = tabIds(raw, problems);
 		const tabs: ActTab[] = raw.length
 			? raw.map((r, n) => tabOf(ids[n] as string, r.title, r.segs, { title: r.title }, problems))
 			: [tabOf("", "", opening, { title: t.title }, problems)];

@@ -20,7 +20,7 @@ import {
 	visibleLines,
 	type Words,
 } from "./lines";
-import { findRegions, frontMatterOf, isPageBreak, KNOWN_KINDS, kvLine, markerOf, mediaFromOf, parseNote, QUESTION_KINDS, regionMask, unquote1, walkBlocks, withoutRegions, type Anchor, type LineBlock, type Option, type Parsed } from "./parse";
+import { findRegions, frontMatterOf, isPageBreak, KNOWN_KINDS, kvLine, markerOf, mediaFromOf, parseNote, QUESTION_KINDS, quotedNotes, regionMask, unquote1, walkBlocks, withoutRegions, type Anchor, type LineBlock, type Option, type Parsed } from "./parse";
 import { BOOKLET_ICONS } from "../booklet-icons";
 import { looksLikeMistake, shortLine, type Unread } from "./unread";
 import { isRowObj, readDataRows, readFields, type DataRows } from "./data";
@@ -413,6 +413,8 @@ export interface ViewRemark {
 	kind: "block" | "kind" | "tag";
 	name: string;
 	said: string;
+	/** On a `kind` with no id and no settings: a reading callout of the author's own kind (SPEC section 4, "Unknown kinds"). */
+	plain?: true;
 }
 
 /**
@@ -1104,7 +1106,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		if (!hasWords && !KNOWN_KINDS.has(kind) && kind !== "page" && !OBSIDIAN_CALLOUTS.has(kind))
 		{
 			const said = `"${kind}" is not a kind this view reads, so it is drawn as an ordinary callout`;
-			viewRemarks.push({ line: i + 1, kind: "kind", name: kind, said });
+			viewRemarks.push({ line: i + 1, kind: "kind", name: kind, said, plain: true });
 			noteUnread(i, said, true);
 		}
 		// a listen's `left:` is a whole number of seconds in digits only; any other value is ignored and said, and the default holds (SPEC section 4)
@@ -1403,6 +1405,8 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		}
 	};
 	readBlocks(parsed.blocks, lines);
+	for (const n of quotedNotes(parsed)) notes.push({ id: n.id, scope: n.place.section === "content" ? (n.place.module ?? "") : n.place.dataModule, text: n.text, line: n.line + 1, source: sourceOfNote(n.text) });
+	notes.sort((a, b) => a.line - b.line);
 	closeRow("at the end of the file", lines.length);
 	endActivity();
 	// a data block's id is the module's too: no activity, question, menu or copy line of its module has it (SPEC section 12)
