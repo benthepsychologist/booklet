@@ -108,7 +108,7 @@ test("an id that is not letters, digits and dashes is said and the page's id is 
 
 /* ---- a page line out of place ---- */
 
-test("a page line outside every activity, or in a module's opening, is ignored and said; its quote lines are text", () => {
+test("a page line outside every activity, or in a module's opening, is ignored and said, with its quote lines", () => {
 	const t = `${head()}\n> [!page|early] Before anything\n> Hello.\n\n> [!module|m] M\n\n> [!page|inopening] In the module's opening\n\n> [!activity|a] A\n\nWords.\n\n> [!module|m end] E\n`;
 	const { book, nav } = build(t);
 	assert.deepEqual(book.problems, ["Line 6: a page line belongs in an activity, so it was ignored.", "Line 11: a page line belongs in an activity, so it was ignored."]);

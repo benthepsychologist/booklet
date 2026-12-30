@@ -47,7 +47,7 @@ const reads=(code["compile.js"].match(/readFileSync\(input\.file/g)||[]).length;
 chk("compile.js reads a booklet file in exactly one place",reads===1,reads);
 chk("…and that place hands the text straight to the reading, with the booklet's own folder (where its data files are), or none when it has none",/const parseInput=\(X,input\)=>X\.parse\(input\.text!=null\?input\.text:fs\.readFileSync\(input\.file,"utf8"\),\{dir:input\.dir\|\|\(input\.file\?path\.dirname\(input\.file\):null\)\}\);/.test(code["compile.js"]));
 chk("read.js alone asks the engine to read a booklet, once, without its saved answers",
-  files.filter(f=>/\bparseBooklet\b/.test(code[f])).join()==="read.js"&&(code["read.js"].match(/\bparseBooklet\(/g)||[]).length===1&&/E\.parseBooklet\(own,\{answers:false,asPage:true\}\)/.test(code["read.js"]));
+  files.filter(f=>/\bparseBooklet\b/.test(code[f])).join()==="read.js"&&(code["read.js"].match(/\bparseBooklet\(/g)||[]).length===1&&/E\.parseBooklet\(own,\{answers:false\}\)/.test(code["read.js"]));
 chk("draw.js and html.js read no file at all",!/\bfs\b|readFileSync/.test(code["draw.js"]+code["html.js"]));
 
 /* ---- 2. every borrowed name exists ---- */

@@ -20,7 +20,7 @@ import {
 	visibleLines,
 	type Words,
 } from "./lines";
-import { asksKind, findRegions, frontMatterOf, isPageBreak, isTextAbove, isThematicBreak, knowsKind, kvLine, markerOf, mediaFromOf, parseNote, regionMask, unquote1, walkBlocks, withoutRegions, type Anchor, type LineBlock, type Option, type Parsed } from "./parse";
+import { findRegions, frontMatterOf, isPageBreak, KNOWN_KINDS, kvLine, markerOf, mediaFromOf, parseNote, QUESTION_KINDS, regionMask, unquote1, walkBlocks, withoutRegions, type Anchor, type LineBlock, type Option, type Parsed } from "./parse";
 import { BOOKLET_ICONS } from "../booklet-icons";
 import { looksLikeMistake, shortLine, type Unread } from "./unread";
 import { isRowObj, readDataRows, readFields, type DataRows } from "./data";
@@ -384,8 +384,6 @@ export interface Activity {
 	hidden: boolean;
 	/** No title is written for it: `title` is then a stand-in (its id, or "Activity"). */
 	untitled?: true;
-	/** No activity line opens it: the row or the question on its line does (`ReadOptions.asPage`). */
-	unopened?: true;
 	segments: Segment[];
 	/** The page lines that stand in an open row; absent when there are none. */
 	rowPages?: RowPage[];
@@ -669,11 +667,6 @@ function readEach(uses: readonly EachUse[], data: readonly DataBlock[], problems
 export interface ReadOptions {
 	/** False: the records region's contents are never read, so the result holds no saved answer, entry or draft. */
 	answers?: boolean;
-	/**
-	 * True: the note is read as `booklet.html` reads it, for a reader that draws the same page. A row before the first activity, or a
-	 * question in a module before its first, starts an activity there, with no title; a link definition (`[a]: address`) stays in the words it is written in; and `listen` is a kind the reading does not know.
-	 */
-	asPage?: boolean;
 }
 
 /** The note with what its records regions hold taken out before anything reads it. */
@@ -690,8 +683,7 @@ function withoutRecords(text: string): string {
  */
 export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 	const withAnswers = options.answers !== false;
-	const asPage = options.asPage === true;
-	const parsed = parseNote(withAnswers ? text : withoutRecords(text), asPage);
+	const parsed = parseNote(withAnswers ? text : withoutRecords(text));
 	const lines = parsed.lines;
 	const fm = { head: parsed.head, bodyStart: parsed.bodyStart };
 	const frontMatter: Record<string, string> = Object.create(null) as Record<string, string>;
@@ -885,8 +877,6 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 	let lastQ: Question | null = null;
 	/** The callout being read is a hint or a solution: it belongs to `lastQ` or is reading, and either way what is above it does not end. */
 	let helping = false;
-	/** The block being read has put words in the text. */
-	let worded = false;
 	/** The same lines as `buf`, block by block: the run being gathered, and the blocks before it. */
 	let run: string[] = [];
 	let runAt = 0;
@@ -925,8 +915,8 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		const key = openingKey(b);
 		if (key !== undefined) endOpeningRun(openingPartsOf(key));
 	};
-	/** On a page the `>` lines of a tab or a page line are a block of their own: what follows them is another paragraph, or a break. */
-	const endBody = (b: LineBlock): void => (act ? flush() : cut(b));
+	/** The `>` lines of a tab or a page line are a block of their own: what stands straight under them is another paragraph, or a break. */
+	const endBody = (b: LineBlock, under: string | undefined): void => (isBlank(under) ? undefined : act ? flush() : cut(b));
 	/** A block that is not words, standing where `b` does. */
 	const addPart = (b: LineBlock, part: ProsePart) => {
 		cut(b);
@@ -938,10 +928,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		}
 	};
 	const pushText = (ls: readonly string[], b: LineBlock, i: number = b.from, part?: ProsePart) => {
-		if (ls.some((l) => l.trim())) {
-			worded = true;
-			if (!helping) lastQ = null;
-		}
+		if (!helping && ls.some((l) => l.trim())) lastQ = null;
 		if (b.place.section !== "content") return;
 		if (part) addPart(b, part);
 		else {
@@ -1065,7 +1052,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 					const said = `${what ? `"booklet ${what}"` : "a booklet block with no type"} is not a block this view reads, so it is drawn as "not yet supported"`;
 					viewRemarks.push({ line: i + 1, kind: "block", name: what, said });
 					noteUnread(i, said, true);
-					if (!asPage && !b.why && act && b.place.section === "content") act.segments.push({ type: "unsupported", kind: what ? `booklet ${what}` : "booklet", id: null, title: "", line: i + 1, block: true });
+					if (!b.why && act && b.place.section === "content") act.segments.push({ type: "unsupported", kind: what ? `booklet ${what}` : "booklet", id: null, title: "", line: i + 1, block: true });
 				}
 				if (b.why) skip(b);
 				else if (what === "query" && act) {
@@ -1081,7 +1068,6 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		}
 		if (b.kind === "footnote") {
 			const text = b.noteText ?? "";
-			if (asPage && act) lastQ = null; // on a page it is words, which a hint under it does not reach past
 			// never drawn as prose; the footnote ids by scope are said once each (the first wins, booklet.html registries)
 			notes.push({ id: b.noteId!, scope: b.place.section === "content" ? (mod ? mod.id : "") : b.place.dataModule, text, line: i + 1, source: sourceOfNote(text) });
 			return;
@@ -1096,9 +1082,9 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			if (b.kind === "unreadable") problems.push(`${at(i)}: this line starts like a Booklet line but cannot be read, so it is shown as text.`);
 			if (b.why) return skip(b);
 			// outside every activity a page break is no page, and is not drawn (`---` under a line of text is its heading)
-			if (!act && b.place.section === "content" && b.kind === "break" && isThematicBreak(ln, asPage ? i > fm.bodyStart && isTextAbove(ls, i, true) : !isBlank(ls[i - 1]), asPage)) return cut(b);
+			if (!act && b.place.section === "content" && b.kind === "break" && isPageBreak(ls, i)) return cut(b);
 			// a page break ends the row it stands in: a row cannot run over pages
-			if (row && b.kind === "break" && isPageBreak(ls, i, asPage)) {
+			if (row && b.kind === "break" && isPageBreak(ls, i)) {
 				remarks.push(`Line ${row.mark.line}: the row opened here runs into a page break, so it was closed there.`);
 				endCells();
 			}
@@ -1115,7 +1101,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		for (const sp of ignoredSettings(kind, w)) noteUnread(i, sp.why, !looksLikeMistake(sp.name, known));
 		// a line of a kind that is none of the format's nor Obsidian's, with no words after the bar, is drawn as the callout it looks like:
 		// a newer format may mean more by it
-		if (!hasWords && !knowsKind(kind, asPage) && kind !== "page" && !OBSIDIAN_CALLOUTS.has(kind))
+		if (!hasWords && !KNOWN_KINDS.has(kind) && kind !== "page" && !OBSIDIAN_CALLOUTS.has(kind))
 		{
 			const said = `"${kind}" is not a kind this view reads, so it is drawn as an ordinary callout`;
 			viewRemarks.push({ line: i + 1, kind: "kind", name: kind, said });
@@ -1141,11 +1127,6 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			if (b.why) skip(b);
 			else pushText(ls.slice(i, end), b);
 			return;
-		}
-		if (!act && b.place.activity === i && kind !== "activity") {
-			flush();
-			act = { id: "", title: "Activity", scope: mod ? mod.id : "", line: i, repeat: false, daily: false, entriesFolded: false, hidden: false, segments: [], untitled: true, unopened: true };
-			activities.push(act);
 		}
 		if (kind === "module") {
 			if (w.flags.has("end") && w.set["icon"] !== undefined) remarks.push(`${at(i)}: a module's end line takes no \`icon:\`, so it was ignored.`);
@@ -1224,7 +1205,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 						act.segments.push({ type: "row", end: true, line: i + 1 });
 					}
 					rowOpen = false;
-				} else if (rowOpen && (row || !asPage)) problems.push(`${at(i)}: a row opens inside a row (rows do not nest), so its line was ignored.`);
+				} else if (row) problems.push(`${at(i)}: a row opens inside a row (rows do not nest), so its line was ignored.`);
 				else {
 					const mark: RowMark = { type: "row", end: false, line: i + 1 };
 					act.segments.push(mark);
@@ -1251,7 +1232,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 				addPart(b, { type: "tab", title: title || w.id || "Tab", line: i + 1 });
 			}
 			pushText(ls.slice(i + 1, end).map(stripQuote), b, i + 1); // a tab line's `>` lines are the tab's first prose
-			if (asPage) endBody(b);
+			endBody(b, ls[b.to]);
 			return;
 		}
 		if (kind === "page") {
@@ -1275,9 +1256,9 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 				act.segments.push({ type: "page", id, title, parent: w.set["parent"] || null, icon: w.set["icon"] || null, line: i + 1 });
 				noteIcon(i, w);
 			}
-			if (asPage && !act) return; // on a page one outside every activity is dropped whole
+			if (!act) return; // one outside every activity is not read, and neither are its `>` lines
 			pushText(ls.slice(i + 1, end).map(stripQuote), b, i + 1); // a page line's `>` lines are the page's first prose
-			if (asPage) endBody(b);
+			endBody(b, ls[b.to]);
 			return;
 		}
 		if (kind === "copy") {
@@ -1291,27 +1272,27 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			else act?.segments.push({ type: "copy", id: w.id, label: title, of, prompt: trimBlankLines(ls.slice(i + 1, end).map(stripQuote).join("\n")), line: i + 1 });
 			return;
 		}
-		if (kind === "menu" || asksKind(kind, asPage) || (!knowsKind(kind, asPage) && hasWords)) {
+		if (kind === "menu" || QUESTION_KINDS.has(kind) || (!KNOWN_KINDS.has(kind) && hasWords)) {
 			flush();
 			if (kind === "menu") {
 				readMenu(b); // a shared menu is never drawn: its list is kept for the questions that name it
 				return;
 			}
-			if (asksKind(kind, asPage)) claimId(w.id, i);
-			if (!knowsKind(kind, asPage)) {
+			if (QUESTION_KINDS.has(kind)) claimId(w.id, i);
+			if (!KNOWN_KINDS.has(kind)) {
 				const said = `"${kind}" is not a kind this view reads, so it is drawn as "not yet supported"`;
 				viewRemarks.push({ line: i + 1, kind: "kind", name: kind, said });
 				noteUnread(i, said, true);
 			}
-			if (b.why) return skip(b, w.id && asksKind(kind, asPage) && act ? { id: w.id, scope: act.scope, activity: act.id } : undefined);
+			if (b.why) return skip(b, w.id && QUESTION_KINDS.has(kind) && act ? { id: w.id, scope: act.scope, activity: act.id } : undefined);
 			if (!act) {
 				// a module's opening draws a callout of a kind the format does not define as the callout it looks like
-				if (!asksKind(kind, asPage))
+				if (!QUESTION_KINDS.has(kind))
 					addPart(b, { type: "callout", kind, title, fold: b.fold!, line: i + 1, help: null, unknown: true, markdown: ls.slice(i + 1, end).map(stripQuote).join("\n") });
 				return;
 			}
-			if (!asksKind(kind, asPage) || !(isCommon(kind) || kind === "widget") || !w.id) {
-				const held = asksKind(kind, asPage) ? {} : { callout: { fold: b.fold!, markdown: ls.slice(i + 1, end).map(stripQuote).join("\n") } };
+			if (!QUESTION_KINDS.has(kind) || !(isCommon(kind) || kind === "widget") || !w.id) {
+				const held = QUESTION_KINDS.has(kind) ? {} : { callout: { fold: b.fold!, markdown: ls.slice(i + 1, end).map(stripQuote).join("\n") } };
 				act.segments.push({ type: "unsupported", kind, id: w.id, title, line: i + 1, ...held });
 				return;
 			}
@@ -1403,14 +1384,6 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 		const words = asWords();
 		pushText(words.lines, b, i, words.part);
 	};
-	/**
-	 * On a page only what is drawn comes between a question and its hint. True for a block that drew nothing: a row's end line, a
-	 * figure's source, a data block, a shared menu, a line that was refused. `drawn` is how many segments there were before it.
-	 */
-	const drewNothing = (b: LineBlock, drawn: number): boolean =>
-		!worded &&
-		(b.kind === "fence" || (b.kind === "callout" && !["module", "activity", "tab", "page"].includes(b.name!))) &&
-		!act!.segments.slice(drawn).some((s) => s.type !== "prose" && s.type !== "callout-end" && s.line === b.from + 1 && !(s.type === "row" && s.end));
 	const readBlocks = (list: readonly LineBlock[], ls: readonly string[]): void => {
 		/** The lines up to here belong to a reference definition. */
 		let defined = -1;
@@ -1426,12 +1399,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 				defined = ref.end;
 				continue;
 			}
-			const above = lastQ;
-			const within = act;
-			const drawn = act ? act.segments.length : 0;
-			worded = false;
 			readBlock(b, ls);
-			if (asPage && above && !lastQ && within && act === within && drewNothing(b, drawn)) lastQ = above;
 		}
 	};
 	readBlocks(parsed.blocks, lines);

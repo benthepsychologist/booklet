@@ -59,12 +59,12 @@ function parse(text,opts){
      holds no records region, so a fence left open in it has none to run into */
   const hazard=E.publishHazards(t)[0]||E.publishHazards(own).find(h=>h.kind!=="open-fence");
   if(hazard) return refused([REFUSE[hazard.kind](hazard.line)]);
-  const book=E.parseBooklet(own,{answers:false,asPage:true});
+  const book=E.parseBooklet(own,{answers:false});
   /* a file that is no booklet has nothing more to say; a refused one still reports what else is wrong in it */
   if(!book.ok) return {...refused([book.refusal]),problems:book.refusedMarker?[]:problemsOf(book,null)};
   if(book.modules.length&&!book.activities.length) return {...refused([NO_ACTIVITY]),problems:problemsOf(book,null)};
   D.endRows(book);
-  const nav=E.buildNav(book,own,true);
+  const nav=E.buildNav(book,own);
   const files=DATA.files(opts&&opts.dir!=null?opts.dir:null,book.data);
   const design=D.design(book,nav,files.dataOf);
   const problems=problemsOf(book,nav);

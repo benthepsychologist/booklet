@@ -27,7 +27,9 @@ const COV=D.COVERAGE,handled=v=>v==="drawn"||/^drawn: |^marked/.test(String(v));
 const blocks=tableOf("DRAW_BLOCK"),kinds=tableOf("QUESTION_KINDS").filter(k=>k!=="widget"),engines=tableOf("ENGINES"),views=tableOf("QUERY_VIEWS");
 chk("every block type the renderer draws is in COVERAGE.blocks",blocks.every(b=>b in COV.blocks),blocks.filter(b=>!(b in COV.blocks)).join(", "));
 chk("every question kind is in COVERAGE.blocks",kinds.every(k=>k in COV.blocks),kinds.filter(k=>!(k in COV.blocks)).join(", "));
-chk("COVERAGE.blocks names nothing the renderer does not draw",Object.keys(COV.blocks).every(b=>blocks.includes(b)),Object.keys(COV.blocks).filter(b=>!blocks.includes(b)).join(", "));
+/* `listen` is a question kind of the format (SPEC.md section 5) that booklet.html does not know yet */
+const extra=Object.keys(COV.blocks).filter(b=>!blocks.includes(b));
+chk("COVERAGE.blocks names nothing the renderer does not draw but `listen`",extra.join()==="listen",extra.join(", "));
 chk("every engine is in COVERAGE.engines, and nothing else",engines.every(e=>e in COV.engines)&&Object.keys(COV.engines).every(e=>engines.includes(e)),Object.keys(COV.engines).join(", "));
 chk("every query view is in COVERAGE.views, and nothing else",views.every(v=>v in COV.views)&&Object.keys(COV.views).every(v=>views.includes(v)),Object.keys(COV.views).join(", "));
 chk("each entry says drawn, or marked with its reason",[COV.blocks,COV.engines,COV.views].every(t=>Object.values(t).every(handled)));

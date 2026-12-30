@@ -284,9 +284,11 @@ export function referenceSource(text: string): ReferenceSource {
 }
 
 /** Definitions ordered so Obsidian resolves the current scope's own first, then its data section, then the shared data section. The booklet's opening is scope null. */
-export function referenceContext(defs: readonly ReferenceDefinition[], scope: string | null): string {
+export function referencesFor(defs: readonly ReferenceDefinition[], scope: string | null): ReferenceDefinition[] {
 	const own = defs.filter(d => d.module === scope && d.section === "content");
 	const data = scope !== null ? defs.filter(d => d.module === scope && d.section === "data") : [];
 	const shared = defs.filter(d => d.module === null && d.section === "data");
-	return [...own, ...data, ...shared].map(d => d.text).join("\n");
+	return [...own, ...data, ...shared];
 }
+/** The same as Markdown. */
+export const referenceContext = (defs: readonly ReferenceDefinition[], scope: string | null): string => referencesFor(defs, scope).map(d => d.text).join("\n");

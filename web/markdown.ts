@@ -22,13 +22,15 @@ export interface MdOptions {
   link?: (target: string,label?: string)=>unknown; moduleLink?: (target: string,kids: unknown)=>unknown;
   anchor?: (slug: string,kids: unknown)=>unknown; math?: (tex: string,display: boolean)=>unknown;
   fence?: (lang: string,code: string)=>unknown; flat?: boolean; idPrefix?: string;
+  /* the link and image addresses defined elsewhere in the file; one the text defines itself comes first */
+  refs?: Refs;
 }
 export type Refs=Record<string,{ url: string; title?: string }>;
 export interface Ctx { opts: MdOptions; refs: Refs; el?: El; idPrefix?: string }
 export const PLAIN_OPTS: MdOptions={image:alt=>alt||"",mark:()=>"",embed:()=>"",link:(t,lb)=>lb!==undefined?lb:t.replace(/^#/,"")};
 export const TEXT_EL=(_tag: string,_attrs?: Attrs,...kids: unknown[])=>textOf(kids);
-export const plainText=(s: unknown)=>{const one=String(s==null?"":s).replace(/\s*\n\s*/g," ").trim();if(!one) return "";
-  try{return textOf(renderInline(one,{opts:PLAIN_OPTS,refs:{},el:TEXT_EL})).replace(/\s+/g," ").trim();}catch(e){return one;}};
+export const plainText=(s: unknown,refs: Refs={})=>{const one=String(s==null?"":s).replace(/\s*\n\s*/g," ").trim();if(!one) return "";
+  try{return textOf(renderInline(one,{opts:PLAIN_OPTS,refs,el:TEXT_EL})).replace(/\s+/g," ").trim();}catch(e){return one;}};
 /* ======================= 6. MARKDOWN TO NODES =======================
    the Markdown reader, mdNodes: text in, DOM nodes out. */
 /* MDNODES */
@@ -322,7 +324,7 @@ export function extractDefs(text: string,refs: Refs){
 export const mdNodes=(text: unknown,options?: MdOptions): unknown[]=>{
   const opts: MdOptions=options||{};
   try{
-    const refs: Refs=Object.create(null);
+    const refs: Refs=Object.assign(Object.create(null),opts.refs);
     const ctx: Ctx={opts,refs,idPrefix:opts.idPrefix||""};
     const raw=String(text==null?"":text);
     return parseBlocks(extractDefs(raw,refs),ctx);

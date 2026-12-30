@@ -219,7 +219,7 @@ for (const [name, shape] of Object.entries(MIXED))
 		const { text: without } = core.withoutAuthorComments(text);
 		assert.ok(!without.includes(PLANTED), without);
 		assert.equal(without.split("\n").length, text.split("\n").length);
-		for (const asPage of [false, true]) assert.ok(!JSON.stringify(core.parseBooklet(without, { answers: false, asPage }).pageOpenings).includes(PLANTED));
+		assert.ok(!JSON.stringify(core.parseBooklet(without, { answers: false }).pageOpenings).includes(PLANTED));
 	});
 
 test("a fence whose opening line a comment hides is named, since its closing line opens one that never closes", () => {
@@ -228,89 +228,46 @@ test("a fence whose opening line a comment hides is named, since its closing lin
 	assert.deepEqual(hazards("```js", "let a = 1;", "```"), []);
 });
 
-/* ---- a reading for a page (`asPage`) ---- */
+/* ---- where a row, a page and a footnote end ---- */
 
-const asPage = (...lines) => core.parseBooklet(note(...lines), { answers: false, asPage: true });
-
-test("on a page a question or a row in a module before its first activity starts one with no title; the plain reading has none", () => {
+test("a question or a row in a module before its first activity starts no activity", () => {
 	const inModule = (...lines) => ["> [!module|m] M", "", "Before.", "", ...lines, "", "> [!module|m end]"];
-	for (const [lines, kinds] of [
-		[["> [!text|q] Q", "", "After."], ["question", "prose"]],
-		[["> [!row]", "", "> [!text|q] Q", "", "> [!row|end]"], ["row", "question", "row-end"]],
-	]) {
-		const book = asPage(...inModule(...lines));
-		assert.deepEqual(norm(book.activities.map((a) => [a.id, a.untitled, a.unopened])), [["", true, true]]);
-		assert.equal(segments(book)[0].type, kinds[0]);
-		assert.equal(read(...inModule(...lines)).activities.length, 0);
-	}
-	assert.equal(asPage(...inModule("> [!text] No id")).activities.length, 0);
-	assert.equal(asPage(...inModule("> [!row|end]")).activities.length, 0);
+	assert.equal(read(...inModule("> [!text|q] Q", "", "After.")).activities.length, 0);
+	assert.equal(read(...inModule("> [!row]", "", "Words.", "", "> [!row|end]")).activities.length, 0);
 });
 
-test("on a page a listen line is a callout of a kind the page does not know", () => {
-	const lines = ["> [!activity|a] A", "", "> [!listen|l] Hear", "> Words."];
-	assert.deepEqual(segments(asPage(...lines)).map((s) => s.type), ["unsupported"]);
-	assert.deepEqual(segments(read(...lines)).map((s) => s.kind), ["listen"]);
+test("a line of hyphens straight under text underlines it; spaced hyphens, stars and a line under a quote break the page", () => {
+	const pages = (above, line) => core.pagesOf([{ type: "prose", markdown: [above, line, "After."].join("\n"), line: 1 }]).length;
+	for (const [above, line, n] of [
+		["Words.", "- - -", 2],
+		["> A quote", "---", 2],
+		["> [!tip] T", "---", 2],
+		["", "- - -", 1], // with nothing above it the first part is empty, and an empty part is no page
+		["Words.", "***", 2],
+		["Words.", "---", 1],
+	])
+		assert.equal(pages(above, line), n, `${above} / ${line}`);
 });
 
-test("on a page a link definition stays in the words it is written in", () => {
-	const lines = ["> [!activity|a] A", "", "See [x][r].", "", "[r]: https://example.org"];
-	assert.ok(segments(asPage(...lines))[0].markdown.includes("[r]: https://example.org"));
-	assert.ok(!segments(read(...lines))[0].markdown.includes("[r]:"));
+test("a row ends at a tab line and at a page break, and another may open after either", () => {
+	const kinds = (...lines) => segments(read("> [!activity|a] A", "", "> [!row]", "", "One.", "", ...lines, "", "> [!row]", "", "Two.", "", "> [!row|end]")).filter((s) => s.type === "row" && !s.end).length;
+	assert.equal(kinds("***"), 2);
+	assert.equal(kinds("> [!tab|t] T"), 2);
+	const paged = read("> [!activity|a] A", "", "> [!row]", "", "One.", "", "> [!tab|t] T", "", "> [!page|p] P", "", "Two.");
+	assert.ok(segments(paged).some((s) => s.type === "page"));
 });
 
-test("on a page a line of hyphens straight under text breaks no page, however they are spaced", () => {
-	const pages = (above, line, page) => core.pagesOf([{ type: "prose", markdown: [above, line, "After."].join("\n"), line: 1 }], page).length;
-	for (const [above, line, onPage, plain] of [
-		["Words.", "- - -", 1, 2],
-		["> A quote", "---", 1, 2],
-		["> [!tip] T", "---", 2, 2],
-		["", "- - -", 2, 2],
-		["Words.", "***", 2, 2],
-		["Words.", "---", 1, 1],
-		["Words.\n***", "- - -", 2, 2],
-	]) {
-		const n = above ? 0 : 1; // with nothing above it the first part is empty, and an empty part is no page
-		assert.equal(pages(above, line, true), onPage - n, `${above} / ${line} on a page`);
-		assert.equal(pages(above, line, false), plain - n, `${above} / ${line}`);
-	}
+test("a footnote is its first line and the indented lines straight after it, whatever they hold", () => {
+	const notes = (...lines) => norm(read("> [!activity|a] A", "", "[^n]: Source", ...lines).notes.map((f) => f.text));
+	assert.deepEqual(notes("  more"), ["Source more"]);
+	assert.deepEqual(notes("", "  more"), ["Source"]);
+	assert.deepEqual(notes("  ```js", "  x", "  ```"), ["Source ```js x ```"]);
 });
 
-test("on a page a hint reaches past what draws nothing to the question above it", () => {
-	const owned = (read, ...between) => {
-		const q = segments(read("> [!activity|a] A", "", "> [!row]", "", "> [!text|q] Q", "", "> [!row|end]", "", ...between, "", "> [!hint]- H", "> own")).find((s) => s.type === "question");
-		return q.hint;
-	};
-	assert.equal(owned(asPage), "own");
-	assert.equal(owned(asPage, "> [!menu|m]", "- x"), "own");
-	assert.equal(owned(asPage, "> [!text] No id"), "own");
-	assert.equal(owned(asPage, "Words."), null);
-	assert.equal(owned(asPage, "[^n]: A note."), null);
-	assert.equal(owned(read), null);
-});
-
-test("on a page a footnote ends at a Booklet fence, a fence with a block id and a page break", () => {
-	const notes = (read, ...lines) => norm(read("> [!activity|a] A", "", "[^n]: Source", ...lines).notes.map((f) => f.text));
-	const fence = (info) => ["  ```" + info, "  x", "  ```"];
-	assert.deepEqual(notes(asPage, "  more"), ["Source more"]);
-	assert.deepEqual(notes(asPage, ...fence("js")), ["Source ```js x ```"]);
-	assert.deepEqual(notes(asPage, ...fence("booklet theme")), ["Source"]);
-	assert.deepEqual(notes(asPage, ...fence("mermaid"), "", "^fig"), ["Source"]);
-	assert.deepEqual(notes(asPage, "  ***"), ["Source"]);
-	assert.deepEqual(notes(read, ...fence("booklet theme")), ["Source ```booklet theme x ```"]);
-});
-
-test("on a page the words of a page line are a block of their own, and none are read outside every activity", () => {
-	const parts = (read, ...lines) => norm(segments(read("> [!activity|a] A", "", "> [!page|p] P", "> quoted", ...lines)).filter((s) => s.type === "prose").map((s) => s.markdown));
-	assert.deepEqual(parts(asPage, "under"), ["quoted", "under"]);
-	assert.deepEqual(parts(read, "under"), ["quoted\nunder"]);
-	const above = ["> [!page|p] P", "> quoted", "", "> [!activity|a] A"];
-	assert.ok(!JSON.stringify(asPage(...above).pageOpenings).includes("quoted"));
-	assert.ok(JSON.stringify(read(...above).pageOpenings).includes("quoted"));
-});
-
-test("the same text read both ways, one after the other, gives each its own reading", () => {
-	const lines = ["> [!module|m] M", "", "> [!text|q] Q", "", "> [!module|m end]"];
-	const counts = [read(...lines), asPage(...lines), read(...lines)].map((b) => b.activities.length);
-	assert.deepEqual(counts, [0, 1, 0]);
+test("the words of a page line are a block of their own, and none are read outside every activity", () => {
+	const parts = (...lines) => norm(segments(read("> [!activity|a] A", "", "> [!page|p] P", "> quoted", ...lines)).filter((s) => s.type === "prose").map((s) => s.markdown));
+	assert.deepEqual(parts("under"), ["quoted", "under"]);
+	const above = read("> [!page|p] P", "> quoted", "", "> [!activity|a] A");
+	assert.ok(!JSON.stringify(above.pageOpenings).includes("quoted"));
+	assert.ok(above.problems.some((p) => p.includes("page line")));
 });

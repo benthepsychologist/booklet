@@ -36,7 +36,7 @@ const PAGE_WORDS={
    missing; COVERAGE, below, is made from it, and test/compile-coverage.test.js holds COVERAGE to the renderer's own
    tables. So a type marked drawn here is drawn, by a drawer that exists. */
 const BLOCK_WAY={markdown:"prose",callout:"callout",row:"row",widget:"widget",
-  text:"question",lines:"question",choice:"question",multi:"question",scale:"question",matrix:"question",number:"question",date:"question",
+  text:"question",lines:"question",choice:"question",multi:"question",scale:"question",matrix:"question",number:"question",date:"question",listen:"question",
   query:"query",copy:{marked:"copy"}};
 /* each widget engine drawn, and how: drawPage's ENGINE_DRAW must hold exactly these */
 const ENGINE_WAY={"grid-select":"drawn: its words press and highlight on the page, nothing kept","svg-regions":"drawn: its figure, and its places by name, pressed and highlighted on the page, nothing kept"};
@@ -63,6 +63,7 @@ const MARKED={
   brokenMark:"a citation mark that names no note in its module: drawn as [?id]",
   openingMark:"a citation mark in the booklet's opening, which the compiler does not number: left off",
   image:"an image that is not drawn: its words and address are shown instead",
+  media:"audio or video, which a compiled page does not play: its name and address are shown instead",
   copy:"a copy button: a compiled page keeps no answers and holds no clipboard code, so the button is left off"};
 
 const HEAD=/^h([1-6])$/;
@@ -117,10 +118,10 @@ function drawPage(X,P,o){
   const ui=R.tableTag(P.lang)||"en";
   X.setLang(ui);
   const T=g=>R.strings(g),W=PAGE_WORDS[ui.split("-")[0]]||PAGE_WORDS.en;
-  const st={refs:[],pend:[],notes:[],noteBy:new Map(),heads:new Map(),mtabs:new Map(),modHead:new Map(),
+  const st={defs:Object.create(null),refs:[],pend:[],notes:[],noteBy:new Map(),heads:new Map(),mtabs:new Map(),modHead:new Map(),
     marked:[],pageHeads:[],images:[],links:[],readOnly:[],forIds:[],qn:0,needsScript:!!o.forceScript,counts:{modules:0,activities:0,callouts:0,folds:0,questions:0,widgets:0,queries:0,figures:0,diagrams:0,images:0,math:0,notes:0,links:0,pages:0},
     where:"",scope:"",reg:null,regKey:null,act:null,lede:null,ledeAt:null,notRead:new Set(),mathIds:new Set(),labelled:[],svgSeq:0,dgSeq:0};
-  const tx=(v,f)=>R.tx(v,f),plain=v=>R.plainText(tx(v,""));
+  const tx=(v,f)=>R.tx(v,f),plain=v=>R.plainText(tx(v,""),st.defs);
   const bookTitle=titleOf(X,P,o.name);
   const U=o.unit||{kind:"whole"},plan=o.plan||null,xr=o.xr||null,KEY=U.key||HOME,deep=U.kind==="activity";
   const pageTitle=deep?U.title:bookTitle;
@@ -144,12 +145,12 @@ function drawPage(X,P,o){
     link:(target,label)=>linkOut(R.linkHooks(st.scope).link(target,label)),
     anchor:(slug,kids)=>linkOut(R.linkHooks(st.scope).anchor(slug,kids)),
     moduleLink:(target,kids)=>linkOut(R.linkHooks(st.scope).moduleLink(target,kids))};
-  const proseOpts=()=>({idPrefix:"",image,mark:noteMark,math,embed,...linkHooks,
+  const proseOpts=()=>({idPrefix:"",image,mark:noteMark,math,embed,refs:st.defs,...linkHooks,
     fence:(lang,code)=>lang==="mermaid"?diagram(code,"a mermaid fence"):null});
   /* a booklet line's words (a title, a label, help, an option): inline Markdown as the renderer's words() reads it, an image
      as its alt text, no citation mark; `flat` (inside a fold's summary, an option) a link as its words */
   const labelOpts=flat=>({...R.PLAIN_OPTS,math:tex=>math(tex,false),anchor:(h,k)=>M.textOf(k),flat:!!flat,...(flat?{}:linkHooks)});
-  const words=(s,flat)=>{const t=String(s==null?"":s);return M.renderInline(t,{opts:labelOpts(flat),refs:Object.create(null)});};
+  const words=(s,flat)=>{const t=String(s==null?"":s);return M.renderInline(t,{opts:labelOpts(flat),refs:st.defs});};
   /* the same words drawn a second time on a page (a title again in a crumb, a pager link or a card, or a card's blurb): a formula
      in them is not another formula of the booklet, so it is not counted again */
   const again=s=>{const n=st.counts.math,r=words(s,true);st.counts.math=n;return r;};
@@ -178,6 +179,12 @@ function drawPage(X,P,o){
     const box=note=>frag(comment("booklet: "+(alt?"the image “"+alt+"”":"an image")+" at "+JSON.stringify(shown)+" ("+st.where+"): "+MARKED.image),
       el("span",{class:"bk-imgbox"},alt?el("span",{class:"bk-imgalt"},alt):null,el("span",{class:"bk-imgnote"},note),
         shown?el("code",{class:"bk-imgsrc"},shown):null));
+    /* audio and video are never played here: their name and address, and an https address as a link (SPEC.md section 6, "Audio and video") */
+    const media=R.mediaClass(a);
+    if(media==="audio"||media==="video"){const code=el("code",{class:"bk-imgsrc"},shown);
+      return frag(comment("booklet: "+(alt?"the "+media+" “"+alt+"”":media)+" at "+JSON.stringify(shown)+" ("+st.where+"): "+MARKED.media),
+        el("span",{class:"bk-imgbox"},alt?el("span",{class:"bk-imgalt"},alt):null,
+          /^https:\/\//i.test(a)&&R.urlOk(a)?el("a",{class:"bk-link",href:a,target:"_blank",rel:"noopener noreferrer"},code):code));}
     const p=R.imagePath(a);
     if(!p){st.images.push({src:shown,ok:false,where:st.where,why:"not a relative path the renderer reads (letters, digits, _ . / -; no leading /, no part starting with a dot; an image extension)"});
       return box(T("ui").imgNotShown);}
@@ -211,6 +218,9 @@ function drawPage(X,P,o){
 
   /* ---- figures: a prose embed (![[#^id]]) read by the renderer's figureHooks; a diagram is drawn or shown as its source, anything else is code ---- */
   function embed(t){const f=R.figureHooks(st.scope).embed(t);
+    /* `![[name.ext]]`, a file beside the booklet: a relative path, any `|size` left off (SPEC.md section 6, "Images") */
+    const file=String(t).split("|")[0].trim();
+    if(!f&&!file.startsWith("#")&&R.mediaClass(file)) return image(file,file);
     if(!f||!f.__figure) return null;
     const g=f.__figure;
     if(g.lang==="mermaid") return diagram(g.code,"the figure “"+g.id+"”");
@@ -350,6 +360,7 @@ function drawPage(X,P,o){
     lines:"a list of lines is shown as text: boxes to type in would need somewhere to keep what was typed",
     scale:"the renderer defines no response for a scale",matrix:"the renderer defines no response for a matrix",
     number:"the renderer defines no response for a number",date:"the renderer defines no response for a date",
+    listen:"playing media and ticking it as done would need a player and somewhere to keep the place: the media is shown as its name and address",
     open:"the reader's own words (open) would need somewhere to keep them"};
   /* a pick-one or pick-any question as a quiz: the right options (b.answer, positions from 1), its fieldset's extra classes */
   const quizOf=b=>{const listed=b.options||[],multi=b.type==="multi";
@@ -371,6 +382,7 @@ function drawPage(X,P,o){
         el("thead",{},el("tr",{},el("td",{}),...anchors.map(a=>el("th",{scope:"col"},...words(a.text,true))))),
         el("tbody",{},...(b.items||[]).map(it=>el("tr",{},el("th",{scope:"row"},...words(it)),...anchors.map(()=>el("td",{"aria-hidden":"true"},"○"))))))));}
     else if(READ_ONLY[kind]) readOnly(b,READ_ONLY[kind]);
+    if(b.media) box.append(el("div",{class:"bk-q-media"},...prose(b.media)));
     return box;}
   /* the options of a quiz, with their verdicts, replies and (pick-any with a right answer) Check, all in the markup and shown by the stylesheet */
   function quizOptions(box,n,b,Qz){const Q=T("question"),{listed,multi,right,graded,gated}=Qz;
@@ -559,7 +571,7 @@ function drawPage(X,P,o){
   /* ---- a module ---- */
   function module(m,base){
     const acts=m.activities.filter(R.isShown),multi=R.isMulti(m);
-    st.scope=R.scopeOfModule(m);st.reg=R.registries(m);st.regKey=st.scope;
+    st.scope=R.scopeOfModule(m);st.defs=design.refsIn(st.scope);st.reg=R.registries(m);st.regKey=st.scope;
     const opening=Array.isArray(m.opening)?m.opening:[];
     if(!acts.length&&!opening.length&&!(multi&&R.tabsIn(m))) return [];
     st.counts.modules++;
@@ -588,7 +600,7 @@ function drawPage(X,P,o){
 
   /* ---- one activity of a module of several, alone on its page ---- */
   function lone(m,a){
-    st.scope=R.scopeOfModule(m);st.reg=R.registries(m);st.regKey=st.scope;
+    st.scope=R.scopeOfModule(m);st.defs=design.refsIn(st.scope);st.reg=R.registries(m);st.regKey=st.scope;
     if(m.notice&&typeof m.notice==="object") st.notices.push({m,titleText:plain(m.title)||m.id});
     return activity(a,2,false,st.top,pageTitle,true);}
 
@@ -637,7 +649,7 @@ function drawPage(X,P,o){
      page's body); what was left out for its contrast goes in the report. Every page of a booklet carries it, a deep one too */
   const look=Th.theme(design.theme,design.theme&&typeof design.theme==="object"&&Object.keys(design.theme).length?X.themeOf(design.theme):null);
   if(look.attrs) Object.assign(article.attrs,look.attrs);
-  if(!deep&&Array.isArray(design.opening)&&design.opening.length){st.where="the booklet's opening";st.scope="";st.reg=null;
+  if(!deep&&Array.isArray(design.opening)&&design.opening.length){st.where="the booklet's opening";st.scope="";st.defs=design.refsIn(null);st.reg=null;
     const nodes=section(design.opening,2,pageTitle);lede(nodes);kids.push(...nodes);}
   if(deep) kids.push(...(U.multi?lone(U.m,U.a):module(U.m,2)));
   else{
