@@ -439,17 +439,21 @@ function pageTreeOf(segs: readonly Segment[], first: { title: string }, problems
 	const list: TreePage[] = [];
 	if (holdsWords(before)) list.push(mk({ id: "", named: false, written: first.title, parts: pagesOf(before, asPage), line: 0 }));
 	const written = heads.map((h, n) => h.seg.id ?? pageIdOf(h.seg.title, n + 1));
-	// a page's id must name one page, since a saved place and a `parent:` name it (SPEC section 3): the first page to write an id keeps it, and
-	// every other page, in the file's order, takes the next free number (`g`, `g`, `g-2` are `g`, `g-3`, `g-2`: the third keeps the id it wrote)
-	const firstAt = new Map<string, number>();
-	written.forEach((w, n) => {
-		if (!firstAt.has(w)) firstAt.set(w, n);
+	// a page's id must name one page, since a saved place and a `parent:` name it (SPEC section 3): the first page to write an id keeps it, before
+	// one whose title makes the same id, and every other page, in the file's order, takes the next free number (`g`, `g`, `g-2` are `g`, `g-3`,
+	// `g-2`: the third keeps the id it wrote)
+	const keeper = new Map<string, number>();
+	heads.forEach((h, n) => {
+		if (h.seg.id !== null && !keeper.has(h.seg.id)) keeper.set(h.seg.id, n);
 	});
-	const taken = new Set<string>(firstAt.keys());
+	written.forEach((w, n) => {
+		if (!keeper.has(w)) keeper.set(w, n);
+	});
+	const taken = new Set<string>(keeper.keys());
 	const ids = written.map((w, n) => {
-		if (firstAt.get(w) === n) return w;
-		// the number after the one the id ends in (`g-2` twice: `g-3`), else the second (`g` twice: `g-2`)
-		const m = /^(.*)-(\d+)$/.exec(w);
+		if (keeper.get(w) === n) return w;
+		// the number after the one the id ends in (`g-2` twice: `g-3`; a page counts from the whole id, `g-2-2`), else the second (`g` twice: `g-2`)
+		const m = asPage ? null : /^(.*)-(\d+)$/.exec(w);
 		const base = m ? (m[1] as string) : w;
 		let id: string;
 		for (let k = m ? Number(m[2]) + 1 : 2; taken.has((id = `${base}-${k}`)); k++);
@@ -458,22 +462,18 @@ function pageTreeOf(segs: readonly Segment[], first: { title: string }, problems
 	});
 	heads.forEach((h, n) => {
 		const id = ids[n] as string;
-		if (id !== written[n]) problems.push(`Line ${h.seg.line}: the page id "${written[n]}" is used twice in this tab, so this page is "${id}" (a parent: of "${written[n]}" is the first page).`);
+		const w = written[n] as string;
+		const kept = keeper.get(w) as number;
+		if (kept !== n) problems.push(`Line ${h.seg.line}: the page id "${w}" is used twice in this tab, so this page is "${id}" (a parent: of "${w}" is ${kept < n ? "the first page" : `the page on line ${(heads[kept] as (typeof heads)[number]).seg.line}, which writes it`}).`);
 		const screens = screensOf(h.segs, asPage);
 		const breaksFirst = !screens[0]!.length && screens.some((s) => s.length);
 		list.push(mk({ id, named: true, ...(breaksFirst ? { breaksFirst: true as const } : {}), written: h.seg.title, parts: pagesOf(h.segs, asPage), line: h.seg.line, icon: h.seg.icon, parentId: h.seg.parent }));
 	});
 	const named = list.filter((p) => p.named);
-	// `parent:` names the first page that wrote that id; failing that, the id a page ended up with
-	const firstWriter = new Map<string, TreePage>();
-	const byId = new Map<string, TreePage>();
-	named.forEach((p, n) => {
-		const w = written[n] as string;
-		if (!firstWriter.has(w)) firstWriter.set(w, p);
-		byId.set(p.id, p);
-	});
+	// `parent:` names the page that keeps the id
+	const byId = new Map(named.map((p) => [p.id, p]));
 	const up = (x: TreePage): TreePage | null => {
-		const p = x.parentId ? (firstWriter.get(x.parentId) ?? byId.get(x.parentId)) : undefined;
+		const p = x.parentId ? byId.get(x.parentId) : undefined;
 		return p && p !== x ? p : null;
 	};
 	// a page is on a cycle when its parent chain comes back to it; found once for every page (a page whose chain only leads into a
@@ -495,7 +495,7 @@ function pageTreeOf(segs: readonly Segment[], first: { title: string }, problems
 	for (const x of named) {
 		const p = onCycle.has(x) ? null : up(x);
 		if (x.parentId && !p) {
-			const why = x.parentId === x.id ? "is its own parent" : firstWriter.has(x.parentId) || byId.has(x.parentId) ? `is its own ancestor (through "${x.parentId}")` : `names the parent "${x.parentId}", which is no page of this tab (a parent is a page of the same tab)`;
+			const why = x.parentId === x.id ? "is its own parent" : byId.has(x.parentId) ? `is its own ancestor (through "${x.parentId}")` : `names the parent "${x.parentId}", which is no page of this tab (a parent is a page of the same tab)`;
 			problems.push(`Line ${x.line}: the page "${x.id}" ${why}, so it stands at the top of the tab.`);
 		}
 		x.parent = p;

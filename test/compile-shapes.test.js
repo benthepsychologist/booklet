@@ -5,6 +5,7 @@
 //   4. Comments (`%%`) beside fences, with saved answers in the file.
 //   5. A record block outside the records region, wherever it stands.
 //   6. What a hint belongs to, and the words of tab and page lines.
+//   7. A page's id, and a page line in a row that is still open.
 //
 // Effects: none
 // Run: npm run build && node test/compile-shapes.test.js
@@ -107,5 +108,27 @@ for(const line of ["> [!page|p] P","> [!tab|p] P"]){
   chk("a card's words are the first page's, and none when a comment stands before its line",/<p class="bk-card-blurb">Page words\.<\/p>/.test(two(""))&&!/<p class="bk-card-blurb">Page words/.test(two("<!-- note -->\n\n")));}
 {const t=all(make(ACT+"One.\n\n***\n- - -\n\nTwo.\n"));chk("hyphens straight under a page break are another, not a rule",count(t,RULE)===0&&count(t,BREAK)===1,count(t,BREAK)+" breaks, "+count(t,RULE)+" rules");}
 {const t=all(make(ACT+"Cited.[^n]\n\n[^n]: Source\n  "+F+"mermaid\n  A-->B\n  "+F+"\n\n^fig\n\nSee:\n\n![[#^fig]]\n"));chk("a figure's source straight under a footnote is the figure's, not the note's",!/Source[^<]*(?:mermaid|A--)/.test(t));}
+
+/* ---- 7. page ids, and a page line in an open row ---- */
+const pagesOf=t=>[...t.replace(/\n\s*/g,"").matchAll(/<section class="bk-page"><h\d class="bk-page-title" id="([^"]*)">([^<]*?) ?</g)].map(m=>m[1]+"="+m[2]).join(" ");
+const pg=(line,words)=>"> [!page"+line+"\n\n"+words+"\n\n";
+for(const [what,body,want] of [
+  ["the page that writes an id keeps it before one whose title makes it",pg("] Map","One.")+pg("|map] Other","Two."),"map-2=Map map=Other"],
+  ["of two that write an id the first keeps it",pg("|map] A","One.")+pg("|map] B","Two."),"map=A map-2=B"],
+  ["a repeated id that ends in a number is numbered from the whole of it",pg("|g-2] A","One.")+pg("|g-2] B","Two."),"g-2=A g-2-2=B"]]){
+  const t=all(make(ACT+body));chk(what,pagesOf(t)===want,pagesOf(t));}
+{const t=all(make(ACT+pg("] Map","One.")+pg("|map] Other","Two.")+pg("|kid parent:map] Kid","Three.")));
+  chk("a parent: names the page that writes the id",/<p>Two\.<\/p><section class="bk-page"><h\d[^>]*id="kid"/.test(t.replace(/\n\s*/g,"")));}
+const GONE=F+"booklet query\nfrom: nothing\n"+F+"\n\n";
+for(const [what,body] of [["a query",GONE],["a copy line","> [!copy|c of:nothing] Copy\n\n"]])
+  for(const [where,shape] of [["before",body+"> [!row]\n\nIn.\n\n"],["in","> [!row]\n\n"+body+"In.\n\n"]]){
+    const t=all(make(ACT+shape+pg("|p] Page","PAGEWORDS")+"> [!text|t] Say\n\nLast.\n")).replace(/\n\s*/g,"");
+    chk("with "+what+" that is not drawn "+where+" an open row, a page keeps its own words",/id="p">Page[\s\S]*<p>PAGEWORDS<\/p><fieldset/.test(t)&&count(t,/PAGEWORDS/g)>=1&&!/PAGEWORDS[\s\S]*id="p"/.test(t));}
+{const t=all(make(ACT+"> [!row]\n\n"+GONE+GONE+"> [!row|end]\n\nAFTERWORDS\n"));chk("words after a row whose queries are not drawn stay",/AFTERWORDS/.test(t));}
+{const t=all(make(ACT+"> [!row]\n\n> [!copy|c of:nothing] Copy\n\n> [!row|end]\n"));chk("a copy line with nothing to copy leaves its cell empty",/<div class="bk-rowcell"><\/div>/.test(t),t.match(/<div class="bk-row">[\s\S]{0,120}/)?.[0]);}
+{const t=all(make(ACT+"> [!row]\n\nIn.\n\n***\n\n> [!row]\n\nLater.\n\n> [!row|end]\n"));chk("a row opens after a page break that ended the one before it",count(t,/<div class="bk-row">/g)===2,count(t,/<div class="bk-row">/g));}
+{const t=all(make(ACT+"> [!row]\n\n> [!tab] One\n\n"+pg("|p] Page","Words.")));chk("a tab line ends an open row, so a page line after it starts a page",/id="p">Page/.test(t));}
+{const t=all(make(ACT+"> [!page parent:map] The map\n---\n\nMore.\n"));chk("hyphens under a callout line that cannot be read are a rule",count(t,RULE)===1&&count(t,BREAK)===0,count(t,BREAK)+" breaks, "+count(t,RULE)+" rules");}
+{const t=all(make(F+"booklet query\nfrom: d\n"+F+"\n\n"+F+'booklet data\n{"rows":[{"id":"a","name":"ROWNAME"}]}\n'+F+"\n^d\n"));chk("a query in a file with no activity line is drawn (SPEC.md section 3)",/ROWNAME/.test(t));}
 
 console.log(fails?"\n"+fails+" FAILURES":"\ncompile shapes passed");process.exit(fails?1:0);

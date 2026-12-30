@@ -586,12 +586,37 @@ interface EachUse {
 const SOURCE_KINDS = new Set(["choice", "multi", "widget"]);
 
 /**
+ * Takes the segments that are not drawn out of an activity, with every place that is counted in segments: what a row's cells hold and
+ * how many they are, and where a page line in an open row stands. A cell left with nothing stays.
+ */
+function dropSegments(act: Activity, drawn: (s: Segment) => boolean): void {
+	const was = act.segments;
+	const kept = was.map(drawn);
+	if (!kept.includes(false)) return;
+	const gone = new Set(was.filter((_, i) => !kept[i]));
+	const keptIn = (from: number, count: number): number => kept.slice(from, from + count).filter(Boolean).length;
+	const cellsOf = (cells: Segment[][]): Segment[][] => cells.map((c) => c.filter((s) => !gone.has(s)));
+	for (const p of act.rowPages ?? []) {
+		const at = was.findIndex((s) => s.type === "row" && !s.end && s.line === p.row);
+		if (at >= 0) p.count = keptIn(at + 1, p.count);
+		p.at = keptIn(0, p.at);
+		p.cells = cellsOf(p.cells);
+	}
+	was.forEach((s, i) => {
+		if (s.type !== "row" || !s.cells) return;
+		s.count = keptIn(i + 1, s.count ?? 0);
+		s.cells = cellsOf(s.cells);
+	});
+	act.segments = was.filter((_, i) => kept[i]);
+}
+
+/**
  * What each copy line's `of:` names (SPEC section 6, "Copy"). A word that names nothing a copy can use is said, with the line, and is left out of the
  * copy; a copy line with no word left is said and not drawn.
  */
 function readCopies(activities: readonly Activity[], blocks: readonly FencedBlock[], problems: string[], notDrawn: NotDrawn[]): void {
 	for (const act of activities) {
-		act.segments = act.segments.filter((s) => {
+		dropSegments(act, (s) => {
 			if (s.type !== "copy") return true;
 			const kept = s.of.filter((word) => {
 				const t = copyTarget(act, blocks, word, activities);
@@ -1199,7 +1224,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 						act.segments.push({ type: "row", end: true, line: i + 1 });
 					}
 					rowOpen = false;
-				} else if (rowOpen) problems.push(`${at(i)}: a row opens inside a row (rows do not nest), so its line was ignored.`);
+				} else if (rowOpen && (row || !asPage)) problems.push(`${at(i)}: a row opens inside a row (rows do not nest), so its line was ignored.`);
 				else {
 					const mark: RowMark = { type: "row", end: false, line: i + 1 };
 					act.segments.push(mark);
@@ -1650,7 +1675,7 @@ function checkDataIds(activities: readonly Activity[], data: readonly DataBlock[
 function linkQueries(activities: readonly Activity[], data: readonly DataBlock[], problems: string[], notDrawn: NotDrawn[]): void {
 	checkDataIds(activities, data, problems);
 	for (const act of activities)
-		act.segments = act.segments.filter((s) => {
+		dropSegments(act, (s) => {
 			if (s.type !== "query") return true;
 			const why = linkQuery(s, act, activities, data, problems);
 			if (why) {

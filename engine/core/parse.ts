@@ -831,7 +831,7 @@ class Walk {
 			// the module id on a data line says whose its blocks are; a module this file does not open is said, and its blocks are read as shared
 			const known = w.id !== null && this.modules.has(w.id);
 			this.place = { ...content, section: "data", started: was.started, dataModule: known ? w.id : null, dataGhost: w.id !== null && !known };
-		}
+		} else if (name === "tab" && this.p.asPage) this.rowOpen = false; // on a page a tab line ends the row it stands in
 	}
 
 	/** On a page, a row before the first activity, or a question with an id in a module before its first, starts an activity there, with no title. */
@@ -1107,8 +1107,8 @@ export function publishHazards(text: string): PublishHazard[] {
 export const isPageBreak = (lines: readonly string[], i: number, asPage = false): boolean => isThematicBreak(lines[i] ?? "", isTextAbove(lines, i, asPage), asPage);
 
 /**
- * Is the line above `i` text a hyphen line would underline? A quoted line is not; on a page (`asPage`) a plain quote is, a callout is
- * not, and neither is a line that breaks the page itself.
+ * Is the line above `i` text a hyphen line would underline? A quoted line is not; on a page (`asPage`) a plain quote is, a callout that
+ * can be read is not, and neither is a line that breaks the page itself.
  */
 export function isTextAbove(lines: readonly string[], i: number, asPage: boolean): boolean {
 	// hyphen lines one under another are all breaks or all none, by what stands above the first
@@ -1119,6 +1119,6 @@ export function isTextAbove(lines: readonly string[], i: number, asPage: boolean
 	if (!above!.startsWith(">")) return true;
 	if (!asPage) return false;
 	let top = i - 1;
-	while (top > 0 && lines[top - 1]!.startsWith(">") && !startsCallout(lines[top]!)) top--;
-	return !startsCallout(lines[top]!);
+	while (top > 0 && lines[top - 1]!.startsWith(">") && !calloutHead(lines[top]!)) top--;
+	return !calloutHead(lines[top]!);
 }
