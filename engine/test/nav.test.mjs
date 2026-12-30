@@ -132,6 +132,7 @@ test("an activity's tabs: ids as written or made from the name, the opening befo
 test("a tab line with no name and no id has its place as its id, in an activity and in a module", () => {
 	const { nav } = build(`${head()}\n> [!activity|a] A\n\n> [!tab] One\n\n1\n\n> [!tab]\n\n2\n\n> [!tab] Tab\n\n3\n`);
 	assert.deepEqual(norm(act(nav, "/a").tabs.map((t) => t.id)), ["one", "tab-2", "tab"]);
+	assert.deepEqual(norm(act(nav, "/a").tabs.map((t) => t.unnamed === true)), [false, true, false]);
 	const { book, nav: mods } = build(`${head()}\n> [!module|m] M\n\n> [!tab] One\n\n1\n\n> [!tab]\n\n2\n\n> [!activity|b tab:tab-2] B\n\nw\n\n> [!module|m end]\n`);
 	assert.deepEqual(norm(mods.mods.find((x) => x.id === "m").tabs.map((t) => t.id)), ["one", "tab-2"]);
 	assert.equal(act(mods, "m/b").modTab, "tab-2");

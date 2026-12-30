@@ -96,6 +96,8 @@ export function placeFrom(state: unknown): Place | null {
 export interface ActTab {
 	id: string;
 	title: string;
+	/** Its line writes neither a name nor an id: `title` is a word that stands in for the name. */
+	unnamed?: true;
 	pages: Segment[][];
 	tree: TreePage[];
 	top: TreePage[];
@@ -166,6 +168,8 @@ export interface NavAct {
 export interface ModTab {
 	id: string;
 	title: string;
+	/** Its line writes neither a name nor an id: `title` is a word that stands in for the name. */
+	unnamed?: true;
 	/** The prose and reading callouts under the tab line, up to the next one. */
 	md: string;
 }
@@ -518,7 +522,7 @@ function tabOf(id: string, title: string, segs: readonly Segment[], first: { tit
 
 interface ModuleParts {
 	opening: string;
-	tabs: { id: string; title: string; md: string }[];
+	tabs: ModTab[];
 	notice: [string, string][];
 	hasNotice: boolean;
 }
@@ -537,6 +541,9 @@ function tabIds(tabs: readonly { id: string | null; name: string; line: number }
 	});
 	return ids;
 }
+
+/** Says of a tab that its line writes neither a name nor an id. */
+const unnamed = (t: { id: string | null; name: string }): { unnamed?: true } => (t.id === null && !t.name ? { unnamed: true } : {});
 
 function moduleParts(parsed: Parsed, from: number, to: number, title: string, problems: string[]): ModuleParts {
 	const { lines } = parsed;
@@ -574,7 +581,7 @@ function moduleParts(parsed: Parsed, from: number, to: number, title: string, pr
 	const ids = tabIds(found, problems);
 	return {
 		opening: openingMarkdown(open, title),
-		tabs: found.map((t, n) => ({ id: ids[n] as string, title: t.title, md: t.body.join("\n").replace(/^\s*\n|\s+$/g, "") })),
+		tabs: found.map((t, n) => ({ id: ids[n] as string, title: t.title, ...unnamed(t), md: t.body.join("\n").replace(/^\s*\n|\s+$/g, "") })),
 		notice,
 		hasNotice,
 	};
@@ -654,7 +661,7 @@ export function buildNav(book: Booklet, text: string): NavModel {
 		}
 		const ids = tabIds(raw, problems);
 		const tabs: ActTab[] = raw.length
-			? raw.map((r, n) => tabOf(ids[n] as string, r.title, r.segs, { title: r.title }, problems))
+			? raw.map((r, n) => ({ ...tabOf(ids[n] as string, r.title, r.segs, { title: r.title }, problems), ...unnamed(r) }))
 			: [tabOf("", "", opening, { title: t.title }, problems)];
 		// the card's blurb: the first paragraph under the activity's line, and that may stand under its first page line
 		const first = a.segments.find((s) => s.type !== "page");

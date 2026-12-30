@@ -362,7 +362,7 @@ function design(book,nav,data){
     const tabs=[];
     for(const t of na.tabs){
       const tabId=na.named?t.id:null;
-      if(na.named) tabs.push({id:t.id,title:t.title==="Tab"&&/^tab-\d+(-\d+)?$/.test(t.id)?t.id:t.title||t.id});
+      if(na.named) tabs.push({id:t.id,title:t.unnamed?t.id:t.title||t.id});
       /* The pages nest as rows do (the rule a page's `parent:` and a row's share): every page of a loop is
          drawn at the top, and the screens are in that tree's order, depth first. */
       const named=t.tree.filter(p=>p.named).sort((x,y)=>x.line-y.line);
@@ -394,7 +394,7 @@ function design(book,nav,data){
     const parts=openingOf(m.id),opening=[],tabs=[],intro=[];
     for(const p of parts){
       if(p.type==="tab"){const t=nm&&nm.tabs[tabs.length];
-        tabs.push({id:t?t.id:"tab-"+(tabs.length+1),title:p.title==="Tab"&&t&&/^tab-\d+(-\d+)?$/.test(t.id)?t.id:p.title,blocks:[]});}
+        tabs.push({id:t?t.id:"tab-"+(tabs.length+1),title:t&&t.unnamed?t.id:p.title,blocks:[]});}
       else{const made=openingBlocks([p]);
         if(tabs.length) tabs[tabs.length-1].blocks.push(...made);
         else{opening.push(...made);

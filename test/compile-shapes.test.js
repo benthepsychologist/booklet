@@ -264,7 +264,9 @@ for(const kind of ["tip","note","group","hint"]){const t=all(make(ACT+"> [!"+kin
   const r=page(HEAD.replace(/^title:.*$/m,"title: Tides")+"> [!module|m] [[#Zed|Tides]]\n\n> [!activity|a] A\n\n## Zed\n\nW\n\n> [!module|m end]\n");
   chk("a title that is not drawn adds no link to the report",r.rep.counts.links===0,JSON.stringify(r.rep.counts));
   const t=all(page(HEAD+"> [!module|m] M\n\n> [!tab] One\n\n1\n\n> [!tab]\n\n2\n\n> [!activity|a] A\n\nW\n\n> [!activity|b tab:tab-2] B\n\nW\n\n> [!module|m end]\n"));
-  chk("a tab line with no name and no id is named by its place, and an activity can be put on it",/<h[23] id="tab-2">tab-2 [\s\S]*href="b\/">B</.test(t),t.match(/id="tab[\s\S]{0,300}/)?.[0]);}
+  chk("a tab line with no name and no id is named by its place, and an activity can be put on it",/<h[23] id="tab-2">tab-2 [\s\S]*href="b\/">B</.test(t),t.match(/id="tab[\s\S]{0,300}/)?.[0]);
+  const k=all(page(HEAD+"> [!module|m] M\n\n> [!tab|tab-3] Tab\n\n1\n\n> [!tab] Other\n\n2\n\n> [!activity|a] A\n\n> [!tab|tab-4] Tab\n\n3\n\n> [!tab] More\n\n4\n\n> [!activity|b] B\n\nW\n\n> [!module|m end]\n"));
+  chk("a tab whose name is Tab keeps it, whatever its id",count(k,/<h[23] id="tab(?:-2)?">Tab </g)===2&&!/>tab-[34] </.test(k),k.match(/id="tab[\s\S]{0,300}/)?.[0]);}
 
 /* ---- 13. the records region ---- */
 {const r=make(ACT+'Words.\n\n%%\n> [!records]\n\nSTRAYWORDS\n\n'+F+'booklet answers\n{"a":"ANSWERWORDS"}\n'+F+"\n%%\n\nAfter it.\n"),t=all(r)+C.reportText({results:[r]});
