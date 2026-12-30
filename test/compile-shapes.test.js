@@ -246,10 +246,25 @@ for(const [md,html] of [["***both***","<em><strong>both</strong></em>"],["*a **b
     chk("a heading with no words has no line in the contents list",count(li,/<li><a href="#/g)===2&&!/<li><a[^>]*><\/a>/.test(li));
     const mo=of("> [!module|m] ![Title](p.svg)\n\n> [!activity|a] A\n\nW\n\n> [!activity|b] B\n\nW\n\n> [!module|m end]\n");
     chk("a module's title that is a picture is drawn under a booklet title of the same words",/<img[^>]*alt="Title"/.test(mo));
+    chk("a module's title that says and draws what the booklet's does is not drawn again",count(C.compile([{text:HEAD.replace(/^title:.*$/m,'title: "![T](p.svg)"')+"> [!module|m] [![T](p.svg)](https://example.org/x)\n\n> [!activity|a] A\n\nW\n\n> [!module|m end]\n",name:"s.booklet.md",dir}],{form:"standalone",engine:X}).results[0].files.values().next().value,/<img/g)===1);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}}
 for(const kind of ["tip","note","group","hint"]){const t=all(make(ACT+"> [!"+kind+"] OUTER\n> before\n>\n> > [!law]- INNER\n> > held\n>\n> after\n"));
   chk("a callout in a "+kind+" is drawn as a callout",/OUTER[\s\S]*before[\s\S]*<details[^>]*bk-k-law[\s\S]*INNER[\s\S]*held[\s\S]*<\/details>[\s\S]*after/.test(t)&&!/\[!law/.test(t),t.match(/OUTER[\s\S]{0,300}/)?.[0]);}
 {const t=all(make(ACT+"> [!tab|only] Lone tab\n\nSee [[#Lone tab]].\n"));chk("a link to the name of an activity's only tab goes to the activity",/<a class="bk-link" href="#[^"]+">Lone tab</.test(t),t.match(/See[\s\S]{0,90}/)?.[0]);}
+
+/* a line that writes no title (SPEC.md section 3, "A card's parts" and "A tab's id") */
+{const page=text=>C.compile([{text,name:"s.booklet.md",dir:null}],{form:"standalone",engine:X}).results[0];
+  const M="> [!module|m]\n\n> [!activity|a] Rise\n\nBody.\n\n> [!module|m end]\n",N="\n> [!module|n]\n\n> [!activity|b] B\n\nW\n\n> [!activity|c] C\n\nW\n\n> [!module|n end]\n";
+  const two=all(page(HEAD+M+N)),one=all(page(HEAD+M)),bare=all(page(HEAD.replace(/^title:.*\n/m,"")+M+N));
+  chk("a module line with no title takes the booklet's title, on its card and its page",/<a class="bk-card-title" href="a\/">Title<\/a>/.test(two)&&!/>Rise</.test(two)&&!/>n </.test(two));
+  chk("a page of one such module has the booklet's title, once",/<h1[^>]*>Title</.test(one)&&!/<h2/.test(one));
+  chk("with no booklet title it takes its id",/<a class="bk-card-title" href="a\/">m<\/a>/.test(bare)&&/<h2[^>]*>n </.test(bare));
+  const x=all(page(HEAD.replace(/^title:.*\n/m,"")+"> [!module|m] $x^2$\n\n> [!activity|a] A\n\nW\n\n> [!module|m end]\n"));
+  chk("a booklet with no title draws the formula of the title it takes",/<h1[^>]*>\s*<math/.test(x)||/<h1[^>]*><span[^>]*><math/.test(x),x.match(/<h1[\s\S]{0,200}/)?.[0]);
+  const r=page(HEAD.replace(/^title:.*$/m,"title: Tides")+"> [!module|m] [[#Zed|Tides]]\n\n> [!activity|a] A\n\n## Zed\n\nW\n\n> [!module|m end]\n");
+  chk("a title that is not drawn adds no link to the report",r.rep.counts.links===0,JSON.stringify(r.rep.counts));
+  const t=all(page(HEAD+"> [!module|m] M\n\n> [!tab] One\n\n1\n\n> [!tab]\n\n2\n\n> [!activity|a] A\n\nW\n\n> [!activity|b tab:tab-2] B\n\nW\n\n> [!module|m end]\n"));
+  chk("a tab line with no name and no id is named by its place, and an activity can be put on it",/<h[23] id="tab-2">tab-2 [\s\S]*href="b\/">B</.test(t),t.match(/id="tab[\s\S]{0,300}/)?.[0]);}
 
 /* ---- 13. the records region ---- */
 {const r=make(ACT+'Words.\n\n%%\n> [!records]\n\nSTRAYWORDS\n\n'+F+'booklet answers\n{"a":"ANSWERWORDS"}\n'+F+"\n%%\n\nAfter it.\n"),t=all(r)+C.reportText({results:[r]});

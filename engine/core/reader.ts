@@ -1230,7 +1230,7 @@ export function parseBooklet(text: string, options: ReadOptions = {}): Booklet {
 			if (b.why) return skip(b);
 			if (act) act.segments.push({ type: "tab", title: title || w.id || "Tab", line: i + 1 });
 			else if (mod) {
-				modTabs.push(w.id ?? tabIdOf(title || "Tab", modTabs.length + 1));
+				modTabs.push(w.id ?? tabIdOf(title, modTabs.length + 1));
 				addPart(b, { type: "tab", title: title || w.id || "Tab", line: i + 1 });
 			}
 			pushText(ls.slice(i + 1, end).map(stripQuote), b, i + 1); // a tab line's `>` lines are the tab's first prose

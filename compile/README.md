@@ -108,7 +108,7 @@ each activity**, each a page of its own, with its own title, description, "On th
   each activity, drawn from the file's parts (SPEC.md, "A card's parts"): its title, its picture (the line's `icon:`
   when the picture sprite has it, else an emoji the title begins with, which then leaves the title, else its number in
   its list), its blurb (the first paragraph, as the renderer's own card has it: plain words, so a picture in it is its alt text and a formula its TeX; the page's description leaves both out) and its status line (the `>` lines under the activity line; with none, how
-  many questions it holds; `status:off` hides it). A module of one activity, or a bare activity, is a single card, taking the module's title, blurb and
+  many questions it holds; `status:off` hides it). A module of one activity, or a bare activity, is a single card, taking the module's title (the booklet's when the module's line has none), blurb and
   picture first (as the renderer does), and its page is that activity's page, with the module's opening above it. There
   is no page for a module of several activities: its section of the contents page is its page.
 - **An activity's page** holds the activity (its tabs one after another, as in 0.1.0), a line above it linking to the

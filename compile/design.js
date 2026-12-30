@@ -386,7 +386,9 @@ function design(book,nav,data){
       return {id,title:title||fm.title||id,activities:[activity(a,null,null)]};}
     const {m,n,nav:nm}=e.fenced,id=m.id||"module-"+(n+1);
     const written=nm?nm.written:m.title;
-    const out={id,title:written||undefined};
+    /* a module line with no title takes the booklet's title, else its id (SPEC.md section 3, "A card's parts") */
+    const out={id,title:written||fm.title||id};
+    if(!written&&fm.title) out.titleFrom="booklet";
     const holder={modTab:!!(nm&&nm.tabs.length)};
     if(nm&&iconOf(nm.icon)) out.icon=nm.icon;
     const parts=openingOf(m.id),opening=[],tabs=[],intro=[];

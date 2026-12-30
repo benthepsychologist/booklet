@@ -91,6 +91,8 @@ const HOME=Symbol("the contents page");
    a module of one activity, the module's (that module's card and page stand for it). */
 /* where the `[label]: address` lines of a booklet's title are looked for: the opening's place, or its first module's when that names it */
 const titleRefs=(R,d)=>d.refsIn(R.nonEmpty(R.tx(d.title,""))||!(d.modules||[]).length?null:R.scopeOfModule(d.modules[0]));
+/* the same for a module's title, which is the booklet's when its line has none */
+const modTitleRefs=(R,d,m)=>m.titleFrom==="booklet"?titleRefs(R,d):d.refsIn(R.scopeOfModule(m));
 function planPages(X,P,name){
   const R=X.R,d=P.design,mods=d.modules||[];
   const seen=new Set(),acts=[];
@@ -102,7 +104,7 @@ function planPages(X,P,name){
   const folders=acts.map(({m},i)=>{const scope=R.scopeOfModule(m),f=dup.has(base[i])&&scope?slug(scope)+"-"+base[i]:base[i];
     let g=f,n=2;while(used.has(g)) g=f+"-"+(n++);used.add(g);return g;});
   const pages=[{key:HOME,kind:"contents",folder:"",title:bookTitle,md:bookRaw,refs:bookRefs}];
-  acts.forEach(({a,m},i)=>{const single=!R.isMulti(m),raw=(single&&R.tx(m.title,""))||R.tx(a.title,"")||R.shortId(a.id),refs=d.refsIn(R.scopeOfModule(m));
+  acts.forEach(({a,m},i)=>{const single=!R.isMulti(m),raw=(single&&R.tx(m.title,""))||R.tx(a.title,"")||R.shortId(a.id),refs=single&&R.nonEmpty(R.tx(m.title,""))?modTitleRefs(R,d,m):d.refsIn(R.scopeOfModule(m));
     pages.push({key:a.id,kind:"activity",folder:folders[i],a,m,multi:!single,title:R.plainText(raw,refs),md:raw,refs});});
   const byKey=new Map(pages.map(p=>[p.key,p]));
   const modKey=id=>{const m=mods.find(x=>x.id===id&&R.scopeOfModule(x)!=="");
@@ -135,6 +137,8 @@ function drawPage(X,P,o){
   const bookTitle=titleOf(X,P,o.name);
   const U=o.unit||{kind:"whole"},plan=o.plan||null,xr=o.xr||null,KEY=U.key||HOME,deep=U.kind==="activity";
   const pageTitle=deep?U.title:bookTitle;
+  /* the page's title as it is written: the activity's, or the booklet's, else its first module's; and where its links are looked for */
+  const pageMd=deep?U.md:[tx(design.title,""),tx((design.modules[0]||{}).title,"")].find(t=>R.nonEmpty(t))||pageTitle,pageRefs=deep?U.refs:titleRefs(R,design);
   /* the ids and radio names the page's inputs take: the page's own address in them, so two fragments on one host page do not collide.
      A page of a booklet of many pages has its own address (the booklet's and its folder), so its ids differ from its sister pages' too */
   const IDP="bk-"+(String(o.name+(deep?"-"+U.folder:"")).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"page")+"-";
@@ -568,9 +572,10 @@ function drawPage(X,P,o){
   /* "draw the title once": the first heading that repeats the title above it is dropped, as the renderer drops it */
   /* the pictures and formulas among some nodes, each as it is written on the page */
   const drawnIn=nodes=>{const out=[];H.walk(nodes,x=>{if(!(x instanceof H.Node)||typeof x.said!=="string") return true;out.push(H.html(x));return false;});return out;};
-  /* does a title's Markdown draw a picture or a formula? asked, not drawn: nothing is counted */
-  const draws=md=>{const c={...st.counts},i=st.images.length,k=st.marked.length,n=drawnIn(words(md)).length;
-    Object.assign(st.counts,c);st.images.length=i;st.marked.length=k;return n>0;};
+  /* the pictures and formulas a title's Markdown draws: asked, not drawn, so nothing is counted, listed or left to be linked */
+  const drawnBy=(md,refs)=>{const c={...st.counts},ids=new Set(st.mathIds),lists=[st.images,st.marked,st.pend,st.refs,st.links],n=lists.map(l=>l.length);
+    const out=drawnIn(words(md,false,null,refs));
+    Object.assign(st.counts,c);st.mathIds=ids;lists.forEach((l,i)=>{l.length=n[i];});return out;};
   function dropTitle(nodes,title,titleNode){let first=null;
     H.walk(nodes,x=>{if(first) return false;if(levelOf(x)){first=x;return false;}});
     if(!first||!R.sameWords(H.nameOf(first).replace(/\s+/g," "),String(title).replace(/\s+/g," "))) return;
@@ -649,11 +654,12 @@ function drawPage(X,P,o){
     const opening=Array.isArray(m.opening)?m.opening:[];
     if(!acts.length&&!opening.length&&!(multi&&R.tabsIn(m))) return [];
     st.counts.modules++;
-    const titleText=plain(m.title)||(multi?m.id:plain((acts[0]||{}).title)||m.id);
-    const mt=tx(m.title,""),pageMd=(U.md||tx(design.title,"")||mt).trim();
-    const own=!R.sameWords(titleText,pageTitle)||mt.trim()!==pageMd&&draws(mt),out=[];
+    const mt=tx(m.title,""),mrefs=modTitleRefs(R,design,m),titleText=R.plainText(mt,mrefs)||(multi?m.id:plain((acts[0]||{}).title)||m.id);
+    const shown=()=>drawnBy(pageMd,pageRefs);
+    /* a module's title is drawn unless the page's title says and draws the same */
+    const own=!R.sameWords(titleText,pageTitle)||drawnBy(mt,mrefs).some(x=>!shown().includes(x)),out=[];
     let head=st.top,cb=base;
-    if(own){head=heading(base,words(R.nonEmpty(tx(m.title,""))?tx(m.title,""):titleText));out.push(head);cb=base+1;}
+    if(own){head=heading(base,words(R.nonEmpty(mt)?mt:titleText,false,null,mrefs));out.push(head);cb=base+1;}
     st.modHead.set(m.id,head);
     let first=!st.lede;
     if(opening.length){st.where="the opening of the module “"+titleText+"”";
@@ -686,7 +692,7 @@ function drawPage(X,P,o){
   /* ---- one activity of a module of several, alone on its page ---- */
   function lone(m,a){
     st.scope=R.scopeOfModule(m);st.defs=design.refsIn(st.scope);st.reg=R.registries(m);st.regKey=st.scope;
-    if(m.notice&&typeof m.notice==="object") st.notices.push({m,titleText:plain(m.title)||m.id});
+    if(m.notice&&typeof m.notice==="object") st.notices.push({m,titleText:R.plainText(tx(m.title,""),modTitleRefs(R,design,m))||m.id});
     return activity(a,2,false,st.top,pageTitle,true);}
 
   /* ---- the way on from an activity's page: back to the contents, and to the page before and the page after ---- */
@@ -720,7 +726,7 @@ function drawPage(X,P,o){
       const c=cardPic(tx(src.title,tx(a.title,R.shortId(a.id))),i+1,src.icon||a.icon);
       const blurb=tx(src.blurb,tx(a.blurb,tx(a.lede,""))),bl=R.nonEmpty(blurb)?again(blurb,refs):[],status=cardStatus(a,refs);
       return el("li",{class:"bk-card"},el("span",{class:"bk-card-pic","aria-hidden":"true"},c.pic),
-        el("div",{class:"bk-card-body"},el("a",{class:"bk-card-title",href:plan.href(KEY,a.id)},...again(c.title,refs)),
+        el("div",{class:"bk-card-body"},el("a",{class:"bk-card-title",href:plan.href(KEY,a.id)},...again(c.title,src!==a&&R.nonEmpty(tx(src.title,""))?modTitleRefs(R,design,src):refs)),
           bl.length&&H.nameOf(bl).trim()?el("p",{class:"bk-card-blurb"},...bl):null,
           status?el("p",{class:"bk-card-status"},status):null));}));}
 
@@ -730,7 +736,7 @@ function drawPage(X,P,o){
   st.top=article;
   const kids=[];
   if(deep) kids.push(el("p",{class:"bk-crumb"},el("a",{href:plan.href(KEY,HOME)},...again(plan.pages[0].md,plan.pages[0].refs))));
-  if(o.form==="standalone"){const h1=el("h1",{},...words(deep?U.md:tx(design.title,"")||pageTitle,false,null,deep?U.refs:titleRefs(R,design)));kids.push(h1);st.top=h1;}
+  if(o.form==="standalone"){const h1=el("h1",{},...words(pageMd,false,null,pageRefs));kids.push(h1);st.top=h1;}
   /* the booklet's own look: its theme block, worked out by the renderer, as attributes of the article (and of a standalone
      page's body); what was left out for its contrast goes in the report. Every page of a booklet carries it, a deep one too */
   const look=Th.theme(design.theme,design.theme&&typeof design.theme==="object"&&Object.keys(design.theme).length?X.themeOf(design.theme):null);
