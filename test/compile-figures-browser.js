@@ -25,10 +25,10 @@ const { chromium } = require(process.env.PLAYWRIGHT||'playwright');
 const fs=require('fs'),path=require('path'),cp=require('child_process');
 const HTML=path.resolve(process.argv[2]||path.join(__dirname,'..','booklet.html'));
 const OUT=path.resolve(process.argv[3]||'.','compile-figures');
-const C=require('../compile/compile.js'),G=require('../compile/diagrams.js'),E=require('../compile/engine.js'),CSP=require('./csp.js');
+const C=require('../compile/compile.js'),G=require('../compile/diagrams.js'),E=require('../compile/renderer.js'),CSP=require('./csp.js');
 const fails=[];const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails.push(m);};
 const ASSETS=path.join(__dirname,'compile-assets');
-const X=E.load(HTML),R=X.R;
+const X=E.load(),R=X.R;
 
 /* ======================= 1. the figure rule, against the renderer's own ======================= */
 const figureOf=svg=>G.figure(svg,{R,svgProblem:C.svgProblem,prefix:'bk-f1',labelOf:id=>id});
@@ -231,7 +231,7 @@ const ratio=(a,b)=>{const x=lum(a),y=lum(b);if(x==null||y==null) return 0;return
     fs.rmSync(OUT,{recursive:true,force:true});fs.mkdirSync(OUT,{recursive:true});
     const names=corpusBooklet(path.join(OUT,'src'));
     const inputs=[{file:path.join(OUT,'src','corpus.booklet.md')},...['compile-bodymap','compile-pictures','compile-diagrams'].map(n=>({file:path.join(ASSETS,n+'.booklet.md')}))];
-    const run=C.compile(inputs,{form:'standalone',renderer:HTML});
+    const run=C.compile(inputs,{form:'standalone'});
     C.write(run,path.join(OUT,'site'),{force:true});
     const report=C.reportText(run);
     ok(run.results.every(r=>r.rep.ok),'the four booklets compile with '+path.basename(HTML));
@@ -344,7 +344,7 @@ const ratio=(a,b)=>{const x=lum(a),y=lum(b);if(x==null||y==null) return 0;return
 
     /* 4. many pages, the optional script on: a figure in a tab, a diagram in an author's fold in another tab */
     {const dir=path.join(OUT,'tabs');
-      const tr=C.compile([{file:path.join(ASSETS,'compile-figure-tabs.booklet.md')}],{form:'standalone',renderer:HTML});
+      const tr=C.compile([{file:path.join(ASSETS,'compile-figure-tabs.booklet.md')}],{form:'standalone'});
       C.write(tr,dir,{force:true});
       ok(tr.results.every(r=>r.rep.ok),'the tabs booklet compiles with '+path.basename(HTML));
       fs.writeFileSync(path.join(dir,'booklet','booklet.js'),require('../compile/script.js').assemble().text);

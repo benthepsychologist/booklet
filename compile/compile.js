@@ -14,16 +14,15 @@
 //     --report <file>     also write the build report to this file (it is always printed)
 //     --force             overwrite a page or a stylesheet that was changed by hand since it was compiled, or one the
 //                         compiler did not write
-//     --renderer <file>   the booklet.html to read the format with (default: the one beside compile/). Name only a file
-//                         you trust as much as this compiler: its script runs with the compiler's own rights (it is
-//                         evaluated in a Node vm context, which keeps names apart and is not a security boundary)
 //     --no-browser        draw no diagram: each mermaid diagram is shown as its source, with the reason in the report (the same as
 //                         PLAYWRIGHT set to nothing). Without it, a diagram is drawn at build time in headless Chromium when
 //                         a Playwright package is found: the PLAYWRIGHT variable (a path to the package), else node_modules/playwright
 //                         or node_modules/playwright-core beside compile/, else ../.tools/node_modules/playwright-core. Never the folder you
 //                         run it from. The package found is run, so name only one you trust. Without one nothing else changes: a diagram is
 //                         its source, and a body map's figure and a picture are drawn as before
-//     --version           print the compiler's version and the renderer's
+//     --version           print the compiler's version and the format's
+// It reads a booklet through the engine (engine/) and draws with web/, both as `npm run build` wrote them: with no build, or a
+// build older than its source, it says so and writes nothing.
 // Each file is compiled on its own; its address is its name before .booklet.md (two files whose names differ only in
 // case are one address). A booklet that shows two or more activities is many pages: a contents page at <name>/ and a page
 // for each activity at <name>/<id>/ (draw.js, planPages); booklets of one run with one front matter id and each its own
@@ -33,12 +32,12 @@
 //
 // The stamp guard: a page and the stylesheet carry a stamp, and one changed by hand since it was compiled is kept back
 // (not overwritten, page by page: the booklet's other pages are still written) unless --force is given. The fonts, their licence and the images copied beside a page carry none:
-// they are always written again from their sources (booklet.html, and the images beside the booklet), so change an
+// they are always written again from their sources (web/fonts/, and the images beside the booklet), so change an
 // image at its source and the look with --bk-* variables in the site's own stylesheet.
 //
 // What it reads and what it never reads:
-//   - the format only through booklet.html's own parse and Markdown engine (engine.js), so a file the renderer refuses is
-//     refused here, and the problems it reports are in the report;
+//   - the format only through the engine's reading (read.js), so a file the engine refuses is refused here, and the
+//     problems it reports are in the report;
 //   - the booklet's design only: its records (answers, kept entries, drafts) are never read, so none can reach a page or
 //     the report; a file in which they would be read as design (a code fence that never closes, a records line or a
 //     record block in the design's text) is refused;
@@ -47,9 +46,11 @@
 //   - nothing from the network: this folder opens no connection and installs nothing (test/compile-guard.test.js checks it).
 // It never writes to a .booklet.md file.
 const fs=require("fs"),path=require("path"),crypto=require("crypto");
-const E=require("./engine.js"),D=require("./draw.js"),H=require("./html.js"),SC=require("./script.js"),Th=require("./theme.js"),G=require("./diagrams.js");
+const B=require("./built.js"),D=require("./draw.js"),H=require("./html.js"),SC=require("./script.js"),Th=require("./theme.js"),G=require("./diagrams.js");
 
 const VERSION="0.4.0";
+/* the engine and the drawing as the compiler takes them; throws, naming the command, when they are not built */
+const engine=()=>require("./renderer.js").load();
 const STYLESHEET=path.join(__dirname,"booklet.css");
 const NAME=/^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -388,7 +389,7 @@ function compile(inputs,o){o=o||{};
   const form=o.form||"standalone";
   if(!["standalone","site","both"].includes(form)) throw new Error("--form must be standalone, site or both");
   const baseUrl=o.baseUrl?checkBase(o.baseUrl):"";
-  const X=o.engine||E.load(o.renderer);
+  const X=o.engine||engine();
   /* the optional script, built from compile/script/ (or o.scriptDir) and scanned before anything is drawn: a part that holds a
      banned word fails the whole run, with nothing written */
   const S=SC.assemble(o.scriptDir);
@@ -412,7 +413,7 @@ function compile(inputs,o){o=o||{};
     catch(e){results.push(refusedResult(i,failure(e)));}}
   /* booklet.js is written when at least one page in the run needs it (a standalone page links it; a site page's layout does) */
   const used=S&&results.some(r=>r.rep.needsScript);
-  return {results,assets:assets(X,form,used?S:null),script:used?{parts:S.parts,bytes:Buffer.byteLength(S.text,"utf8")}:null,form,renderer:X.R.RENDERER_VERSION,format:X.R.FORMAT_VERSION};}
+  return {results,assets:assets(X,form,used?S:null),script:used?{parts:S.parts,bytes:Buffer.byteLength(S.text,"utf8")}:null,form,format:X.R.FORMAT_VERSION};}
 /* translations(meta): booklets of one run that are translations of each other (SPEC.md section 9): one front matter `id`,
    each its own language. For each: {pages: a page's key -> the same page in every translation that has it (itself among
    them), with: [language (name), …] for the report}. A group in which two booklets share a language is not linked: it is
@@ -485,7 +486,7 @@ function write(C,out,o){o=o||{};const kept=[];
    never its path. The list of what was left off is the tidy-up list. */
 const plural=(n,one,many)=>n+" "+(n===1?one:many);
 function reportText(C){const L=[];
-  L.push("compile "+VERSION+" (renderer "+C.renderer+", format "+C.format+"), form: "+C.form);
+  L.push("compile "+VERSION+" (format "+C.format+"), form: "+C.form);
   for(const {rep} of C.results){
     L.push("","\u2022 "+rep.source+(rep.ok?" \u2192 "+rep.pages.join(", "):""));
     if(!rep.ok){L.push("  REFUSED, nothing written:");rep.refused.forEach(x=>L.push("    - "+x));continue;}
@@ -537,8 +538,8 @@ function main(argv){
   for(let i=0;i<argv.length;i++){const a=argv[i],val=()=>{if(i+1>=argv.length) throw usage(a+" needs a value");return argv[++i];};
     if(a==="--out") o.out=val();else if(a==="--form") o.form=val();else if(a==="--base-url") o.baseUrl=val();
     else if(a==="--no-browser") o.noBrowser=true;
-    else if(a==="--report") o.report=val();else if(a==="--renderer") o.renderer=val();else if(a==="--force") o.force=true;
-    else if(a==="--version"){const X=E.load(o.renderer);console.log("compile "+VERSION+" (renderer "+X.R.RENDERER_VERSION+", format "+X.R.FORMAT_VERSION+")");return 0;}
+    else if(a==="--report") o.report=val();else if(a==="--force") o.force=true;
+    else if(a==="--version"){const X=engine();console.log("compile "+VERSION+" (format "+X.R.FORMAT_VERSION+")");return 0;}
     else if(a==="-h"||a==="--help"){console.log(fs.readFileSync(__filename,"utf8").split("\n").filter(l=>l.startsWith("//")).map(l=>l.slice(3)).join("\n"));return 0;}
     else if(a.startsWith("-")) throw usage("unknown option "+a);
     else o.files.push(a);}
@@ -546,7 +547,7 @@ function main(argv){
   if(o.report&&/\.md$/i.test(o.report)) throw usage("--report names a .md file: the compiler never writes one");
   for(const f of o.files) if(!/\.md$/i.test(f)) throw usage("not a booklet file (.booklet.md): "+f);
   let C;
-  try{C=compile(o.files.map(file=>({file})),{form:o.form,baseUrl:o.baseUrl,renderer:o.renderer,...(o.noBrowser?{browser:false}:{})});}
+  try{C=compile(o.files.map(file=>({file})),{form:o.form,baseUrl:o.baseUrl,...(o.noBrowser?{browser:false}:{})});}
   catch(e){if(/^--/.test(e.message)) throw usage(e.message);throw e;}
   const kept=write(C,o.out,{force:o.force});
   const text=reportText(C);

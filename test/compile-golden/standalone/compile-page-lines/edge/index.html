@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- booklet compile 0.4.0 · from compile-page-lines.booklet.md · sha256:ded853530e1075056d36bc7b3a8b6c648f2fa4f95f9cd7e8e77f1d888dcc43ab -->
+<!-- booklet compile 0.4.0 · from compile-page-lines.booklet.md · sha256:ffbcae46c47e5960afb4c73d1289421a3e8dd598aed65be2735058b7f5e98b3e -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -24,6 +24,7 @@
     <ul>
       <li><a href="#lost">Lost</a></li>
       <li><a href="#cycle-a">Cycle A</a></li>
+      <li><a href="#cycle-b">Cycle B</a></li>
       <li><a href="#dup">First dup</a></li>
       <li><a href="#dup-2">Second dup</a></li>
     </ul>
@@ -35,10 +36,10 @@
   <section class="bk-page">
     <h2 class="bk-page-title" id="cycle-a">Cycle A <a class="bk-anchor" href="#cycle-a" aria-label="Link to this section">#</a></h2>
     <p>Its own ancestor, so it sits at the top.</p>
-    <section class="bk-page">
-      <h3 class="bk-page-title" id="cycle-b">Cycle B <a class="bk-anchor" href="#cycle-b" aria-label="Link to this section">#</a></h3>
-      <p>Cut where the cycle closes.</p>
-    </section>
+  </section>
+  <section class="bk-page">
+    <h2 class="bk-page-title" id="cycle-b">Cycle B <a class="bk-anchor" href="#cycle-b" aria-label="Link to this section">#</a></h2>
+    <p>Cut where the cycle closes.</p>
   </section>
   <section class="bk-page">
     <h2 class="bk-page-title" id="dup">First dup <a class="bk-anchor" href="#dup" aria-label="Link to this section">#</a></h2>

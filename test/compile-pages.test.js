@@ -21,7 +21,7 @@
 // Run: node test/compile-pages.test.js      (Needs node; nothing to install.)
 const fs=require("fs"),path=require("path"),os=require("os"),cp=require("child_process");
 const ROOT=path.join(__dirname,".."),FIX=path.join(__dirname,"fixtures"),CLI=path.join(ROOT,"compile","compile.js");
-const C=require("../compile/compile.js"),E=require("../compile/engine.js");
+const C=require("../compile/compile.js"),E=require("../compile/renderer.js");
 let fails=0;const chk=(n,ok,d)=>{if(!ok)fails++;console.log((ok?"  ok    ":"  FAIL  ")+n+(d!==undefined&&!ok?"   → "+d:""));};
 const X=E.load();
 const TMP=fs.mkdtempSync(path.join(os.tmpdir(),"booklet-compile-pages-"));
@@ -111,7 +111,7 @@ chk("the set compiles",run.results.every(r=>r.rep.ok),run.results.filter(r=>!r.r
      the card is a sibling of the card of the activity it names, in the same list, and no list of cards sits inside a card */
   chk("on the contents page an activity line's `parent:` is ignored: the activity is a card beside the card of the one it names, not inside it",
     /<a class="bk-card-title" href="flour\/">[^]*?<\/li>\s*<li class="bk-card">[^]*?<a class="bk-card-title" href="shaping\/">/.test(c)&&!/<li class="bk-card">(?:(?!<\/li>)[^])*<ol class="bk-cards">/.test(c));
-  chk("…and the compile report says the setting was ignored",run.results.find(r=>r.rep.name==="compile-pages").rep.problems.some(x=>/activity line takes no “parent:”/.test(x)));
+  chk("…and the compile report says the setting was ignored",run.results.find(r=>r.rep.name==="compile-pages").rep.problems.some(x=>/activity line takes no `parent:` setting/.test(x)));
   chk("a card has its title, its picture (an icon, an emoji or a number), its blurb and its status line",
     /bk-card-pic" aria-hidden="true"><span class="bk-ci"/.test(c)&&/bk-card-pic" aria-hidden="true">🍞</.test(c)&&/bk-card-pic" aria-hidden="true">1</.test(c)
     &&/<a class="bk-card-title" href="shaping\/">Shaping the loaf<\/a>/.test(c)&&/bk-card-blurb">A hot oven/.test(c)&&/bk-card-status">A morning's work</.test(c)&&/bk-card-status">1 question</.test(c));

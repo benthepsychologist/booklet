@@ -34,8 +34,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
 
-      - name: The packages of engine/
+      - name: The packages of engine/ and web/
         run: npm ci
+
+      - name: Build the engine and the drawing
+        run: npm run build
 
       - name: Every check, the same way a person runs them
         # test/run.sh runs the linter over every booklet and every
@@ -64,6 +67,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
+      # the compiler's scripts run the engine and the drawing from build/
+      - run: npm ci && npm run build
       - run: npm i --no-save playwright
       - run: npx playwright install --with-deps chromium
       - name: Browser scripts, part ${{ matrix.part }} of 4

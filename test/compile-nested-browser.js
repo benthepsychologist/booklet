@@ -25,7 +25,7 @@ const fails=[];const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails.p
 
 fs.rmSync(OUT,{recursive:true,force:true});
 /* a compiled stylesheet to sit beside the hand-built page, and the compiler's own assembled script */
-const run=C.compile([{file:path.join(__dirname,'fixtures','compile-reading-one.booklet.md')}],{form:'standalone',renderer:HTML});
+const run=C.compile([{file:path.join(__dirname,'fixtures','compile-reading-one.booklet.md')}],{form:'standalone'});
 C.write(run,OUT,{force:true});
 fs.writeFileSync(path.join(OUT,'booklet','booklet.js'),require('../compile/script.js').assemble().text);
 const src=fs.readFileSync(path.join(__dirname,'compile-assets','nested-tabs.html'),'utf8');

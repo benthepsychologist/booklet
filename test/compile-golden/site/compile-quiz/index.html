@@ -2,7 +2,7 @@
 title: "A lighthouse quiz"
 description: "A made-up booklet for the compiler's tests: every kind of question a compiled page can answer as a quiz, and the ones it leaves read-only."
 ---
-<!-- booklet compile 0.4.0 · from compile-quiz.booklet.md · sha256:ee9debc5a5b4f68c914e22383a433456c52434ab1e03812c4e52db9b5e908195 -->
+<!-- booklet compile 0.4.0 · from compile-quiz.booklet.md · sha256:6b07a158b9a6db6b746f17f6d60f0041d27bda5ada0b80dcf9b35aeeea40f6d5 -->
 <article class="booklet" lang="en">
   <p class="bk-lede">A made-up booklet for the compiler's tests: every kind of question a compiled page can answer as a quiz, and the ones it leaves read-only.</p>
   <fieldset class="bk-q bk-q-choice" data-bk-kind="choice" data-bk-graded aria-labelledby="bk-compile-quiz-q1-ask">
@@ -72,28 +72,30 @@ description: "A made-up booklet for the compiler's tests: every kind of question
   </fieldset>
   <fieldset class="bk-q bk-q-matrix" data-bk-kind="matrix" aria-labelledby="bk-compile-quiz-q7-ask">
     <p class="bk-q-ask" id="bk-compile-quiz-q7-ask">How sure are you of each part?</p>
-    <div class="bk-table">
-      <table class="bk-matrix">
-        <thead>
-          <tr>
-            <td></td>
-            <th scope="col">Not yet</th>
-            <th scope="col">Sure</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row">The lamp</th>
-            <td aria-hidden="true">○</td>
-            <td aria-hidden="true">○</td>
-          </tr>
-          <tr>
-            <th scope="row">The gallery</th>
-            <td aria-hidden="true">○</td>
-            <td aria-hidden="true">○</td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="bk-mx bk-mx-s">
+      <div class="bk-table">
+        <table class="bk-matrix">
+          <thead>
+            <tr>
+              <td></td>
+              <th scope="col">Not yet</th>
+              <th scope="col">Sure</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">The lamp</th>
+              <td aria-hidden="true">○<span class="bk-mx-a" hidden> Not yet</span></td>
+              <td aria-hidden="true">○<span class="bk-mx-a" hidden> Sure</span></td>
+            </tr>
+            <tr>
+              <th scope="row">The gallery</th>
+              <td aria-hidden="true">○<span class="bk-mx-a" hidden> Not yet</span></td>
+              <td aria-hidden="true">○<span class="bk-mx-a" hidden> Sure</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </fieldset>
   <fieldset class="bk-q bk-q-number" data-bk-kind="number" aria-labelledby="bk-compile-quiz-q8-ask">

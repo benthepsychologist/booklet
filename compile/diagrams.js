@@ -9,7 +9,7 @@
      - the image rules of compile.js (svgProblem, README "Images"), run on the markup this file is about to write. Text nodes are
        left out of that search (they are written escaped, so they are only text), but a <style> element's text is searched;
      - for a figure, the renderer's own sanitizer rule (sanitizeSvg in booklet.html): the same elements, attribute names, value
-       rule, style properties and id rule, read from the renderer by name (engine.js NAMES). The renderer cleans a figure by
+       rule, style properties and id rule, as web/safety.ts holds them. The renderer cleans a figure by
        dropping what it does not allow; here anything it would drop is a reason to refuse the figure, so what the compiler writes is
        exactly what the renderer would have kept. test/compile-figures-browser.js holds the two to each other in Chromium.
      - for a diagram, the style the library wrote must stay inside the diagram (every rule begins with the diagram's own id), and
@@ -153,7 +153,7 @@ function serialize(root,o){
   return block(root,0);}
 
 /* ======================= A BODY MAP'S FIGURE =======================
-   figure(text, {R, svgProblem, prefix, labelOf}) -> {ok, html} | {ok:false, why}. `R` is the renderer (engine.js): the rules below
+   figure(text, {R, svgProblem, prefix, labelOf}) -> {ok, html} | {ok:false, why}. `R` is what renderer.js hands over: the rules below
    are its sanitizer's, read by name. `prefix` scopes the figure's ids (bk-<page>-f1-, as the renderer's bf1-); `labelOf(regionId)` is a
    region's label. In reading form every region is a picture with its label for a name, as the renderer's readonly figure is. */
 function figure(text,ctx){
@@ -402,15 +402,12 @@ function findPlaywright(want){
   for(const c of playwrightPlaces(want)){try{if(fs.statSync(path.join(c,"package.json")).isFile()) return path.resolve(c);}catch(e){}}
   return null;}
 
-/* the renderer's mermaid part: parts/mermaid.js beside booklet.html, or the stored block of a one-file build, and in either case the
-   file the renderer pins (LIB_SRI). {text} or {why}. */
-function partSource(X){
+/* the renderer's mermaid part, parts/mermaid.js, and only the file the renderer pins (LIB_SRI). {text} or {why}. */
+const PART=path.join(__dirname,"..","parts","mermaid.js");
+function partSource(X,file){
   let bytes=null;
-  try{bytes=fs.readFileSync(path.join(path.dirname(X.file),"parts","mermaid.js"));}catch(e){bytes=null;}
-  if(bytes===null){
-    const page=fs.readFileSync(X.file,"utf8"),m=/<script type="text\/plain" id="lib-mermaid">([\s\S]*?)<\/script>/.exec(page);
-    if(m) bytes=Buffer.from(m[1].replace(/<\\\/script/g,"</script").replace(/<\\!--/g,"<!--"),"utf8");}
-  if(bytes===null) return {why:"the renderer's diagram part (parts/mermaid.js) was not found beside "+path.basename(X.file)};
+  try{bytes=fs.readFileSync(file||PART);}catch(e){bytes=null;}
+  if(bytes===null) return {why:"the renderer's diagram part (parts/mermaid.js) was not found"};
   const sri="sha256-"+crypto.createHash("sha256").update(bytes).digest("base64");
   if(sri!==X.R.LIB_SRI.mermaid) return {why:"the diagram part beside the renderer is not the file the renderer pins"};
   return {text:bytes.toString("utf8")};}

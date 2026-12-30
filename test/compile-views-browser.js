@@ -23,7 +23,7 @@ const FIX=path.join(__dirname,'fixtures');
 const fails=[];const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails.push(m);};
 fs.rmSync(OUT,{recursive:true,force:true});
 const names=['compile-views','compile-theme','charts','data-views'];
-const run=C.compile(names.map(n=>({file:path.join(FIX,n+'.booklet.md')})),{form:'standalone',renderer:HTML});
+const run=C.compile(names.map(n=>({file:path.join(FIX,n+'.booklet.md')})),{form:'standalone'});
 C.write(run,OUT,{force:true});
 ok(run.results.every(r=>r.rep.ok),'every page compiles ('+run.results.length+' booklets)');
 const PAGES=run.results.flatMap(r=>r.rep.pages.filter(f=>f.endsWith('index.html')).map(f=>({book:r.rep.name,file:f,at:f.replace(/\/index\.html$/,'')}))),rowsSeen={};
@@ -31,7 +31,7 @@ ok(PAGES.filter(x=>x.book==='compile-views').length===4,'the views booklet is a 
 /* a booklet with a dark theme of its own, for the print check */
 const DARK='---\nbooklet: "'+run.format+'"\nid: test/dark\ntitle: A dark page\nlang: en\n---\n\n# A dark page\n\nA made-up paragraph on near-black paper.\n\n```booklet theme\nbase: night\npaper: "#0a0a0a"\nink: "#ffffff"\naccent: "#7cf0ff"\n```\n\n> [!note] A note\n> Words in a note.\n';
 fs.mkdirSync(OUT+'-dark',{recursive:true});
-const drun=C.compile([{text:DARK,name:'dark',dir:OUT+'-dark'}],{form:'standalone',renderer:HTML});C.write(drun,OUT+'-dark',{force:true});
+const drun=C.compile([{text:DARK,name:'dark',dir:OUT+'-dark'}],{form:'standalone'});C.write(drun,OUT+'-dark',{force:true});
 fs.writeFileSync(path.join(OUT+'-dark','dark','host.html'),fs.readFileSync(path.join(OUT+'-dark','dark','index.html'),'utf8').replace('</head>','<style>.booklet,.bk-page{--bk-ink:#ff00ff;--bk-paper:#222222} body{--bk-ink:#ff00ff}</style></head>'));
 ok(drun.results[0].rep.ok&&/--bk-ink:#ffffff/.test(fs.readFileSync(path.join(OUT+'-dark','dark','index.html'),'utf8')),'the dark-theme page compiles, with its white ink');
 const rgb=c=>{const m=/rgba?\(([\d.]+), ([\d.]+), ([\d.]+)/.exec(c);return m?'#'+[1,2,3].map(i=>(+m[i]).toString(16).padStart(2,'0')).join(''):c;};

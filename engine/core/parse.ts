@@ -15,6 +15,7 @@ import {
 	FENCE_OPEN,
 	ID_PATTERN,
 	bodyEnd,
+	fencedLines,
 	calloutWords,
 	fenceEnd,
 	isBlank,
@@ -538,6 +539,60 @@ const STRUCTURE_KINDS: ReadonlySet<string> = new Set(["module", "activity", "tab
 
 /** The embed in a widget line's body that names its data block (booklet.html's widget question). */
 const WIDGET_EMBED = /!\[\[[^\]#|]*#\^([A-Za-z0-9-]+)[^\]]*\]\]/;
+/** The footnotes defined in a run of `>` lines, [from, to): the words of each, with the marks before them off, and its lines [line, end). */
+function notesInQuote(lines: readonly string[], from: number, to: number): { id: string; text: string; line: number; end: number }[] {
+	const out: { id: string; text: string; line: number; end: number }[] = [];
+	const depth = (l: string): string => /^(?: {0,3}>[ \t]?)*/.exec(l)?.[0] ?? "";
+	for (let i = from; i < to; i++) {
+		const ln = lines[i] ?? "";
+		const marks = depth(ln);
+		if (!marks) continue;
+		const inner = ln.slice(marks.length);
+		const f = FENCE_OPEN.exec(inner);
+		if (f && f[1]) {
+			const body = lines.slice(0, to).map((l, k) => (k < i ? "" : l.slice(depth(l).length)));
+			i = fenceEnd(body, i, f[1]);
+			continue;
+		}
+		const def = NOTE_DEF.exec(inner);
+		if (!def || !def[1]) continue;
+		const words = [(def[2] ?? "").trim()];
+		let j = i + 1;
+		for (; j < to; j++) {
+			const more = lines[j] ?? "";
+			const at = depth(more);
+			const rest = more.slice(at.length);
+			// `depth` takes one space after the last mark, so an indented line keeps the rest of its indent
+			if (!at || !/^[ \t]+\S/.test(rest)) break;
+			words.push(rest.trim());
+		}
+		out.push({ id: def[1], text: words.filter(Boolean).join(" "), line: i, end: j });
+		i = j - 1;
+	}
+	return out;
+}
+
+/** The footnotes defined inside a callout or a quote, and where each stands: a definition may be anywhere in the file (SPEC section 6). */
+export function quotedNotes(p: Parsed): { id: string; text: string; line: number; place: Standing }[] {
+	const isQuote = (i: number): boolean => i < p.lines.length && !p.inRegion[i] && /^ {0,3}>/.test(p.lines[i] ?? "");
+	const out: { id: string; text: string; line: number; place: Standing }[] = [];
+	let done = 0;
+	for (const b of p.blocks) {
+		if (b.from < done || b.hidden || b.place.past !== null || (b.kind !== "callout" && b.kind !== "text") || !isQuote(b.from)) continue;
+		done = b.from;
+		while (isQuote(done)) done++;
+		for (const n of notesInQuote(p.lines, b.from, done)) out.push({ id: n.id, text: n.text, line: n.line, place: b.place });
+	}
+	return out;
+}
+
+/** Words written on `>` lines (their marks off) without the footnotes defined among them, which are drawn with the notes. */
+export function withoutNotes(words: string): string {
+	const lines = words.split("\n");
+	const notes = notesInQuote(lines.map((l) => "> " + l), 0, lines.length);
+	return lines.filter((_, i) => !notes.some((n) => i >= n.line && i < n.end)).join("\n");
+}
+
 /** A footnote's definition line: `[^id]: words`. */
 const NOTE_DEF = /^ {0,3}\[\^([A-Za-z0-9][A-Za-z0-9_.:-]*)\]:[ \t]*(.*)$/;
 
@@ -649,13 +704,12 @@ export function quotedQuestionIds(p: Parsed, kinds: ReadonlySet<string>): string
 	return out;
 }
 
-/** Does a callout's body hold anything only a block can be: a question, a copy or menu line, or a `booklet` fence? */
+/** Does a callout's body hold anything only a block can be: a callout or another Booklet line, or a `booklet` fence? */
 function holdsBlocks(lines: readonly string[], from: number, to: number, hidden: readonly boolean[]): boolean {
 	for (let i = from; i < to; i++) {
 		if (hidden[i]) continue;
 		const l = unquoteAll(lines[i] ?? "");
-		const kind = calloutHead(l)?.kind;
-		if (kind !== undefined && (QUESTION_KINDS.has(kind) || kind === "copy" || kind === "menu")) return true;
+		if (calloutHead(l)) return true;
 		const f = FENCE_OPEN.exec(unquote1(l));
 		if (f && /^booklet(?:[ \t]|$)/i.test((f[2] ?? "").trim())) return true;
 	}
@@ -764,12 +818,16 @@ class Walk {
 		return this.outside(this.made(THEMATIC_BREAK.test(ln) ? "break" : "text", i, i + 1, within), lines);
 	}
 
+	/** The fence that opens on line `i`: its info words, its closing line, and the block id under it with that id's line. */
+	private fenceAt(lines: readonly string[], i: number, f: RegExpExecArray): { info: string; close: number; blockId: string | null; idLine: number } {
+		const close = fenceEnd(lines, i, f[1] ?? "");
+		let idLine = close + 1;
+		while (idLine < lines.length && isBlank(lines[idLine])) idLine++;
+		return { info: (f[2] ?? "").trim(), close, blockId: idLine < lines.length ? blockIdOf(lines[idLine] ?? "") : null, idLine };
+	}
+
 	private fence(lines: readonly string[], i: number, f: RegExpExecArray, within: readonly string[]): LineBlock {
-		const k = fenceEnd(lines, i, f[1] ?? "");
-		let n = k + 1;
-		while (n < lines.length && isBlank(lines[n])) n++;
-		const blockId = n < lines.length ? blockIdOf(lines[n] ?? "") : null;
-		const info = (f[2] ?? "").trim();
+		const { info, close: k, blockId, idLine: n } = this.fenceAt(lines, i, f);
 		const to = blockId !== null ? n + 1 : Math.min(k, lines.length - 1) + 1;
 		const b = this.made("fence", i, to, within, { info, close: k, blockId, idLine: blockId !== null ? n : null });
 		const words = info.split(/\s+/);
@@ -805,7 +863,7 @@ class Walk {
 			// the module id on a data line says whose its blocks are; a module this file does not open is said, and its blocks are read as shared
 			const known = w.id !== null && this.modules.has(w.id);
 			this.place = { ...content, section: "data", started: was.started, dataModule: known ? w.id : null, dataGhost: w.id !== null && !known };
-		}
+		} else if (name === "tab") this.rowOpen = false; // a row does not cross a tab line
 	}
 
 	private callout(lines: readonly string[], i: number, h: { kind: string; bar: string | undefined; fold: "" | "-" | "+"; title: string }, within: readonly string[]): LineBlock {
@@ -815,7 +873,9 @@ class Walk {
 		const end = bodyEnd(lines, i);
 		const inside = within.length > 0;
 		const structure = inside && (STRUCTURE_KINDS.has(name) || name === "page");
-		if (!inside) this.enter(name, words, i);
+		if (!inside) {
+			this.enter(name, words, i);
+		}
 		const b = this.made("callout", i, c.end, within, {
 			name,
 			words,
@@ -958,3 +1018,132 @@ export function parseNote(text: string): Parsed {
 	if (last?.text !== text) last = { text, parsed: parse(text) };
 	return last.parsed;
 }
+
+/* ---- what a reader that publishes a note asks ---- */
+
+/** Where an author comment stands: its first and last line (1-based), and whether nothing closes it. */
+export interface AuthorComment {
+	from: number;
+	to: number;
+	open: boolean;
+}
+
+const MARK = "%%";
+
+/**
+ * The note's own text, to publish: without its records region, and with every `%%` … `%%` comment outside fenced code taken out.
+ * Every line keeps its number: a line of the region, or wholly inside a comment, is left empty. A comment may run over several
+ * lines; one that nothing closes runs to the end, as Obsidian hides it.
+ *
+ * The region is left out here, by the reading of the note as it is written, and not by a reading of the text that is given back:
+ * a comment can take the line that opens a code fence, and the fence's closing line then opens one that would run on over the
+ * records and make them words of the booklet.
+ */
+export function withoutAuthorComments(text: string): { text: string; comments: AuthorComment[] } {
+	const parsed = parseNote(text);
+	const design = parsed.lines.map((l, i) => (parsed.inRegion[i] ? "" : l));
+	const fenced = fencedLines(design);
+	const comments: AuthorComment[] = [];
+	let open: number | null = null;
+	const out = design.map((line, i) => {
+		if (open === null && fenced[i]) return line;
+		let keep = "";
+		let rest = line;
+		for (;;) {
+			const at = rest.indexOf(MARK);
+			if (open === null) {
+				if (at < 0) {
+					keep += rest;
+					break;
+				}
+				keep += rest.slice(0, at);
+				open = i;
+			} else {
+				if (at < 0) break;
+				comments.push({ from: open + 1, to: i + 1, open: false });
+				open = null;
+			}
+			rest = rest.slice(at + MARK.length);
+		}
+		return keep.trim() ? keep : "";
+	});
+	if (open !== null) {
+		let to = design.length - 1;
+		while (to > open && !design[to]!.trim()) to--;
+		comments.push({ from: open + 1, to: to + 1, open: true });
+	}
+	return { text: parsed.source.map((l, i) => out[i]! + l.eol).join(""), comments };
+}
+
+/**
+ * A place where saved records could be read as the booklet's words: a code fence that never closes (a records section after it
+ * would be read as text), a records line in the booklet's own text, or a record block there. It names the line (1-based) and
+ * never quotes it, since the words may be a saved answer. A line that opens a record block is one wherever it stands, under a
+ * footnote, in a list, indented or quoted, since each of those is drawn; only an example inside another fence is not.
+ */
+export interface PublishHazard {
+	kind: "open-fence" | "records-line" | "record-block";
+	line: number;
+}
+
+/**
+ * What stands in the records section and is no record, and text after the section (SPEC section 8, "The records region"): the line of each
+ * (1-based) and nothing of its words, since they may be a saved answer.
+ */
+export function strayRecords(text: string): { line: number; where: "inside" | "after" }[] {
+	const { lines, regions, inRegion } = parseNote(text);
+	const out: { line: number; where: "inside" | "after" }[] = [];
+	for (const r of regions)
+		for (const x of recordItems(lines, r)) {
+			if (x.type === "records" || (x.type === "fence" && /^booklet\s+(?:sync|answers|entries|draft)(?!\S)/i.test(x.info))) continue;
+			out.push({ line: (x.type === "fence" ? x.start : x.line) + 1, where: "inside" });
+		}
+	const first = regions[0];
+	const after = first?.closed ? lines.findIndex((l, i) => i > first.end && !inRegion[i] && !!l.trim()) : -1;
+	if (after >= 0) out.push({ line: after + 1, where: "after" });
+	return out;
+}
+
+const RECORD_BLOCK = /^(?:[\s>]|[-*+]\s|\d+[.)]\s|\[\^[^\]]*\]:)*(`{3,}|~{3,})\s*booklet\s+(?:answers|entries|draft)(?!\S)/i;
+
+export function publishHazards(text: string): PublishHazard[] {
+	const parsed = parseNote(text);
+	const design = parsed.lines.map((l, i) => (parsed.inRegion[i] ? "" : l));
+	const out: PublishHazard[] = [];
+	const open = unclosedFence(design, 0);
+	if (open !== null) out.push({ kind: "open-fence", line: open + 1 });
+	// a comment that hides the line a fence opens on leaves the fence's closing line to open one, which runs on into the records or to the end
+	else if (parsed.regions.length) {
+		const b = parsed.blocks.find((x) => x.kind === "fence" && (x.close! >= parsed.lines.length || parsed.inRegion[x.close!]));
+		if (b) out.push({ kind: "open-fence", line: b.from + 1 });
+	}
+	design.forEach((l, i) => {
+		if (calloutHead(l)?.kind === "records") out.push({ kind: "records-line", line: i + 1 });
+	});
+	// an example of a record block is the code of the fence around it, which is a longer one or one of the other mark; inside a fence
+	// that its own closing line would end, it is a block that a fence left open above it has run into. `plain`: the lines inside a fence
+	// when no comment is minded, since a comment that hides a fence's first line makes its last one open another
+	const plain = new Set<number>();
+	for (let i = 0; i < design.length; i++) {
+		const mark = FENCE_OPEN.exec(design[i]!)?.[1];
+		if (!mark) continue;
+		const from = i;
+		i = fenceEnd(design, i, mark);
+		for (let k = from + 1; k < i; k++) plain.add(k);
+	}
+	const around = new Map<number, string>();
+	for (const b of walkBlocks(parsed.blocks)) {
+		const mark = b.kind === "fence" ? /`{3,}|~{3,}/.exec(design[b.from]!)?.[0] : undefined;
+		if (mark) for (let i = b.from + 1; i < b.close!; i++) if (b.within.length || plain.has(i)) around.set(i, mark);
+	}
+	design.forEach((l, i) => {
+		const mark = RECORD_BLOCK.exec(l)?.[1];
+		if (!mark) return;
+		const outer = around.get(i);
+		if (!outer || (outer[0] === mark[0] && outer.length <= mark.length)) out.push({ kind: "record-block", line: i + 1 });
+	});
+	return out;
+}
+
+/** Is line `i` a page break: a thematic break that is not the underline of a heading over it? A quoted line above is no text to underline. */
+export const isPageBreak = (lines: readonly string[], i: number): boolean => isThematicBreak(lines[i] ?? "", !isBlank(lines[i - 1]) && !(lines[i - 1] ?? "").startsWith(">"));

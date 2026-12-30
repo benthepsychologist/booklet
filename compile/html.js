@@ -2,15 +2,15 @@
 /* compile/html.js: the compiler's element builder and the writer that turns its elements into HTML text.
 
    Every element the compiler writes is made here, by el(tag, attrs, ...kids), and every one is written out by html().
-   The renderer's Markdown engine (evaluated from booklet.html by engine.js) is handed this el in place of the page's own,
+   The Markdown drawing (web/markdown.ts) is handed this el,
    so prose, the compiler's own drawing and the page around them all go through the same two functions.
 
    The safety rule: text is always text. A string child is written with &, < and > escaped; an attribute value is written
    in double quotes with &, ", < and > escaped. An attribute whose name is not a plain name, or that names an event
    handler (on...), is never written: the engine hands the image box an onerror function, and nothing of the kind may
    reach a page. The only way to write markup as it stands is trusted(text), which the compiler uses for exactly two things
-   that come from booklet.html itself, never from a booklet: the MathML Temml writes and the inner drawing of an icon from
-   the renderer's sprite; and a third, the SVG of a body map's figure or a drawn diagram, which diagrams.js has read with its
+   that come from the compiler's own files, never from a booklet: the MathML Temml writes and the inner drawing of an icon from
+   art/icons/; and a third, the SVG of a body map's figure or a drawn diagram, which diagrams.js has read with its
    own strict reader and written out again itself (it is never the text the booklet held), as a block on lines of its own. Temml runs with trust:false, so a formula cannot carry \href, \url or an outside address, but it
    does write two things of its own: \label{...} gives a row an id, and \ref / \eqref a link to that id (href="#..."). The
    drawing (draw.js, math) gives both the bk-tml- prefix and keeps the ids unique, and the page's id de-duplication starts
@@ -34,6 +34,9 @@ class Trusted{constructor(text,block){this.text=String(text);this.block=!!block;
 class Comment{constructor(text){this.text=String(text);}get textContent(){return "";}}
 
 const textOf=x=>Array.isArray(x)?x.map(textOf).join(""):typeof x==="string"?x:x&&typeof x.textContent==="string"?x.textContent:"";
+
+/* the words a reader has for `x`: its text, with a picture's alt text (or its file) and a formula's TeX, which the drawing keeps in `said` */
+const nameOf=x=>Array.isArray(x)?x.map(nameOf).join(""):x instanceof Node?(typeof x.said==="string"?x.said:nameOf(x.kids)):textOf(x);
 
 /* el(tag, attrs, ...kids): attrs that are null, undefined or false are left out, true is written as an empty value, and a
    function is never written. A child that is an array is flattened; null and undefined children are skipped. */
@@ -101,4 +104,4 @@ function removeFirst(x,test){let done=false;
   if(Array.isArray(x)){for(let i=0;i<x.length&&!done;i++){if(test(x[i])){x.splice(i,1);done=true;}else go(x[i]);}}else go(x);
   return done;}
 
-module.exports={el,frag,trusted,comment,html,textOf,walk,removeFirst,escText,escAttr,openTag,Node,Trusted,Comment};
+module.exports={el,frag,trusted,comment,html,textOf,nameOf,walk,removeFirst,escText,escAttr,openTag,Node,Trusted,Comment};

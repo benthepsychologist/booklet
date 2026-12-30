@@ -38,7 +38,7 @@ fs.rmSync(OUT,{recursive:true,force:true});
 /* a made-up page holding the prose the examples do not: an image, bold, a highlight, struck words, nested lists */
 const POND=path.join(OUT,'src');fs.mkdirSync(POND,{recursive:true});
 fs.writeFileSync(path.join(POND,'circle.svg'),'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3" fill="teal"/></svg>');
-fs.writeFileSync(path.join(POND,'pond.booklet.md'),'---\nbooklet: "'+C.compile([],{renderer:HTML}).format+'"\nid: test/pond\ntitle: A walk by the pond\nlang: en\n---\n\n'
+fs.writeFileSync(path.join(POND,'pond.booklet.md'),'---\nbooklet: "'+C.compile([],{}).format+'"\nid: test/pond\ntitle: A walk by the pond\nlang: en\n---\n\n'
   +'# A walk by the pond\n\nA made-up page of plain prose: **bold words**, *slanted words*, ==a highlight==, ~~struck words~~, `a bit of code` and '
   +'[a link about ponds](https://example.org/pond).[^pond]\n\n## Reeds\n\n![A small teal circle](circle.svg)\n\n> A quoted line about the reeds, with **bold** in it.\n\n'
   +'1. First, walk to the bench.\n2. Then look for the heron.\n   - a nested point\n     - a deeper point\n\n- One plain point\n- Another plain point\n\n'
@@ -46,7 +46,7 @@ fs.writeFileSync(path.join(POND,'pond.booklet.md'),'---\nbooklet: "'+C.compile([
   +'[^pond]: A made-up note about the pond.\n');
 const inputs=[...fs.readdirSync(path.join(ROOT,'examples')).filter(f=>f.endsWith('.booklet.md')).map(f=>({file:path.join(ROOT,'examples',f)})),
   ...['compile-article','compile-kinds','compile-quiz','figures','charts','data-views','compile-pages','compile-views','compile-theme'].map(n=>({file:path.join(FIX,n+'.booklet.md')})),{file:path.join(POND,'pond.booklet.md')}];
-const run=C.compile(inputs,{form:'both',renderer:HTML});
+const run=C.compile(inputs,{form:'both'});
 C.write(run,OUT,{force:true});
 ok(run.results.every(r=>r.rep.ok),'every page compiles ('+run.results.length+' booklets, both forms)');
 

@@ -5,7 +5,7 @@
 // carries each, and a parent row with two children, one of which has `constructor`.
 // Run: node test/compile-inherited.test.js      (Needs node; nothing to install.)
 const fs=require("fs"),path=require("path");
-const C=require("../compile/compile.js"),E=require("../compile/engine.js");
+const C=require("../compile/compile.js"),E=require("../compile/renderer.js");
 let fails=0;const chk=(n,ok,d)=>{if(!ok)fails++;console.log((ok?"  ok    ":"  FAIL  ")+n+(d!==undefined&&!ok?"   → "+d:""));};
 const FIX=path.join(__dirname,"compile-assets","compile-inherited.booklet.md");
 const run=C.compile([{file:FIX}],{form:"standalone",engine:E.load(),browser:false}),r=run.results[0];

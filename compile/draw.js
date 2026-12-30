@@ -6,7 +6,7 @@
    quiet divider; its folds as <details>; its footnotes as numbered marks with the notes at the foot; its questions and
    widgets as a quiz that forgets (a pick-one or pick-any question answers when pressed, a widget's words highlight; the
    stylesheet does it, nothing is stored) or, where no response is defined, read-only. Prose is drawn by the renderer's own Markdown
-   engine (engine.js hands it this file's hooks for images, marks, math, figures and links), and every decision about
+   engine (renderer.js hands it this file's hooks for images, marks, math, figures and links), and every decision about
    the design (what is shown, a callout's look, a heading link's target, a citation's source) is the renderer's own helper,
    called by name. This file decides only the markup.
 
@@ -27,16 +27,22 @@ const {el,frag,trusted,comment}=H;
    (Hint, Solution, Notes, a callout kind's name, "About this module", an image's note) is the renderer's, in the
    booklet's language. */
 const PAGE_WORDS={
-  en:{toc:"On this page",back:"Back to the text",anchor:"Link to this section",diagram:"Diagram",contents:"Contents",dataMissing:f=>"The data file “"+f+"” could not be read."},
-  fr:{toc:"Sur cette page",back:"Retour au texte",anchor:"Lien vers cette section",diagram:"Diagramme",contents:"Sommaire",dataMissing:f=>"Le fichier de données « "+f+" » n’a pas pu être lu."},
-  es:{toc:"En esta página",back:"Volver al texto",anchor:"Enlace a esta sección",diagram:"Diagrama",contents:"Contenido",dataMissing:f=>"No se pudo leer el archivo de datos «"+f+"»."}};
+  en:{toc:"On this page",back:"Back to the text",anchor:"Link to this section",diagram:"Diagram",contents:"Contents",notHere:"not in this booklet",dataMissing:f=>"The data file “"+f+"” could not be read.",
+    dataWhy:{closed:"The page was built with no folder to read it from.",name:"Its name is not one a page reads.",missing:"It was not found beside the booklet.",big:"It is too big.",json:"It is not JSON.",path:"It holds nothing at the path the booklet names.",rows:"What it holds there is not a list of rows."},
+    noEngine:e=>e?"This page cannot draw a widget of the engine “"+e+"”.":"This widget names no engine, so it is not drawn."},
+  fr:{toc:"Sur cette page",back:"Retour au texte",anchor:"Lien vers cette section",diagram:"Diagramme",contents:"Sommaire",notHere:"absent de ce livret",dataMissing:f=>"Le fichier de données « "+f+" » n’a pas pu être lu.",
+    dataWhy:{closed:"La page a été produite sans dossier où le lire.",name:"Une page ne lit pas un fichier de ce nom.",missing:"Il est introuvable à côté du livret.",big:"Il est trop volumineux.",json:"Ce n’est pas du JSON.",path:"Il ne contient rien au chemin que le livret indique.",rows:"Ce qu’il y contient n’est pas une liste de lignes."},
+    noEngine:e=>e?"Cette page ne peut pas dessiner un widget du moteur « "+e+" ».":"Ce widget ne nomme aucun moteur : il n’est pas dessiné."},
+  es:{toc:"En esta página",back:"Volver al texto",anchor:"Enlace a esta sección",diagram:"Diagrama",contents:"Contenido",notHere:"no está en este cuaderno",dataMissing:f=>"No se pudo leer el archivo de datos «"+f+"».",
+    dataWhy:{closed:"La página se generó sin una carpeta de donde leerlo.",name:"Una página no lee un archivo con ese nombre.",missing:"No está junto al cuaderno.",big:"Es demasiado grande.",json:"No es JSON.",path:"No contiene nada en la ruta que indica el cuaderno.",rows:"Lo que contiene ahí no es una lista de filas."},
+    noEngine:e=>e?"Esta página no puede dibujar un widget del motor «"+e+"».":"Este widget no nombra ningún motor, así que no se dibuja."}};
 
 /* How each block type the renderer draws is drawn here: the name of its drawer in drawPage (DRAWERS), or {marked: the
    kind of mark it gets}. block() dispatches from this table, and drawPage refuses to run when a drawer it names is
    missing; COVERAGE, below, is made from it, and test/compile-coverage.test.js holds COVERAGE to the renderer's own
    tables. So a type marked drawn here is drawn, by a drawer that exists. */
 const BLOCK_WAY={markdown:"prose",callout:"callout",row:"row",widget:"widget",
-  text:"question",lines:"question",choice:"question",multi:"question",scale:"question",matrix:"question",number:"question",date:"question",
+  text:"question",lines:"question",choice:"question",multi:"question",scale:"question",matrix:"question",number:"question",date:"question",listen:"question",
   query:"query",copy:{marked:"copy"}};
 /* each widget engine drawn, and how: drawPage's ENGINE_DRAW must hold exactly these */
 const ENGINE_WAY={"grid-select":"drawn: its words press and highlight on the page, nothing kept","svg-regions":"drawn: its figure, and its places by name, pressed and highlighted on the page, nothing kept"};
@@ -53,16 +59,19 @@ const MARKED={
   kept:"a query over kept entries or answers: drawn empty, since the compiler never reads a booklet's records",
   mermaid:"a diagram shown as its source, not drawn",
   regionsFigure:"the body map's figure is not drawn, but its places are named below it",
-  link:"a link to a booklet not compiled with this one: drawn as its words",
+  link:"a link to a booklet not compiled with this one: drawn as its words, and that it is not here",
   each:"a question asked for each pick in another: not compiled (the reference renderer does not draw it either, and a page keeps no picks to draw it from)",
+  eachRow:"a question asked for each row of a data block that no view in its activity draws: left off",
   kind:"an unknown callout kind: drawn as a note, with the renderer's line saying the kind is not known",
-  engine:"a widget whose engine this compiler does not draw: left off",
+  engine:"a widget whose engine this compiler does not draw: its title and a line saying so are shown",
   widget:"a widget block whose widget is not in the file: left off",
   block:"a block this compiler does not know: left off",
   heading:"a link to a heading that is not on this page: drawn as its words",
   brokenMark:"a citation mark that names no note in its module: drawn as [?id]",
-  openingMark:"a citation mark in the booklet's opening, which the compiler does not number: left off",
+  figure:"an embed of a block that its module does not hold, or that is no figure: left off",
+  figureInWords:"a figure embedded in a title, an option or other words of one line, which have no place for one: left off",
   image:"an image that is not drawn: its words and address are shown instead",
+  media:"audio or video, which a compiled page does not play: its name and address are shown instead",
   copy:"a copy button: a compiled page keeps no answers and holds no clipboard code, so the button is left off"};
 
 const HEAD=/^h([1-6])$/;
@@ -80,19 +89,23 @@ const HOME=Symbol("the contents page");
    of one id in two modules (ids are the module's own) take their module's id in front, and a clash that is left takes a
    number, so an address changes only when the author makes two the same. The page's title is the activity's, or, for
    a module of one activity, the module's (that module's card and page stand for it). */
+/* where the `[label]: address` lines of a booklet's title are looked for: the opening's place, or its first module's when that names it */
+const titleRefs=(R,d)=>d.refsIn(R.nonEmpty(R.tx(d.title,""))||!(d.modules||[]).length?null:R.scopeOfModule(d.modules[0]));
+/* the same for a module's title, which is the booklet's when its line has none */
+const modTitleRefs=(R,d,m)=>m.titleFrom==="booklet"?titleRefs(R,d):d.refsIn(R.scopeOfModule(m));
 function planPages(X,P,name){
   const R=X.R,d=P.design,mods=d.modules||[];
   const seen=new Set(),acts=[];
   mods.forEach(m=>m.activities.forEach(a=>{if(R.isShown(a)&&!seen.has(a.id)){seen.add(a.id);acts.push({a,m});}}));
-  const bookRaw=R.tx(d.title,"")||R.tx((mods[0]||{}).title,""),bookTitle=R.plainText(bookRaw)||name;
+  const bookRaw=R.tx(d.title,"")||R.tx((mods[0]||{}).title,""),bookRefs=titleRefs(R,d),bookTitle=R.plainText(bookRaw,bookRefs)||name;
   if(acts.length<2) return {paged:false,pages:[{key:HOME,kind:"whole",folder:"",title:bookTitle}]};
   const slug=v=>R.slugify(v)||"page",base=acts.map(({a})=>slug(R.shortId(a.id)));
   const dup=new Set(base.filter((b,i)=>base.indexOf(b)!==i)),used=new Set();
   const folders=acts.map(({m},i)=>{const scope=R.scopeOfModule(m),f=dup.has(base[i])&&scope?slug(scope)+"-"+base[i]:base[i];
     let g=f,n=2;while(used.has(g)) g=f+"-"+(n++);used.add(g);return g;});
-  const pages=[{key:HOME,kind:"contents",folder:"",title:bookTitle,md:bookRaw}];
-  acts.forEach(({a,m},i)=>{const single=!R.isMulti(m),raw=(single&&R.tx(m.title,""))||R.tx(a.title,"")||R.shortId(a.id);
-    pages.push({key:a.id,kind:"activity",folder:folders[i],a,m,multi:!single,title:R.plainText(raw),md:raw});});
+  const pages=[{key:HOME,kind:"contents",folder:"",title:bookTitle,md:bookRaw,refs:bookRefs}];
+  acts.forEach(({a,m},i)=>{const single=!R.isMulti(m),raw=(single&&R.tx(m.title,""))||R.tx(a.title,"")||R.shortId(a.id),refs=single&&R.nonEmpty(R.tx(m.title,""))?modTitleRefs(R,d,m):d.refsIn(R.scopeOfModule(m));
+    pages.push({key:a.id,kind:"activity",folder:folders[i],a,m,multi:!single,title:R.plainText(raw,refs),md:raw,refs});});
   const byKey=new Map(pages.map(p=>[p.key,p]));
   const modKey=id=>{const m=mods.find(x=>x.id===id&&R.scopeOfModule(x)!=="");
     const only=m&&!R.isMulti(m)?pages.find(p=>p.m===m):null;return only?only.key:HOME;};
@@ -103,7 +116,7 @@ function planPages(X,P,name){
 
 /* a page's title, as drawPage takes it and as the other booklets of a run list it: the booklet's title, else its first module's,
    else its address */
-const titleOf=(X,P,name)=>{const d=P.design,t=v=>X.R.plainText(X.R.tx(v,""));return t(d.title)||t((d.modules[0]||{}).title)||name;};
+const titleOf=(X,P,name)=>{const d=P.design,t=v=>X.R.plainText(X.R.tx(v,""),titleRefs(X.R,d));return t(d.title)||t((d.modules[0]||{}).title)||name;};
 
 /* drawPage(X, parsed, o): the page's article and what the page and the report need.
    o: {name, form: "standalone"|"site", forceScript (tests: say the page needs booklet.js), siblings: Map of the addresses compiled in the same run to their titles, image(rel, ext) ->
@@ -117,13 +130,15 @@ function drawPage(X,P,o){
   const ui=R.tableTag(P.lang)||"en";
   X.setLang(ui);
   const T=g=>R.strings(g),W=PAGE_WORDS[ui.split("-")[0]]||PAGE_WORDS.en;
-  const st={refs:[],pend:[],notes:[],noteBy:new Map(),heads:new Map(),mtabs:new Map(),modHead:new Map(),
+  const st={defs:Object.create(null),refs:[],pend:[],notes:[],noteBy:new Map(),heads:new Map(),mtabs:new Map(),modHead:new Map(),
     marked:[],pageHeads:[],images:[],links:[],readOnly:[],forIds:[],qn:0,needsScript:!!o.forceScript,counts:{modules:0,activities:0,callouts:0,folds:0,questions:0,widgets:0,queries:0,figures:0,diagrams:0,images:0,math:0,notes:0,links:0,pages:0},
-    where:"",scope:"",reg:null,regKey:null,act:null,lede:null,ledeAt:null,notRead:new Set(),mathIds:new Set(),labelled:[],svgSeq:0,dgSeq:0};
-  const tx=(v,f)=>R.tx(v,f),plain=v=>R.plainText(tx(v,""));
+    asks:[],said:new Set(),openNotes:[],where:"",scope:"",reg:null,regKey:null,act:null,lede:null,ledeAt:null,mathIds:new Set(),labelled:[],svgSeq:0,dgSeq:0};
+  const tx=(v,f)=>R.tx(v,f),plain=v=>R.plainText(tx(v,""),st.defs);
   const bookTitle=titleOf(X,P,o.name);
   const U=o.unit||{kind:"whole"},plan=o.plan||null,xr=o.xr||null,KEY=U.key||HOME,deep=U.kind==="activity";
   const pageTitle=deep?U.title:bookTitle;
+  /* the page's title as it is written: the activity's, or the booklet's, else its first module's; and where its links are looked for */
+  const pageMd=deep?U.md:[tx(design.title,""),tx((design.modules[0]||{}).title,"")].find(t=>R.nonEmpty(t))||pageTitle,pageRefs=deep?U.refs:titleRefs(R,design);
   /* the ids and radio names the page's inputs take: the page's own address in them, so two fragments on one host page do not collide.
      A page of a booklet of many pages has its own address (the booklet's and its folder), so its ids differ from its sister pages' too */
   const IDP="bk-"+(String(o.name+(deep?"-"+U.folder:"")).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"page")+"-";
@@ -135,7 +150,7 @@ function drawPage(X,P,o){
   /* ---- the renderer's Markdown engine, with this page's hooks ---- */
   const headingLink=(hit,kids)=>{const a=el("a",{class:"bk-link"},...kids);st.pend.push({a,hit,where:st.where});return a;};
   /* The links in prose are the renderer's own link hooks (linkHooks, for the module in hand): which targets are links,
-     which heading a link finds and which module a link names are its rules. engine.js has its headingLink and
+     which heading a link finds and which module a link names are design.js's and web/'s rules. Its headingLink and
      moduleLinkNode return what they were handed, and the element is made here. */
   const linkOut=x=>{if(x&&typeof x==="object"&&x.__heading) return headingLink(x.__heading.hit,Array.from(x.__heading.kids||[]));
     if(x&&typeof x==="object"&&x.__module) return moduleLink(x.__module.target,x.__module.kids?Array.from(x.__module.kids):null);
@@ -144,15 +159,23 @@ function drawPage(X,P,o){
     link:(target,label)=>linkOut(R.linkHooks(st.scope).link(target,label)),
     anchor:(slug,kids)=>linkOut(R.linkHooks(st.scope).anchor(slug,kids)),
     moduleLink:(target,kids)=>linkOut(R.linkHooks(st.scope).moduleLink(target,kids))};
-  const proseOpts=()=>({idPrefix:"",image,mark:noteMark,math,embed,...linkHooks,
+  const proseOpts=()=>({keepDrawn:true,idPrefix:"",image,mark:id=>noteMark(id),math,embed,refs:st.defs,...linkHooks,
     fence:(lang,code)=>lang==="mermaid"?diagram(code,"a mermaid fence"):null});
-  /* a booklet line's words (a title, a label, help, an option): inline Markdown as the renderer's words() reads it, an image
-     as its alt text, no citation mark; `flat` (inside a fold's summary, an option) a link as its words */
-  const labelOpts=flat=>({...R.PLAIN_OPTS,math:tex=>math(tex,false),anchor:(h,k)=>M.textOf(k),flat:!!flat,...(flat?{}:linkHooks)});
-  const words=(s,flat)=>{const t=String(s==null?"":s);return M.renderInline(t,{opts:labelOpts(flat),refs:Object.create(null)});};
+  /* a booklet line's words (a title, a label, help, an option): inline Markdown (SPEC.md section 4), an image
+     as in prose, no citation mark; `flat` (inside a fold's summary, an option) a link as its words */
+  const labelOpts=flat=>({...R.PLAIN_OPTS,keepDrawn:true,image,embed:embedInWords,math:tex=>math(tex,false),anchor:(h,k)=>k,flat:!!flat,...(flat?{}:linkHooks)});
+  const unlink=x=>{if(x instanceof H.Node&&x.tag==="a"){x.tag="";x.attrs={};}};
+  /* `refs`: the addresses of reference links, for words written in another place than the one being drawn */
+  const words=(s,flat,more,refs)=>{const out=M.renderInline(String(s==null?"":s),{opts:{...labelOpts(flat),...more},refs:refs||st.defs});
+    if(flat) H.walk(out,unlink);else onlyOuter(out);return out;};
+  /* a picture in a link is part of that link: a link of its own is its words */
+  const onlyOuter=nodes=>H.walk(nodes,x=>{if(x instanceof H.Node&&x.tag==="a") H.walk(x.kids,unlink);});
+  /* the words under a line (help, an option, a reply, an anchor, an item): the same, with their citation marks. A mark in an option is
+     its number alone, since pressing the option picks it */
+  const said=(s,flat,more)=>words(s,flat,{mark:id=>noteMark(id,flat),...more});
   /* the same words drawn a second time on a page (a title again in a crumb, a pager link or a card, or a card's blurb): a formula
-     in them is not another formula of the booklet, so it is not counted again */
-  const again=s=>{const n=st.counts.math,r=words(s,true);st.counts.math=n;return r;};
+     in them is not another formula of the booklet, so it is not counted again, and an image in them is its alt text */
+  const again=(s,refs)=>{const n=st.counts.math,r=words(s,true,{image:R.PLAIN_OPTS.image,embed:R.fileOf},refs);st.counts.math=n;return r;};
   const prose=text=>tidyProse(M.mdNodes(String(text==null?"":text),proseOpts()));
 
   /* the engine's own classes renamed into the compiler's, its tables wrapped so a wide one scrolls on its own, and a
@@ -161,7 +184,7 @@ function drawPage(X,P,o){
     const BLOCKISH=["pre","div","figure","table","ul","ol"];
     const blockish=k=>k instanceof H.Node&&(BLOCKISH.includes(k.tag)||k.tag===""&&k.kids.some(blockish));
     for(const n of nodes){
-      H.walk(n,x=>{if(x instanceof H.Node&&x.attrs.class==="num") x.attrs.class="bk-num";});
+      H.walk(n,x=>{if(!(x instanceof H.Node)) return;if(x.attrs.class==="num") x.attrs.class="bk-num";});onlyOuter(n);
       if(n instanceof H.Node&&n.tag==="table") out.push(el("div",{class:"bk-table"},n));
       else if(n instanceof H.Node&&n.tag==="p"&&n.kids.some(blockish)){
         let cur=el("p",{});const flush=()=>{const k=cur.kids,n=k.length;if(n&&typeof k[n-1]==="string") k[n-1]=k[n-1].replace(/\s+$/,"");
@@ -169,15 +192,30 @@ function drawPage(X,P,o){
           if(k.some(x=>typeof x!=="string"||x.trim())) out.push(cur);cur=el("p",{});};
         for(const k of n.kids){if(blockish(k)){flush();out.push(k);}else cur.kids.push(k);}
         flush();}
+      /* a paragraph of nothing but what was left off is no paragraph: only the marks stay */
+      else if(n instanceof H.Node&&n.tag==="p"&&n.kids.some(k=>typeof k!=="string")&&nothing(n)) out.push(...n.kids.filter(k=>typeof k!=="string"));
       else out.push(n);}
     return out;}
+  const nothing=x=>typeof x==="string"?!x.trim():x instanceof H.Comment||x instanceof H.Node&&(x.tag===""||x.tag==="p")&&x.kids.every(nothing);
 
   /* ---- images: a relative path by the renderer's rule, the file checked by compile.js; anything else as words ---- */
-  function image(alt,src){
+  /* an image, or what stands for it, with its title under it as its caption (SPEC.md section 6) */
+  function image(alt,src,title){const node=picture(alt,src),made=R.nonEmpty(title)?el("span",{class:"bk-captioned"},node,el("span",{class:"bk-caption"},title)):node;
+    made.said=alt||"";return made;}
+  function picture(alt,src){
     const a=String(src==null?"":src).replace(/[\u0000-\u001f\u007f-\u009f]/g,""),shown=a.length>160?a.slice(0,160)+"…":a;
     const box=note=>frag(comment("booklet: "+(alt?"the image “"+alt+"”":"an image")+" at "+JSON.stringify(shown)+" ("+st.where+"): "+MARKED.image),
       el("span",{class:"bk-imgbox"},alt?el("span",{class:"bk-imgalt"},alt):null,el("span",{class:"bk-imgnote"},note),
         shown?el("code",{class:"bk-imgsrc"},shown):null));
+    /* audio and video are never played here: their name and address, and an https address as a link (SPEC.md section 6, "Audio and video") */
+    const media=R.mediaClass(a);
+    if(media==="audio"||media==="video"){const code=el("code",{class:"bk-imgsrc"},shown);
+      return frag(comment("booklet: "+(alt?"the "+media+" “"+alt+"”":media)+" at "+JSON.stringify(shown)+" ("+st.where+"): "+MARKED.media),
+        el("span",{class:"bk-imgbox"},alt?el("span",{class:"bk-imgalt"},alt):null,
+          /^https?:\/\//i.test(a)&&R.urlOk(a)?el("a",{class:"bk-link",href:a,target:"_blank",rel:"noopener noreferrer"},code):code));}
+    /* a web address with no extension is a page, not a picture: a link (SPEC.md section 6, "Not part of the format") */
+    if(R.WEB_ADDRESS.test(a)&&!/\/\/[^/]+\/.*\.[A-Za-z0-9]+$/.test(a.split(/[?#]/,1)[0])){st.counts.links++;
+      return el("a",{href:a,target:"_blank",rel:"noopener noreferrer"},alt||shown);}
     const p=R.imagePath(a);
     if(!p){st.images.push({src:shown,ok:false,where:st.where,why:"not a relative path the renderer reads (letters, digits, _ . / -; no leading /, no part starting with a dot; an image extension)"});
       return box(T("ui").imgNotShown);}
@@ -197,7 +235,7 @@ function drawPage(X,P,o){
     /* \label writes an id and \ref / \eqref a link to one (href="#…"): both are given the bk-tml- prefix, so no label
        can take an id the page or a host uses, and a label written twice keeps its ids unique (the links go to the first) */
     ml=ml.replace(/(\sid=)(["'])([^"']*)\2/g,(m,a,q,id)=>a+q+mathId(id)+q).replace(/(\shref=)(["'])#([^"']*)\2/g,(m,a,q,id)=>a+q+"#bk-tml-"+id+q);
-    return el("span",{class:cls},trusted(ml));}
+    const made=el("span",{class:cls},trusted(ml));made.said=String(tex);return made;}
   function mathId(id){const base="bk-tml-"+id;let v=base,i=2;while(st.mathIds.has(v)) v=base+"-"+(i++);st.mathIds.add(v);return v;}
 
   /* the ids of a figure or a diagram begin with the page's own prefix (IDP: bk-<name>- and, on an activity's page, bk-<name>-<folder>-) and the
@@ -211,10 +249,16 @@ function drawPage(X,P,o){
 
   /* ---- figures: a prose embed (![[#^id]]) read by the renderer's figureHooks; a diagram is drawn or shown as its source, anything else is code ---- */
   function embed(t){const f=R.figureHooks(st.scope).embed(t);
+    /* `![[name.ext]]`, a file beside the booklet: a relative path, any `|size` left off (SPEC.md section 6, "Images") */
+    const file=String(t).split("|")[0].trim();
+    if(!f&&!file.startsWith("#")&&(R.mediaClass(file)||R.WEB_ADDRESS.test(file))) return image(file,file);
+    if((!f||!f.__figure)&&/^[^|]*#\^/.test(file)) return mark("figure","the embed of “"+file+"”");
     if(!f||!f.__figure) return null;
     const g=f.__figure;
     if(g.lang==="mermaid") return diagram(g.code,"the figure “"+g.id+"”");
     return el("pre",{},el("code",g.lang?{"data-lang":g.lang}:{},g.code));}
+  const isFigure=t=>{const f=R.figureHooks(st.scope).embed(t);return !!(f&&f.__figure);};
+  const embedInWords=t=>isFigure(t)?mark("figureInWords","the figure “"+String(t)+"”"):embed(t);
   /* the ids an SVG carries are kept apart from the page's own: no heading takes one */
   const ownIds=svg=>{for(const m of String(svg).matchAll(/\sid="([^"]*)"/g)) st.mathIds.add(m[1]);};
   /* a diagram drawn at build time (o.diagram, compile.js), else its source with the reason in the mark; the source is the
@@ -230,7 +274,7 @@ function drawPage(X,P,o){
 
   /* ---- links to a whole module (SPEC.md section 3) ---- */
   function moduleLink(target,kids){const id=R.moduleLinkId(target);
-    if(!id) return kids&&kids.length?M.textOf(kids):String(target);
+    if(!id) return kids&&kids.length?kids:String(target);
     const mod=R.fencedModule(id,design.modules);
     if(mod){st.counts.links++;const a=el("a",{class:"bk-link"},...(kids&&kids.length?kids:words(tx(mod.title,id),true)));
       const at=plan?plan.modKey(mod.id):KEY;
@@ -239,15 +283,15 @@ function drawPage(X,P,o){
       return a;}
     if(o.siblings&&o.siblings.has(id)&&/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)){st.counts.links++;st.links.push({to:id,where:st.where});
       return el("a",{class:"bk-link",href:(deep?"../../":"../")+id+"/"},...(kids&&kids.length?kids:[String(o.siblings.get(id)||id)]));}
-    return frag(mark("link","the link to “"+id+"”"),...(kids&&kids.length?kids:[id]));}
+    return frag(mark("link","the link to “"+id+"”"),el("span",{class:"bk-away"},...(kids&&kids.length?kids:[id]),el("span",{class:"bk-away-n"}," ("+W.notHere+")")));}
 
   /* ---- citation marks: numbered on the page in reading order, the notes at its foot ---- */
-  function noteMark(id){
-    if(!st.reg) return mark("openingMark","the mark [^"+id+"]");
+  function noteMark(id,flat){
     const c=st.reg.cites.get(id),Rt=T("reading");
     if(!c) return frag(mark("brokenMark","the mark [^"+id+"]"),el("span",{class:"bk-broken",title:Rt.broken(id)},"[?"+id+"]"));
     const key=st.regKey+"\u0000"+id;let n=st.noteBy.get(key);
     if(!n){n={n:st.notes.length+1,c,src:st.reg.sources.get(c.source)||null,first:null,li:null};st.notes.push(n);st.noteBy.set(key,n);}
+    if(flat){const s=el("sup",{class:"bk-mark"},String(n.n));if(!n.first){n.first=s;s.attrs.id="bk-ref-"+n.n;}return s;}
     const a=el("a",{class:"bk-mark-a","aria-label":Rt.mark(n.n)},String(n.n));
     if(!n.first){n.first=a;a.attrs.id="bk-ref-"+n.n;}
     st.refs.push({a,to:()=>n.li});
@@ -281,7 +325,10 @@ function drawPage(X,P,o){
     throw new Error("draw.js: BLOCK_WAY names a way to draw that drawPage does not have: "+JSON.stringify(way));
   function block(b){
     if(!b||typeof b!=="object") return null;
-    if(R.QUESTION_KINDS.has(b.type)&&b.each){st.counts.questions++;return mark("each","the question “"+(plain(b.label)||b.id)+"”");}
+    if(R.QUESTION_KINDS.has(b.type)&&b.each){
+      /* one asked for each row is drawn in the rows of its source's views (query, above): with no such view it is drawn nowhere */
+      if(st.asks.some(a=>a.b===b&&a.views>0)) return null;
+      st.counts.questions++;return mark(b.eachRow!==undefined?"eachRow":"each","the question “"+(plain(b.label)||b.id)+"”");}
     const way=hasOwn(BLOCK_WAY,b.type)?BLOCK_WAY[b.type]:null;
     if(!way) return mark("block","the “"+String(b.type)+"” block “"+String(b.id||"?")+"”");
     if(typeof way!=="string") return mark(way.marked,MARKED_AS[way.marked](b));
@@ -320,7 +367,7 @@ function drawPage(X,P,o){
     let title=R.nonEmpty(named)?named:hs?T("cards")[hs]:word&&!R.isGroup(b)?T("reading").kind[word.label]:R.foldName(b);
     /* an untitled group is named by the first words of what it holds */
     if(R.isGroup(b)&&!R.nonEmpty(named)){let first="";
-      H.walk(body,x=>{if(first) return false;if(x instanceof H.Node&&(x.tag==="p")){first=H.textOf(x);return false;}});
+      H.walk(body,x=>{if(first) return false;if(x instanceof H.Node&&(x.tag==="p")){first=H.nameOf(x);return false;}});
       if(!first){const q=R.blocksAll(R.blocksIn(b)).find(R.isQuestion);if(q) first=plain(q.label);}
       if(R.nonEmpty(first)) title=R.clip(first,80);}
     const pic=look?icon(look.icon):hs?icon(hs==="hint"?"lightbulb":"circle-check"):null;
@@ -343,49 +390,56 @@ function drawPage(X,P,o){
   /* the question's words; returns the ask line, which names the fieldset to a screen reader */
   function qHead(box,n,label,help){let ask=null;
     const head=tx(label,"");if(R.nonEmpty(head)){ask=el("p",{class:"bk-q-ask",id:IDP+"q"+n+"-ask"},...words(head));box.append(ask);st.labelled.push([box,ask]);}
-    const h=tx(help,"");if(R.nonEmpty(h)) box.append(el("p",{class:"bk-q-help"},...words(h)));
+    const h=tx(help,"");if(R.nonEmpty(h)) tidyProse([el("p",{},...said(h,false,{embed}))]).forEach(x=>{if(x instanceof H.Node&&x.tag==="p") x.attrs.class="bk-q-help";box.append(x);});
     return ask;}
-  const readOnly=(b,why)=>st.readOnly.push({kind:b.type,what:"the "+b.type+" question “"+(plain(b.label)||b.id||"?")+"”",where:st.where,why});
+  const readOnly=(b,why)=>{if(!st.said.has(b)){st.said.add(b);readOnlyOnce(b,why);}},readOnlyOnce=(b,why)=>st.readOnly.push({kind:b.type,what:"the "+b.type+" question “"+(plain(b.label)||b.id||"?")+"”",where:st.where,why});
   const READ_ONLY={text:"a free-text prompt is shown as text: a box to type in would need somewhere to keep what was typed",
     lines:"a list of lines is shown as text: boxes to type in would need somewhere to keep what was typed",
     scale:"the renderer defines no response for a scale",matrix:"the renderer defines no response for a matrix",
     number:"the renderer defines no response for a number",date:"the renderer defines no response for a date",
+    listen:"playing media and ticking it as done would need a player and somewhere to keep the place: the media is shown as its name and address",
     open:"the reader's own words (open) would need somewhere to keep them"};
   /* a pick-one or pick-any question as a quiz: the right options (b.answer, positions from 1), its fieldset's extra classes */
   const quizOf=b=>{const listed=b.options||[],multi=b.type==="multi";
     const right=(Array.isArray(b.answer)?b.answer:b.answer?[b.answer]:[]).filter(k=>Number.isInteger(k)&&k>=1&&k<=listed.length);
     return {listed,multi,right,graded:right.length>0,gated:right.length>0&&multi};};
-  function question(b){st.counts.questions++;
+  function question(b,picked){st.counts.questions++;
     const kind=b.type,pick=kind==="choice"||kind==="multi",quiz=pick&&!b.open?quizOf(b):null;
     const box=el("fieldset",{class:"bk-q bk-q-"+kind+(quiz&&quiz.gated?" bk-gated":""),"data-bk-kind":kind,"data-bk-graded":quiz&&quiz.graded?true:null});
     const n=++st.qn;
     if(!qHead(box,n,b.label,b.help)) box.attrs["aria-label"]=plain(b.help)||String(b.id||kind);
-    if(quiz) quizOptions(box,n,b,quiz);
+    if(quiz) quizOptions(box,n,b,quiz,picked);
     else if(pick){readOnly(b,READ_ONLY.open);
-      const ul=el("ul",{class:"bk-options "+(kind==="multi"?"bk-pick-many":"bk-pick-one")},...(b.options||[]).map(x=>el("li",{},...words(x,true))));
+      const ul=el("ul",{class:"bk-options "+(kind==="multi"?"bk-pick-many":"bk-pick-one")},...(b.options||[]).map(x=>el("li",{},...said(x))));
       if(b.open) ul.append(el("li",{class:"bk-own"},T("question").addOwn));
       box.append(ul);}
-    else if(kind==="scale"){readOnly(b,READ_ONLY.scale);box.append(el("ul",{class:"bk-scale"},...(b.anchors||[]).map(a=>el("li",{},...words(a.text,true)))));}
+    else if(kind==="scale"){readOnly(b,READ_ONLY.scale);box.append(el("ul",{class:"bk-scale"},...(b.anchors||[]).map(a=>el("li",{},...said(a.text)))));}
     else if(kind==="matrix"){readOnly(b,READ_ONLY.matrix);const anchors=b.anchors||[];
-      box.append(el("div",{class:"bk-table"},el("table",{class:"bk-matrix"},
-        el("thead",{},el("tr",{},el("td",{}),...anchors.map(a=>el("th",{scope:"col"},...words(a.text,true))))),
-        el("tbody",{},...(b.items||[]).map(it=>el("tr",{},el("th",{scope:"row"},...words(it)),...anchors.map(()=>el("td",{"aria-hidden":"true"},"○"))))))));}
+      /* a grid where the items and the row of anchors fit side by side, else each item with the anchors under it as its options, by the
+         width of the column the table stands in. The width a grid needs: 14rem for an item, and for each anchor its longest word */
+      const need=14+anchors.reduce((w,a)=>w+Math.max(3.5,.62*Math.max(...plain(a.text).split(/\s+/).map(x=>x.length))+1),0);
+      const size=need<=26?"s":need<=36?"m":need<=46?"l":"x";
+      box.append(el("div",{class:"bk-mx bk-mx-"+size},el("div",{class:"bk-table"},el("table",{class:"bk-matrix"},
+        el("thead",{},el("tr",{},el("td",{}),...anchors.map(a=>el("th",{scope:"col"},...said(a.text))))),
+        el("tbody",{},...(b.items||[]).map(it=>el("tr",{},el("th",{scope:"row"},...said(it)),
+          ...anchors.map(a=>el("td",{"aria-hidden":"true"},"○",el("span",{class:"bk-mx-a",hidden:true}," ",...again(a.text)))))))))));}
     else if(READ_ONLY[kind]) readOnly(b,READ_ONLY[kind]);
+    if(b.media) box.append(el("div",{class:"bk-q-media"},...prose(b.media)));
     return box;}
   /* the options of a quiz, with their verdicts, replies and (pick-any with a right answer) Check, all in the markup and shown by the stylesheet */
-  function quizOptions(box,n,b,Qz){const Q=T("question"),{listed,multi,right,graded,gated}=Qz;
+  function quizOptions(box,n,b,Qz,picked){const Q=T("question"),{listed,multi,right,graded,gated}=Qz;
     /* Everything that only a press shows (a verdict, a reply, the verdict sentences, Check) is written with the hidden
        attribute, so a page read without its stylesheet (Reader View, a feed, a text browser, a snippet) shows the options
        alone, as 0.1.0 did, and never an answer. The stylesheet shows each by the state of the inputs. */
     const verdict=(cls,text)=>el("span",{class:"bk-verdict bk-v-"+cls,hidden:true},(cls==="wrong"?"✗ ":"✓ ")+text);
     const ul=el("ul",{class:"bk-options "+(multi?"bk-pick-many":"bk-pick-one")},...listed.map((o,i)=>{
       const k=i+1,isRight=right.includes(k),oid=IDP+"q"+n+"-o"+k;
-      const inp=el("input",{type:multi?"checkbox":"radio",name:multi?null:IDP+"q"+n,id:oid,autocomplete:"off"}),lab=el("label",{for:oid},...words(o,true));
+      const inp=el("input",{type:multi?"checkbox":"radio",name:multi?null:IDP+"q"+n,id:oid,autocomplete:"off",checked:i===picked?true:null}),lab=el("label",{for:oid},...said(o,true));
       st.forIds.push([lab,inp]);
       const kids=[inp,lab];
       if(graded) kids.push(...(isRight?[verdict("right",Q.right),verdict("answer",Q.theAnswer)]:[verdict("wrong",Q.notQuite)]));
       const reply=Array.isArray(b.replies)&&typeof b.replies[i]==="string"?b.replies[i]:"";
-      if(R.nonEmpty(reply)) kids.push(el("span",{class:"bk-reply",hidden:true},...reply.split("\n").map(l=>el("span",{class:"bk-reply-line"},...words(l)))));
+      if(R.nonEmpty(reply)) kids.push(el("span",{class:"bk-reply",hidden:true},...reply.split("\n").map(l=>el("span",{class:"bk-reply-line"},...said(l)))));
       return el("li",{class:"bk-opt"+(isRight?" bk-right":"")},...kids);}));
     box.append(ul);
     /* Check follows the options (so it is the last stop after them for the keyboard) and is shown only once something is ticked */
@@ -393,7 +447,7 @@ function drawPage(X,P,o){
         lab=el("label",{class:"bk-check-btn",for:cid,"aria-hidden":"true"},Q.check);
       st.forIds.push([lab,cb]);box.append(el("p",{class:"bk-acts",hidden:true},cb,lab));}
     if(graded){
-      const answer=right.map(k=>R.plainText(listed[k-1])).join(", ");
+      const answer=right.map(k=>R.plainText(listed[k-1],st.defs)).join(", ");
       box.append(el("p",{class:"bk-say",hidden:true},el("span",{class:"bk-say-ok",hidden:true},Q.liveRight),el("span",{class:"bk-say-no",hidden:true},Q.liveNot(answer))),
         el("p",{class:"bk-live bk-sr","aria-live":"polite"}));
       st.keyed=true;}}
@@ -407,18 +461,34 @@ function drawPage(X,P,o){
     if(!b.data){st.counts.queries++;
       /* each of these says which it is: its view (or a summary) and its place among the page's queries, so a list of them can be told apart */
       const v=b.view||{},which=(b.field?", the answers to “"+String(b.field)+"”":"")+(v.summary?", a summary":v.as?", as "+String(v.as):"");
-      return frag(mark("kept","the query"+(b.from?" over “"+String(b.from)+"”":"")+which+" (query "+st.counts.queries+" on the page)"),empty?el("p",{class:"bk-hint"},empty):null);}
+      return frag(mark("kept","the query"+(b.from?" over “"+String(b.from)+"”":"")+which+" (query "+st.counts.queries+" on the page)"),el("p",{class:"bk-hint"},empty||T("dv").empty));}
     /* a data block whose file could not be read is still a block that names a file (compile/data.js leaves its fence as written), so it
        is found in its own module by the parse; its quiet box names the file (the reason is in the report) */
     const nf=b.data.file,gone=nf?{...((P.dataFiles||[]).find(f=>!f.ok&&f.src===nf.name&&f.key===nf.path)||{why:""}),src:nf.name,id:b.from}:null;
-    if(gone){st.counts.queries++;const note=el("p",{class:"bk-hint"},W.dataMissing(gone.src));st.notRead.add(note);
+    if(gone){st.counts.queries++;const note=el("p",{class:"bk-hint"},W.dataMissing(gone.src)+(W.dataWhy[gone.code]?" "+W.dataWhy[gone.code]:""));
       return frag(mark("data","the data file “"+gone.src+"” (block “"+gone.id+"”)",gone.why),note);}
-    const cap=X.queryView(b,st.scope);
+    const asks=st.asks.filter(a=>a.b.each===b.from&&a.mod===(b.data.mod||""));
+    const cap=X.queryView(b,st.scope,asks.map(a=>a.b));
     st.counts.queries++;
     if(!cap) return el("p",{class:"bk-hint"},empty||T("dv").empty);
-    const node=V.draw(cap,{R,T:T("dv"),icon:name=>iconSvg(name),lead:leadNodes});
+    const node=V.draw(cap,{R,T:T("dv"),icon:name=>iconSvg(name),lead:leadNodes,ask:askRow,askLine});
     if(!node) return mark("block","the “"+String(cap.as)+"” view of the query over “"+String(b.from)+"”");
     return node;}
+  /* A question asked for each row, on the row `r`. It starts from what the row's field of its id holds: a value, or a list the reader
+     would add to, which is shown under the question; a choice's own option that says the same is picked. */
+  const heldBy=(q,r)=>Object.prototype.hasOwnProperty.call(r,q.id)?(Array.isArray(r[q.id])?r[q.id]:[r[q.id]]).map(R.cellText).filter(t=>t.trim()):[];
+  const optionOf=(q,v)=>(q.options||[]).findIndex(x=>plain(x).trim().toLowerCase()===v.trim().toLowerCase());
+  function askRow(q,r){const vals=heldBy(q,r),list=Array.isArray(r[q.id]);
+    const at=!list&&vals.length?optionOf(q,vals[0]):-1,node=question(q,at);
+    const rest=at>=0?[]:vals;
+    if(rest.length) node.append(list?el("ul",{class:"bk-q-held"},...rest.map(v=>el("li",{},v))):el("p",{class:"bk-q-held"},rest[0]));
+    R.qParts(q).forEach(p=>node.append(fold(p)));
+    return node;}
+  /* the same question on a row's line, as words: what the row holds, else the options it offers */
+  function askLine(q,r){const vals=heldBy(q,r);
+    if(vals.length) return [vals.join(", ")];
+    const opts=(q.options||(q.anchors||[]).map(a=>a.text)||[]).map(x=>el("span",{class:"bk-q-opt"},...words(x,true)));
+    return opts.flatMap((x,i)=>i?[" ",x]:[x]);}
   /* a row's `link` role leads its label there, as the same target does in prose: where it goes is the renderer's leadNodes,
      which asks the same link hooks; a heading or a module comes back named, and the element is made here */
   function leadNodes(set,r,roles,kids){
@@ -443,8 +513,11 @@ function drawPage(X,P,o){
     const Wd=R.widgetIn(design.widgets||[],b.widget,b.module);
     if(!Wd) return mark("widget","the widget block “"+(b.id||"?")+"” (widget “"+String(b.widget||"?")+"”)");
     const eng=String(Wd.engine||"");
-    if(!hasOwn(R.ENGINES,eng)||!hasOwn(ENGINE_WAY,eng)) return mark("engine","the widget “"+String(Wd.id||b.widget)+"” (engine “"+eng+"”)");
-    const C=R.wordsOf(Wd.copy),box=el("fieldset",{class:"bk-q bk-widget bk-w-"+eng,"data-bk-kind":"widget"});
+    const C=R.wordsOf(Wd.copy);
+    if(!hasOwn(R.ENGINES,eng)||!hasOwn(ENGINE_WAY,eng)){const t=tx(b.label,C.h);
+      return frag(mark("engine","the widget “"+String(Wd.id||b.widget)+"” (engine “"+eng+"”)"),
+        el("div",{class:"bk-q"},R.nonEmpty(t)?el("p",{class:"bk-q-ask"},...words(t)):null,el("p",{class:"bk-hint"},W.noEngine(eng))));}
+    const box=el("fieldset",{class:"bk-q bk-widget bk-w-"+eng,"data-bk-kind":"widget"});
     if(!qHead(box,++st.qn,tx(b.label,C.h),tx(b.help,C.p))) box.attrs["aria-label"]=String(b.id||Wd.id||"widget");
     [C.stance,C.invite].filter(R.nonEmpty).forEach(x=>box.append(el("p",{class:"bk-q-hint"},x)));
     ENGINE_DRAW[eng](box,Wd,R.engOpts(b));
@@ -474,6 +547,9 @@ function drawPage(X,P,o){
           if(r&&r.ok){st.counts.figures++;ownIds(r.html);box.append(el("div",{class:"bk-svgfig"},trusted(r.html,true)));}
           else box.append(mark("regionsFigure","the figure “"+String(f.id)+"” of the widget “"+String(Wd.id||"")+"”",r&&r.why));}
         box.append(list(f.regions||[]));});
+      /* `chips`: places offered beside the figure, those that no figure lists */
+      const more=figs.length?(Wd.chips||[]).filter((id,i,a)=>a.indexOf(id)===i&&(Wd.regions||[]).some(r=>r.id===id)&&!figs.some(f=>(f.regions||[]).includes(id))):[];
+      if(more.length) box.append(list(more));
       if(op.describe&&(Wd.regions||[]).some(r=>r.note)) box.append(el("dl",{class:"bk-notes-of"},...(Wd.regions||[]).filter(r=>r.note).map(r=>
         el("div",{class:"bk-cell bk-c-plain"},el("dt",{},tx(r.label,r.id)),el("dd",{},tx(r.note,""))))));}};
   if(JSON.stringify(Object.keys(ENGINE_DRAW).sort())!==JSON.stringify(Object.keys(ENGINE_WAY).sort()))
@@ -490,18 +566,28 @@ function drawPage(X,P,o){
     return nodes;}
   const heading=(lv,kids,cls)=>el("h"+Math.min(6,lv),cls?{class:cls}:{},...kids);
   /* a section of blocks drawn at `base`; `title`: the words a leading heading would repeat, drawn once */
-  function section(list,base,title){const nodes=blocks(list);
-    if(title) dropTitle(nodes,title);
+  function section(list,base,title,titleNode){const nodes=blocks(list);
+    if(title) dropTitle(nodes,title,titleNode);
     return level(nodes,base);}
   /* "draw the title once": the first heading that repeats the title above it is dropped, as the renderer drops it */
-  function dropTitle(nodes,title){let first=null;
+  /* the pictures and formulas among some nodes, each as it is written on the page */
+  const drawnIn=nodes=>{const out=[];H.walk(nodes,x=>{if(!(x instanceof H.Node)||typeof x.said!=="string") return true;out.push(H.html(x));return false;});return out;};
+  /* the pictures and formulas a title's Markdown draws: asked, not drawn, so nothing is counted, listed or left to be linked */
+  const drawnBy=(md,refs)=>{const c={...st.counts},ids=new Set(st.mathIds),lists=[st.images,st.marked,st.pend,st.refs,st.links],n=lists.map(l=>l.length);
+    const out=drawnIn(words(md,false,null,refs));
+    Object.assign(st.counts,c);st.mathIds=ids;lists.forEach((l,i)=>{l.length=n[i];});return out;};
+  function dropTitle(nodes,title,titleNode){let first=null;
     H.walk(nodes,x=>{if(first) return false;if(levelOf(x)){first=x;return false;}});
-    if(first&&R.sameWords(H.textOf(first).replace(/\s+/g," "),String(title).replace(/\s+/g," "))) H.removeFirst(nodes,x=>x===first);}
-  /* the first paragraph under a title, drawn larger in place (the lede); the page's first one is its description. The note where a
-     data file could not be read (st.notRead) is the page's words, not the author's, and is neither. */
+    if(!first||!R.sameWords(H.nameOf(first).replace(/\s+/g," "),String(title).replace(/\s+/g," "))) return;
+    /* a picture or a formula the title does not draw is no repeat of it */
+    const shown=drawnIn(titleNode||[]);
+    if(drawnIn(first).every(x=>shown.includes(x))) H.removeFirst(nodes,x=>x===first);}
+  /* the first paragraph under a title, drawn larger in place (the lede); the page's first one is its description */
+  /* a line the page says of itself, or of rows that are not there, is no paragraph of the booklet: neither its lede nor its description */
+  const isHint=p=>/\bbk-hint\b/.test(String(p.attrs.class||""));
   function lede(nodes){const f=nodes.find(n=>!(n instanceof H.Comment)&&!(typeof n==="string"&&!n.trim()));
     let p=f;if(p instanceof H.Node&&p.tag==="") p=p.kids.find(k=>!(typeof k==="string"&&!k.trim()));
-    if(p instanceof H.Node&&p.tag==="p"&&!st.notRead.has(p)){p.attrs.class=(p.attrs.class?p.attrs.class+" ":"")+"bk-lede";if(!st.lede) st.lede=p;}}
+    if(p instanceof H.Node&&p.tag==="p"&&!isHint(p)){p.attrs.class=(p.attrs.class?p.attrs.class+" ":"")+"bk-lede";if(!st.lede) st.lede=p;}}
 
   /* ---- an activity's headings, for links to them (findHeading says which activity; this finds the node) ---- */
   const norm=s=>R.linkNorm(s);
@@ -509,13 +595,16 @@ function drawPage(X,P,o){
     (tabs||[]).forEach(([t,n])=>{if(!r.tabs.has(norm(t))) r.tabs.set(norm(t),n);});
     H.walk(nodes,x=>{if(!(x instanceof H.Node)) return;
       const cls=String(x.attrs.class||"");
-      if(levelOf(x)||/\bbk-(q-ask|ctitle|gtitle|ftitle)\b/.test(cls)){const t=norm(H.textOf(x));if(t&&!r.text.has(t)) r.text.set(t,x);}});
+      if(levelOf(x)||/\bbk-(q-ask|ctitle|gtitle|ftitle)\b/.test(cls)){const t=norm(H.nameOf(x));if(t&&!r.text.has(t)) r.text.set(t,x);}});
     st.heads.set(addr,r);}
 
   /* ---- an activity, drawn whole ---- */
   function activity(a,base,ownHead,titleNode,titleText,first){
     st.act=a.id;st.where="activity “"+(plain(a.title)||a.id)+"”";st.counts.activities++;
     const out=[],tabsDrawn=[];let cb=base;
+    /* the activity's questions asked for each row of a data block, each with how many of its views draw rows to ask it of */
+    {const all=R.blocksAll(a.pages.flatMap(p=>R.blocksIn(p))),views=all.filter(b=>b.type==="query"&&b.data&&["table","list","cards"].includes((b.view||{}).as||"table"));
+      st.asks=all.filter(b=>R.isQuestion(b)&&b.eachRow!==undefined).map(b=>({b,mod:b.eachRow,views:views.filter(v=>v.from===b.each&&(v.data.mod||"")===b.eachRow).length}));}
     let head=titleNode;
     if(ownHead){head=heading(base,words(tx(a.title,a.id)));out.push(head);cb=base+1;}
     const ts=R.tabsIn(a),flow=[];
@@ -546,10 +635,12 @@ function drawPage(X,P,o){
       if(op.length) flow.push({nodes:blocks(op),pages:[],base:cb});
       ts.forEach(t=>{const h=heading(cb,words(tx(t.title,t.id),true));tabsDrawn.push([plain(t.title)||t.id,h]);
         flow.push({head:h,...tabBody(t.id,cb+1),base:cb+1});});}
-    else{const op=blocks(R.tabOpening(a)),b=tabBody(ts?ts[0].id:null,cb);flow.push({nodes:[...op,...b.nodes],pages:b.pages,base:cb});}
+    else{const op=blocks(R.tabOpening(a)),b=tabBody(ts?ts[0].id:null,cb);flow.push({nodes:[...op,...b.nodes],pages:b.pages,base:cb});
+      /* a lone tab draws no title, so a link to its name goes to the activity (SPEC.md section 3) */
+      if(ts&&head) tabsDrawn.push([plain(ts[0].title)||ts[0].id,head]);}
     /* the title is drawn once: the first heading of the activity's own text that repeats it goes */
     const all=flow.flatMap(f=>f.nodes);
-    dropTitle(all,titleText);
+    dropTitle(all,titleText,head);
     flow.forEach(f=>{f.nodes=f.nodes.filter(n=>all.includes(n));level(f.nodes,f.base);});
     if(first) lede(flow[0]?flow[0].nodes:[]);
     flow.forEach(f=>{if(f.head) out.push(el("section",{class:"bk-tab"},f.head,...f.nodes,...f.pages));else out.push(...f.nodes,...f.pages);});
@@ -559,18 +650,20 @@ function drawPage(X,P,o){
   /* ---- a module ---- */
   function module(m,base){
     const acts=m.activities.filter(R.isShown),multi=R.isMulti(m);
-    st.scope=R.scopeOfModule(m);st.reg=R.registries(m);st.regKey=st.scope;
+    st.scope=R.scopeOfModule(m);st.defs=design.refsIn(st.scope);st.reg=R.registries(m);st.regKey=st.scope;
     const opening=Array.isArray(m.opening)?m.opening:[];
     if(!acts.length&&!opening.length&&!(multi&&R.tabsIn(m))) return [];
     st.counts.modules++;
-    const titleText=plain(m.title)||(multi?m.id:plain((acts[0]||{}).title)||m.id);
-    const own=!R.sameWords(titleText,pageTitle),out=[];
+    const mt=tx(m.title,""),mrefs=modTitleRefs(R,design,m),titleText=R.plainText(mt,mrefs)||(multi?m.id:plain((acts[0]||{}).title)||m.id);
+    const shown=()=>drawnBy(pageMd,pageRefs);
+    /* a module's title is drawn unless the page's title says and draws the same */
+    const own=!R.sameWords(titleText,pageTitle)||drawnBy(mt,mrefs).some(x=>!shown().includes(x)),out=[];
     let head=st.top,cb=base;
-    if(own){head=heading(base,words(R.nonEmpty(tx(m.title,""))?tx(m.title,""):titleText));out.push(head);cb=base+1;}
+    if(own){head=heading(base,words(R.nonEmpty(mt)?mt:titleText,false,null,mrefs));out.push(head);cb=base+1;}
     st.modHead.set(m.id,head);
     let first=!st.lede;
     if(opening.length){st.where="the opening of the module “"+titleText+"”";
-      const nodes=section(opening,cb,titleText);if(first) lede(nodes);first=false;out.push(...nodes);}
+      const nodes=section(opening,cb,titleText,head);if(first) lede(nodes);first=false;out.push(...nodes);}
     if(!multi){if(acts[0]) out.push(...activity(acts[0],cb,false,head,titleText,first));}
     else{
       const mts=R.tabsIn(m);
@@ -582,20 +675,30 @@ function drawPage(X,P,o){
           out.push(el("section",{class:"bk-tab"},h,...nodes,...drawActs(acts.filter(a=>R.moduleTabOf(m,a)===t.id),cb+1)));});
         st.mtabs.set(m.id,tabs);}
       else out.push(...drawActs(acts,cb));}
-    /* the module's notice is drawn at the page's foot */
-    if(m.notice&&typeof m.notice==="object") st.notices.push({m,titleText});
+    /* the module's notice: at the end of its own part of a contents page, else at the page's foot */
+    if(U.kind==="contents"&&own){const n=noticeOf({m,titleText},false);if(n) out.push(n);}
+    else if(m.notice&&typeof m.notice==="object") st.notices.push({m,titleText});
     return own?[el("section",{class:"bk-module"},...out)]:out;}
+
+  /* a module's notice (SPEC.md section 3): a quiet fold, closed, of its licence, copyright, source and version, as text (a source is a
+     link only when it is a web address); null when it says nothing */
+  function noticeOf({m,titleText},named){const N=T("notice"),rows=[];
+    if(!m.notice||typeof m.notice!=="object") return null;
+    R.NOTICE_KEYS.forEach(k=>{const v=typeof m.notice[k]==="string"?m.notice[k].trim():"";if(!v) return;
+      const val=k==="source"&&/^https?:\/\//i.test(v)?el("a",{href:v,rel:"noopener noreferrer"},v):v;
+      rows.push(el("div",{},el("dt",{},N[k]),el("dd",{},val)));});
+    return rows.length?el("details",{class:"bk-about"},el("summary",{class:"bk-about-h"},N.about+(named?": "+titleText:"")),el("dl",{},...rows)):null;}
 
   /* ---- one activity of a module of several, alone on its page ---- */
   function lone(m,a){
-    st.scope=R.scopeOfModule(m);st.reg=R.registries(m);st.regKey=st.scope;
-    if(m.notice&&typeof m.notice==="object") st.notices.push({m,titleText:plain(m.title)||m.id});
+    st.scope=R.scopeOfModule(m);st.defs=design.refsIn(st.scope);st.reg=R.registries(m);st.regKey=st.scope;
+    if(m.notice&&typeof m.notice==="object") st.notices.push({m,titleText:R.plainText(tx(m.title,""),modTitleRefs(R,design,m))||m.id});
     return activity(a,2,false,st.top,pageTitle,true);}
 
   /* ---- the way on from an activity's page: back to the contents, and to the page before and the page after ---- */
   function pager(){
     const acts=plan.pages.filter(p=>p.kind==="activity"),i=acts.findIndex(p=>p.key===KEY),Pg=T("pages");
-    const link=(pg,cls,rel,word,pre,post)=>el("a",{class:cls,rel,href:plan.href(KEY,pg.key),"aria-label":word+": "+pg.title},pre,...again(pg.md),post);
+    const link=(pg,cls,rel,word,pre,post)=>el("a",{class:cls,rel,href:plan.href(KEY,pg.key),"aria-label":word+": "+pg.title},pre,...again(pg.md,pg.refs),post);
     const prev=acts[i-1],next=acts[i+1];
     return el("nav",{class:"bk-pager","aria-label":W.contents},
       prev?link(prev,"bk-prev","prev",Pg.back,"← ",""):el("span",{}),
@@ -613,17 +716,18 @@ function drawPage(X,P,o){
     return {title:t,pic:String(n)};}
   /* the line under a card: the activity's own (`status:` lines), else what it holds; "how far the reader has got" is a
      saved answer, which a compiled page does not have */
-  function cardStatus(a){if(a.statusOff) return null;
-    const own=tx(a.status,"");if(R.nonEmpty(own)) return words(own,true);
+  function cardStatus(a,refs){if(a.statusOff) return null;
+    const own=tx(a.status,"");if(R.nonEmpty(own)) return words(own,false,null,refs);
     const n=R.blocksAll(a.pages.flatMap(p=>R.blocksIn(p))).filter(R.isQuestion).length;
     return n?T("cards").questionsN(n):null;}
   function cardItems(list){
     return el("ol",{class:"bk-cards"},...list.map((e,i)=>{const a=e.a,src=e.src||a;
+      const refs=design.refsIn(R.scopeOfModule((plan.byKey.get(a.id)||{}).m||{activities:[a]}));
       const c=cardPic(tx(src.title,tx(a.title,R.shortId(a.id))),i+1,src.icon||a.icon);
-      const blurb=tx(src.blurb,tx(a.blurb,tx(a.lede,""))),bl=R.nonEmpty(blurb)?again(blurb):[],status=cardStatus(a);
+      const blurb=tx(src.blurb,tx(a.blurb,tx(a.lede,""))),bl=R.nonEmpty(blurb)?again(blurb,refs):[],status=cardStatus(a,refs);
       return el("li",{class:"bk-card"},el("span",{class:"bk-card-pic","aria-hidden":"true"},c.pic),
-        el("div",{class:"bk-card-body"},el("a",{class:"bk-card-title",href:plan.href(KEY,a.id)},...again(c.title)),
-          bl.length&&M.textOf(bl).trim()?el("p",{class:"bk-card-blurb"},...bl):null,
+        el("div",{class:"bk-card-body"},el("a",{class:"bk-card-title",href:plan.href(KEY,a.id)},...again(c.title,src!==a&&R.nonEmpty(tx(src.title,""))?modTitleRefs(R,design,src):refs)),
+          bl.length&&H.nameOf(bl).trim()?el("p",{class:"bk-card-blurb"},...bl):null,
           status?el("p",{class:"bk-card-status"},status):null));}));}
 
   /* ---- the page ---- */
@@ -631,14 +735,16 @@ function drawPage(X,P,o){
   const article=el("article",{class:"booklet",lang:P.lang||null});
   st.top=article;
   const kids=[];
-  if(deep) kids.push(el("p",{class:"bk-crumb"},el("a",{href:plan.href(KEY,HOME)},...again(plan.pages[0].md))));
-  if(o.form==="standalone"){const h1=el("h1",{},...words(deep?U.md:tx(design.title,"")||pageTitle));kids.push(h1);st.top=h1;}
+  if(deep) kids.push(el("p",{class:"bk-crumb"},el("a",{href:plan.href(KEY,HOME)},...again(plan.pages[0].md,plan.pages[0].refs))));
+  if(o.form==="standalone"){const h1=el("h1",{},...words(pageMd,false,null,pageRefs));kids.push(h1);st.top=h1;}
   /* the booklet's own look: its theme block, worked out by the renderer, as attributes of the article (and of a standalone
      page's body); what was left out for its contrast goes in the report. Every page of a booklet carries it, a deep one too */
   const look=Th.theme(design.theme,design.theme&&typeof design.theme==="object"&&Object.keys(design.theme).length?X.themeOf(design.theme):null);
   if(look.attrs) Object.assign(article.attrs,look.attrs);
-  if(!deep&&Array.isArray(design.opening)&&design.opening.length){st.where="the booklet's opening";st.scope="";st.reg=null;
-    const nodes=section(design.opening,2,pageTitle);lede(nodes);kids.push(...nodes);}
+  if(!deep&&Array.isArray(design.opening)&&design.opening.length){st.where="the booklet's opening";st.scope=null;st.defs=design.refsIn(null);st.reg=R.registries(null);st.regKey="";
+    const nodes=section(design.opening,2,pageTitle,st.top);lede(nodes);kids.push(...nodes);
+    /* the opening's notes are numbered and listed on their own (SPEC.md section 3, "Footnotes in the opening") */
+    st.openNotes=st.notes;st.notes=[];st.noteBy=new Map();}
   if(deep) kids.push(...(U.multi?lone(U.m,U.a):module(U.m,2)));
   else{
     /* on the contents page a run of modules of one activity (and bare activities) is one list of cards */
@@ -650,21 +756,17 @@ function drawPage(X,P,o){
   article.append(...kids);
 
   /* the notes, at the foot, in the order their first marks are read */
-  if(st.notes.length){st.counts.notes=st.notes.length;const Rt=T("reading");
-    const ol=el("ol",{class:"bk-notes-list"},...st.notes.map(n=>{n.li=el("li",{id:"bk-note-"+n.n},...noteBody(n));
+  st.counts.notes=st.openNotes.length+st.notes.length;
+  for(const list of [st.openNotes,st.notes]) if(list.length){const Rt=T("reading");
+    const ol=el("ol",{class:"bk-notes-list"},...list.map(n=>{n.li=el("li",{id:"bk-note-"+n.n},...noteBody(n));
       const back=el("a",{class:"bk-back","aria-label":W.back},"↩");st.refs.push({a:back,to:()=>n.first});n.li.append(" ",back);return n.li;}));
-    const h=el("h2",{id:"bk-notes-h",class:"bk-notes-h"},Rt.notes),sec=el("section",{class:"bk-notes"},h,ol);st.labelled.push([sec,h]);
+    const h=el("h2",{id:"bk-notes-h",class:"bk-notes-h"},Rt.notes+(list===st.openNotes&&st.notes.length?": "+bookTitle:"")),sec=el("section",{class:"bk-notes"},h,ol);st.labelled.push([sec,h]);
     article.append(sec);}
-  /* each module's notice: its licence, copyright, source and version, as text (a source is a link only when it is a web address) */
-  if(st.notices.length){const N=T("notice");
-    article.append(el("div",{class:"bk-foot"},...st.notices.map(({m,titleText})=>{const rows=[];
-      R.NOTICE_KEYS.forEach(k=>{const v=typeof m.notice[k]==="string"?m.notice[k].trim():"";if(!v) return;
-        const val=k==="source"&&/^https?:\/\//i.test(v)?el("a",{href:v,rel:"noopener noreferrer"},v):v;
-        rows.push(el("div",{},el("dt",{},N[k]),el("dd",{},val)));});
-      return rows.length?el("section",{class:"bk-about"},el("p",{class:"bk-about-h"},N.about+(st.notices.length>1?": "+titleText:"")),el("dl",{},...rows)):null;})));}
+  if(st.notices.length) article.append(el("div",{class:"bk-foot"},...st.notices.map(x=>noticeOf(x,st.notices.length>1))));
 
   /* ids: every heading gets one from the renderer's slug, made unique on the page; then every in-page link is pointed */
   const used=new Set(st.mathIds);
+  const slugOf=n=>R.slugify(H.textOf(n))||R.slugify(H.nameOf(n));
   const uniq=base=>{let b=String(base||"").slice(0,60)||"bk-section",id=b,i=2;while(used.has(id)) id=b+"-"+(i++);used.add(id);return id;};
   /* a named page's anchor is its page id (format 0.17: the id after settlement, a written one kept as written), claimed before any
      heading's slug so that no heading's words can take it. Page ids are unique within a tab only: a page whose id an earlier page
@@ -672,9 +774,9 @@ function drawPage(X,P,o){
   const settled=new Set();
   for(const p of st.pageHeads){const want=used.has(p.id)&&p.tab?p.tab+"-"+p.id:p.id;p.h.attrs.id=uniq(want);settled.add(p.h);}
   H.walk(article,x=>{if(!(x instanceof H.Node)||settled.has(x)) return;
-    if(levelOf(x)&&!("id" in x.attrs)) x.attrs.id=R.slugify(H.textOf(x));
+    if(levelOf(x)&&!x.attrs.id) x.attrs.id=slugOf(x);
     if("id" in x.attrs) x.attrs.id=uniq(x.attrs.id);});
-  const idOf=n=>{if(!n) return null;if(!n.attrs.id) n.attrs.id=uniq(n===article?"bk-top":R.slugify(H.textOf(n)));return n.attrs.id;};
+  const idOf=n=>{if(!n) return null;if(!n.attrs.id) n.attrs.id=uniq(n===article?"bk-top":slugOf(n));return n.attrs.id;};
   /* a region named by its heading keeps pointing at it when the heading's id was made unique */
   for(const [sec,h] of st.labelled) sec.attrs["aria-labelledby"]=h.attrs.id;
   /* a label keeps pointing at its input when the input's id was made unique */
@@ -698,13 +800,13 @@ function drawPage(X,P,o){
   H.walk(article,x=>{if(!(x instanceof H.Node)) return;
     if(x.tag==="details"||x.tag==="aside"||x.tag==="nav"||/\bbk-(notes|foot|q|group)\b/.test(String(x.attrs.class||""))) return false;
     if(/\bbk-page-more\b/.test(String(x.attrs.class||""))) return;
-    const L=levelOf(x);if(L>1){if(L<topLevel){topLevel=L;tops.length=0;}if(L===topLevel) tops.push(x);}});
+    const L=levelOf(x);if(L>1&&H.nameOf(x).trim()){if(L<topLevel){topLevel=L;tops.length=0;}if(L===topLevel) tops.push(x);}});
   let toc=null;
   if(tops.length>=2){
     /* a plain list: a heading that carries its own number keeps it, and the list adds none */
     const tocId=uniq("bk-toc-h");
     toc=el("nav",{class:"bk-toc","aria-labelledby":tocId},el("p",{class:"bk-toc-h",id:tocId},W.toc),
-      el("ul",{},...tops.map(h=>el("li",{},el("a",{href:"#"+h.attrs.id},H.textOf(h).trim())))));
+      el("ul",{},...tops.map(h=>el("li",{},el("a",{href:"#"+h.attrs.id},H.nameOf(h).trim())))));
     /* after the lede when the page opens with one, else after the title */
     let placed=false;
     if(st.lede) H.walk(article,x=>{if(placed||!(x instanceof H.Node)) return;
@@ -725,7 +827,7 @@ function drawPage(X,P,o){
      and a site's front matter as written, its spaces and line breaks made single spaces and not cut. An activity's page keeps its own
      first paragraph, since the file's sentence says what the booklet is. A file without one has the first paragraph, as before. */
   const written=!deep&&typeof design.description==="string"?design.description.replace(/\s+/g," ").trim():"";
-  return {article,bookTitle,title:deep?pageTitle:plain(design.title)||pageTitle,description:written||describe(st.lede?descText(st.lede):firstPara(article)),
+  return {article,bookTitle,title:deep?pageTitle:R.plainText(tx(design.title,""),titleRefs(R,design))||pageTitle,description:written||describe(st.lede?descText(st.lede):firstPara(article)),
     lang:P.lang||"",counts:st.counts,marked:st.marked,images:st.images,links:st.links,toc:!!toc,needsScript:st.needsScript||needsScript(article),keyed:!!st.keyed,readOnly:st.readOnly,theme:look.report,bodyAttrs:look.attrs};}
 
 /* needsScript(article): THE RULE for whether a compiled page links booklet.js. One small function, so it can be read, tested and
@@ -773,7 +875,7 @@ function firstPara(article){let t="";H.walk(article,x=>{if(t) return false;
   if(x instanceof H.Node&&x.tag==="p"&&!x.attrs.class) {t=descText(x);return false;}});return t;}
 /* a paragraph's words for the description: no image box (its note and address), no citation number, no share link */
 const descText=x=>Array.isArray(x)?x.map(descText).join(""):typeof x==="string"?x
-  :x instanceof H.Node?(/\bbk-(imgbox|mark|anchor)\b/.test(String(x.attrs.class||""))?"":descText(x.kids)):"";
+  :x instanceof H.Node?(/\bbk-(imgbox|mark|anchor|away-n)\b/.test(String(x.attrs.class||""))?"":descText(x.kids)):"";
 /* the description: the first paragraph as plain text, cut at a sentence's end near 160 characters */
 function describe(text){const t=String(text||"").replace(/\s+/g," ").trim();
   if(t.length<=160) return t;

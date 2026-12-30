@@ -9,12 +9,15 @@ its `CONTRIBUTING.md` covers adding one.
 
 The TypeScript that reads, models and edits a booklet for the Obsidian plugin
 lives here too, in `engine/`: the plugin installs it from this repo at one
-commit. It imports nothing from outside its own folder.
+commit. It imports nothing from outside its own folder. What turns a reading into a
+page is in `web/`, which the compiler draws with; `booklet.html` holds its own copy
+of that code, so a change to one is made in the other.
 
 ## How a change goes in
 
 1. Branch off `main` (`feat/…`, `fix/…`).
-2. Run `npm ci` (once; only the checks of `engine/` need it), then `test/run.sh`
+2. Run `npm ci` (once) and `npm run build` (the checks of `engine/`, `web/` and
+   the compiler need them), then `test/run.sh`
    and `python3 lint-booklet.py`, and try `booklet.html` in a browser (a `file://`
    open is enough).
 3. Open a pull request. CI's `check` must pass. Squash-merge.

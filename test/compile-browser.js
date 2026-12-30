@@ -24,7 +24,7 @@ const inputs=[...fs.readdirSync(path.join(ROOT,'examples')).filter(f=>f.endsWith
   ...['compile-article','compile-kinds','compile-quiz','figures','charts','data-views','compile-records','compile-pages','compile-pair','compile-pair.es','compile-views','compile-theme'].map(n=>({file:path.join(FIX,n+'.booklet.md')})),
   ...['compile-bodymap','compile-pictures','compile-diagrams'].map(n=>({file:path.join(ROOT,'test','compile-assets',n+'.booklet.md')}))];
 fs.rmSync(OUT,{recursive:true,force:true});
-const run=C.compile(inputs,{form:'both',renderer:HTML});
+const run=C.compile(inputs,{form:'both'});
 C.write(run,OUT,{force:true});
 ok(run.results.every(r=>r.rep.ok),'every page compiles with '+path.basename(HTML)+' ('+run.results.length+' booklets, both forms)');
 /* a bare host for each site page: the one stylesheet line, and the fragment under the front matter, in its own <main>. A booklet
@@ -55,7 +55,7 @@ async function svgProof(b){
   for(const [f,[svg]] of Object.entries(svgs)) fs.writeFileSync(path.join(book,f),svg);
   fs.writeFileSync(path.join(book,'circles.booklet.md'),'---\nbooklet: "'+run.format+'"\nid: test/circles\ntitle: Circles\nlang: en\n---\n\n# Circles\n\nA made-up page of three circles.\n\n'
     +Object.keys(svgs).map(f=>'![A circle, '+f+']('+f+')').join('\n\n')+'\n');
-  const C2=C.compile([{file:path.join(book,'circles.booklet.md')}],{form:'standalone',renderer:HTML});C.write(C2,out,{force:true});
+  const C2=C.compile([{file:path.join(book,'circles.booklet.md')}],{form:'standalone'});C.write(C2,out,{force:true});
   ok(C2.results[0].rep.ok,'svg proof: the page of circles compiles');
   const roots={'/src/':book,'/out/':path.join(out,'circles')+'/','/booklet/':path.join(out,'booklet')+'/'};
   const ctx=await b.newContext({javaScriptEnabled:true});

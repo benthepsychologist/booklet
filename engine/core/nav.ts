@@ -6,9 +6,9 @@
  * Plain TypeScript: nothing here imports Obsidian, and nothing here ever writes the note.
  */
 import { COMMENT, bodyEnd, calloutWords, fencedLines, idFromName, isBlank, tabIdOf, uniqueIds, visibleLines } from "./lines";
-import { calloutHead, isThematicBreak, kvLine, parseNote, startsCallout, unquote1, type Parsed } from "./parse";
+import { calloutHead, isPageBreak, isThematicBreak, kvLine, parseNote, startsCallout, unquote1, type Parsed } from "./parse";
 import { treeOf, questionsIn } from "./blocks";
-import { COMMON_KINDS, HEADING_WORDS, openingMarkdown, type Activity, type Booklet, type PageHeading, type Question, type Segment } from "./reader";
+import { COMMON_KINDS, HEADING_WORDS, openingMarkdown, type Activity, type Booklet, type PageHeading, type Question, type Segment, type ProsePart } from "./reader";
 import { answeredOf, shapeIssue } from "./shape";
 import { ENGINES, engineOf } from "./widgets";
 
@@ -96,6 +96,8 @@ export function placeFrom(state: unknown): Place | null {
 export interface ActTab {
 	id: string;
 	title: string;
+	/** Its line writes neither a name nor an id: `title` is a word that stands in for the name. */
+	unnamed?: true;
 	pages: Segment[][];
 	tree: TreePage[];
 	top: TreePage[];
@@ -127,6 +129,8 @@ export interface TreePage {
 	parent: TreePage | null;
 	children: TreePage[];
 	parts: Segment[][];
+	/** A page break comes before anything a named page holds, so its first part is empty; `parts` holds the parts after it. */
+	breaksFirst?: true;
 	/** Where its first part is in the tab's `pages`. */
 	at: number;
 	/** The line of its page line (1-based); 0 for a page no page line made. */
@@ -164,6 +168,8 @@ export interface NavAct {
 export interface ModTab {
 	id: string;
 	title: string;
+	/** Its line writes neither a name nor an id: `title` is a word that stands in for the name. */
+	unnamed?: true;
 	/** The prose and reading callouts under the tab line, up to the next one. */
 	md: string;
 }
@@ -184,6 +190,10 @@ export interface NavMod {
 	tabs: ModTab[];
 	/** The notice: `[key, value]` in the order written (licence, copyright, source, version). */
 	notice: [string, string][];
+	/** A notice callout that says nothing: the module has its notice all the same. */
+	emptyNotice?: true;
+	/** The notice is the front matter's, which stands in for the callout of the file's one module. */
+	fromFront?: true;
 	/** The offered activities (not `hidden`), file order: the order Next follows. */
 	acts: NavAct[];
 	line: number;
@@ -289,11 +299,28 @@ function splitAtBreaks(markdown: string): string[][] {
 			here.push(l);
 			return;
 		}
-		const above = lines[i - 1];
-		const textAbove = i > 0 && !isBlank(above) && !(above ?? "").startsWith(">");
-		if (isThematicBreak(l, textAbove)) out.push([]);
+		if (isPageBreak(lines, i)) out.push([]);
 		else here.push(l);
 	});
+	return out;
+}
+
+/** The blocks of some words, page by page: a run of words is cut where its Markdown is (splitAtBreaks), a callout stays whole. */
+function partsByPage(parts: readonly ProsePart[]): ProsePart[][] {
+	const out: ProsePart[][] = [[]];
+	for (const p of parts) {
+		if (p.type !== "text") {
+			out[out.length - 1]!.push(p);
+			continue;
+		}
+		let at = 0;
+		splitAtBreaks(p.markdown).forEach((ls, n) => {
+			if (n) out.push([]);
+			const markdown = ls.join("\n").replace(/^\n+|\n+$/g, "");
+			if (markdown.trim()) out[out.length - 1]!.push({ type: "text", markdown, line: p.line + at });
+			at += ls.length + 1;
+		});
+	}
 	return out;
 }
 
@@ -302,6 +329,12 @@ function splitAtBreaks(markdown: string): string[][] {
  * the page it stands in. A page with nothing on it is no page, unless it is the only one.
  */
 export function pagesOf(segs: readonly Segment[]): Segment[][] {
+	const kept = screensOf(segs).filter((p) => p.length);
+	return kept.length ? kept : [[]];
+}
+
+/** The same, with the parts that hold nothing. */
+function screensOf(segs: readonly Segment[]): Segment[][] {
 	const pages: Segment[][] = [[]];
 	/** How deep in callouts: a page break inside a callout is a rule drawn in it, not a break (SPEC section 6, "A group holds blocks"). */
 	let depth = 0;
@@ -314,15 +347,17 @@ export function pagesOf(segs: readonly Segment[]): Segment[][] {
 			continue;
 		}
 		let at = 0;
+		const parts = s.parts ? partsByPage(s.parts) : null;
 		splitAtBreaks(s.markdown).forEach((ls, n) => {
 			if (n) pages.push([]);
 			const md = ls.join("\n").replace(/^\n+|\n+$/g, "");
-			if (md.trim()) page().push({ type: "prose", markdown: md, line: s.line + at });
+			const held = parts?.[n] ?? [];
+			const whole = held.length === 1 && held[0]!.type === "text";
+			if (md.trim()) page().push({ type: "prose", markdown: md, line: s.line + at, ...(parts && !whole ? { parts: held } : {}) });
 			at += ls.length + 1;
 		});
 	}
-	const kept = pages.filter((p) => p.length);
-	return kept.length ? kept : [[]];
+	return pages;
 }
 
 /** The folded callouts that hold booklet lines and no question, read as the folded callouts of prose are (not a hint or a solution). */
@@ -401,15 +436,19 @@ function pageTreeOf(segs: readonly Segment[], first: { title: string }, problems
 	const list: TreePage[] = [];
 	if (holdsWords(before)) list.push(mk({ id: "", named: false, written: first.title, parts: pagesOf(before), line: 0 }));
 	const written = heads.map((h, n) => h.seg.id ?? pageIdOf(h.seg.title, n + 1));
-	// a page's id must name one page, since a saved place and a `parent:` name it (SPEC section 3): the first page to write an id keeps it, and
-	// every other page, in the file's order, takes the next free number (`g`, `g`, `g-2` are `g`, `g-3`, `g-2`: the third keeps the id it wrote)
-	const firstAt = new Map<string, number>();
-	written.forEach((w, n) => {
-		if (!firstAt.has(w)) firstAt.set(w, n);
+	// a page's id must name one page, since a saved place and a `parent:` name it (SPEC section 3): the first page to write an id keeps it, before
+	// one whose title makes the same id, and every other page, in the file's order, takes the next free number (`g`, `g`, `g-2` are `g`, `g-3`,
+	// `g-2`: the third keeps the id it wrote)
+	const keeper = new Map<string, number>();
+	heads.forEach((h, n) => {
+		if (h.seg.id !== null && !keeper.has(h.seg.id)) keeper.set(h.seg.id, n);
 	});
-	const taken = new Set<string>(firstAt.keys());
+	written.forEach((w, n) => {
+		if (!keeper.has(w)) keeper.set(w, n);
+	});
+	const taken = new Set<string>(keeper.keys());
 	const ids = written.map((w, n) => {
-		if (firstAt.get(w) === n) return w;
+		if (keeper.get(w) === n) return w;
 		// the number after the one the id ends in (`g-2` twice: `g-3`), else the second (`g` twice: `g-2`)
 		const m = /^(.*)-(\d+)$/.exec(w);
 		const base = m ? (m[1] as string) : w;
@@ -420,20 +459,18 @@ function pageTreeOf(segs: readonly Segment[], first: { title: string }, problems
 	});
 	heads.forEach((h, n) => {
 		const id = ids[n] as string;
-		if (id !== written[n]) problems.push(`Line ${h.seg.line}: the page id "${written[n]}" is used twice in this tab, so this page is "${id}" (a parent: of "${written[n]}" is the first page).`);
-		list.push(mk({ id, named: true, written: h.seg.title, parts: pagesOf(h.segs), line: h.seg.line, icon: h.seg.icon, parentId: h.seg.parent }));
+		const w = written[n] as string;
+		const kept = keeper.get(w) as number;
+		if (kept !== n) problems.push(`Line ${h.seg.line}: the page id "${w}" is used twice in this tab, so this page is "${id}" (a parent: of "${w}" is ${kept < n ? "the first page" : `the page on line ${(heads[kept] as (typeof heads)[number]).seg.line}, which writes it`}).`);
+		const screens = screensOf(h.segs);
+		const breaksFirst = !screens[0]!.length && screens.some((s) => s.length);
+		list.push(mk({ id, named: true, ...(breaksFirst ? { breaksFirst: true as const } : {}), written: h.seg.title, parts: pagesOf(h.segs), line: h.seg.line, icon: h.seg.icon, parentId: h.seg.parent }));
 	});
 	const named = list.filter((p) => p.named);
-	// `parent:` names the first page that wrote that id; failing that, the id a page ended up with
-	const firstWriter = new Map<string, TreePage>();
-	const byId = new Map<string, TreePage>();
-	named.forEach((p, n) => {
-		const w = written[n] as string;
-		if (!firstWriter.has(w)) firstWriter.set(w, p);
-		byId.set(p.id, p);
-	});
+	// `parent:` names the page that keeps the id
+	const byId = new Map(named.map((p) => [p.id, p]));
 	const up = (x: TreePage): TreePage | null => {
-		const p = x.parentId ? (firstWriter.get(x.parentId) ?? byId.get(x.parentId)) : undefined;
+		const p = x.parentId ? byId.get(x.parentId) : undefined;
 		return p && p !== x ? p : null;
 	};
 	// a page is on a cycle when its parent chain comes back to it; found once for every page (a page whose chain only leads into a
@@ -455,7 +492,7 @@ function pageTreeOf(segs: readonly Segment[], first: { title: string }, problems
 	for (const x of named) {
 		const p = onCycle.has(x) ? null : up(x);
 		if (x.parentId && !p) {
-			const why = x.parentId === x.id ? "is its own parent" : firstWriter.has(x.parentId) || byId.has(x.parentId) ? `is its own ancestor (through "${x.parentId}")` : `names the parent "${x.parentId}", which is no page of this tab (a parent is a page of the same tab)`;
+			const why = x.parentId === x.id ? "is its own parent" : byId.has(x.parentId) ? `is its own ancestor (through "${x.parentId}")` : `names the parent "${x.parentId}", which is no page of this tab (a parent is a page of the same tab)`;
 			problems.push(`Line ${x.line}: the page "${x.id}" ${why}, so it stands at the top of the tab.`);
 		}
 		x.parent = p;
@@ -485,7 +522,7 @@ function tabOf(id: string, title: string, segs: readonly Segment[], first: { tit
 
 interface ModuleParts {
 	opening: string;
-	tabs: { id: string; title: string; md: string }[];
+	tabs: ModTab[];
 	notice: [string, string][];
 	hasNotice: boolean;
 }
@@ -495,10 +532,23 @@ interface ModuleParts {
  * it, and its notice. Made from the parse's blocks in lines [from, to) the way the reader reads them, so a fenced block and a
  * widget placed by reference are left out of the prose, and nothing a reader does not see is a tab, a notice or a page line.
  */
-function moduleParts(parsed: Parsed, from: number, to: number, title: string): ModuleParts {
+/** The ids of a row of tabs, each its own, made from the name its line writes (`name`, "" when it writes none), saying which tab had to be given another (SPEC section 3, "A tab's id"). */
+function tabIds(tabs: readonly { id: string | null; name: string; line: number }[], problems: string[]): string[] {
+	const wanted = tabs.map((t, n) => t.id ?? tabIdOf(t.name, n + 1));
+	const ids = uniqueIds(wanted);
+	ids.forEach((id, n) => {
+		if (id !== wanted[n]) problems.push(`Line ${tabs[n]!.line}: the tab id "${wanted[n]}" is used twice among these tabs, so this tab is "${id}".`);
+	});
+	return ids;
+}
+
+/** Says of a tab that its line writes neither a name nor an id. */
+const unnamed = (t: { id: string | null; name: string }): { unnamed?: true } => (t.id === null && !t.name ? { unnamed: true } : {});
+
+function moduleParts(parsed: Parsed, from: number, to: number, title: string, problems: string[]): ModuleParts {
 	const { lines } = parsed;
 	const open: string[] = [];
-	const found: { title: string; id: string | null; body: string[] }[] = [];
+	const found: { title: string; name: string; id: string | null; body: string[]; line: number }[] = [];
 	const notice: [string, string][] = [];
 	let hasNotice = false;
 	let into = open;
@@ -512,27 +562,26 @@ function moduleParts(parsed: Parsed, from: number, to: number, title: string): M
 			const kind = b.name!;
 			const end = b.bodyEnd!;
 			if (kind === "tab") {
-				const t = { title: b.title || b.words!.id || "Tab", id: b.words!.id, body: lines.slice(b.from + 1, end).map(unquote1) };
+				const t = { title: b.title || b.words!.id || "Tab", name: b.title ?? "", id: b.words!.id, body: lines.slice(b.from + 1, end).map(unquote1), line: b.from + 1 };
 				found.push(t);
 				into = t.body;
-			} else if (kind === "notice") {
+			} else if (kind === "notice" && !hasNotice) {
 				hasNotice = true;
 				for (const l of lines.slice(b.from + 1, end)) {
 					const kv = kvLine(unquote1(l).trim());
 					if (kv && ["license", "copyright", "source", "version"].includes(kv[0].toLowerCase())) notice.push([kv[0].toLowerCase(), kv[1]]);
 				}
-			} else if (kind === "page") into.push(...lines.slice(b.from + 1, end).map(unquote1)); // a page line outside every activity is not read; its `>` lines are text (the reader says so)
-			else if (!NOT_IN_AN_OPENING.has(kind)) into.push(...lines.slice(b.from, end));
+			} else if (kind !== "page" && kind !== "notice" && !NOT_IN_AN_OPENING.has(kind)) into.push(...lines.slice(b.from, end));
 			into.push(...lines.slice(end, b.to));
 			continue;
 		}
 		// outside every activity a page break is no page, and is not drawn (`---` under a line of text is its heading)
-		for (let i = b.from; i < b.to; i++) if (!isThematicBreak(lines[i] ?? "", !isBlank(lines[i - 1]))) into.push(lines[i] ?? "");
+		for (let i = b.from; i < b.to; i++) if (!isPageBreak(lines, i)) into.push(lines[i] ?? "");
 	}
-	const ids = uniqueIds(found.map((t, n) => t.id ?? tabIdOf(t.title, n + 1)));
+	const ids = tabIds(found, problems);
 	return {
 		opening: openingMarkdown(open, title),
-		tabs: found.map((t, n) => ({ id: ids[n] as string, title: t.title, md: t.body.join("\n").replace(/^\s*\n|\s+$/g, "") })),
+		tabs: found.map((t, n) => ({ id: ids[n] as string, title: t.title, ...unnamed(t), md: t.body.join("\n").replace(/^\s*\n|\s+$/g, "") })),
 		notice,
 		hasNotice,
 	};
@@ -557,6 +606,8 @@ export function buildNav(book: Booklet, text: string): NavModel {
 	const mods: NavMod[] = [];
 	const byKey = new Map<string, NavAct>();
 	const problems: string[] = [];
+	/** The modules that write a notice callout, an empty one included. */
+	const noticed = new Set<NavMod>();
 	const bare: NavMod = { id: "", bare: true, title: "", written: "", emoji: null, icon: null, opening: "", blurb: "", tabs: [], notice: [], acts: [], line: -1 };
 
 	for (const m of book.modules) {
@@ -565,7 +616,7 @@ export function buildNav(book: Booklet, text: string): NavModel {
 		const written = (line?.title ?? "").trim();
 		const t = splitEmoji(m.title);
 		const firstAct = book.activities.find((a) => a.scope === m.id);
-		const parts = moduleParts(parsed, bodyEnd(lines, m.line), firstAct ? firstAct.line : (m.endLine ?? lines.length), m.title);
+		const parts = moduleParts(parsed, bodyEnd(lines, m.line), firstAct ? firstAct.line : (m.endLine ?? lines.length), m.title, problems);
 		mods.push({
 			id: m.id,
 			bare: false,
@@ -577,18 +628,21 @@ export function buildNav(book: Booklet, text: string): NavModel {
 			blurb: firstParagraph(parts.opening),
 			tabs: parts.tabs,
 			notice: parts.hasNotice ? parts.notice : [],
+			...(parts.hasNotice && !parts.notice.length ? { emptyNotice: true as const } : {}),
 			acts: [],
 			line: m.line,
 		});
+		if (parts.hasNotice) noticed.add(mods[mods.length - 1]!);
 	}
 	const modOf = (scope: string): NavMod => (scope ? (mods.find((m) => m.id === scope) ?? bare) : bare);
 
 	// the front matter's licence, copyright and source are the notice of a file's one module that has none (SPEC section 3)
 	const holders = mods.filter((m) => book.activities.some((a) => a.scope === m.id));
-	if (holders.length === 1 && holders[0] && !holders[0].notice.length) {
+	if (holders.length === 1 && holders[0] && !noticed.has(holders[0])) {
 		const n: [string, string][] = [];
 		for (const k of ["license", "copyright", "source"]) if (book.frontMatter[k]) n.push([k, book.frontMatter[k]]);
 		holders[0].notice = n;
+		if (n.length) holders[0].fromFront = true;
 	}
 
 	const all: NavAct[] = [];
@@ -597,16 +651,17 @@ export function buildNav(book: Booklet, text: string): NavModel {
 		const w = calloutWords("activity", calloutHead(lines[a.line] ?? "")?.bar);
 		const t = splitEmoji(a.title);
 		const opening: Segment[] = [];
-		const raw: { id: string | null; title: string; segs: Segment[] }[] = [];
+		const raw: { id: string | null; title: string; name: string; segs: Segment[]; line: number }[] = [];
 		for (const s of a.segments) {
 			if (s.type === "tab") {
-				raw.push({ id: calloutWords("tab", calloutHead(lines[s.line - 1] ?? "")?.bar).id, title: s.title, segs: [] });
+				const head = calloutHead(lines[s.line - 1] ?? "");
+				raw.push({ id: calloutWords("tab", head?.bar).id, title: s.title, name: head?.title ?? "", segs: [], line: s.line });
 			} else if (raw.length) (raw[raw.length - 1] as (typeof raw)[number]).segs.push(s);
 			else opening.push(s);
 		}
-		const ids = uniqueIds(raw.map((r, n) => r.id ?? tabIdOf(r.title, n + 1)));
+		const ids = tabIds(raw, problems);
 		const tabs: ActTab[] = raw.length
-			? raw.map((r, n) => tabOf(ids[n] as string, r.title, r.segs, { title: r.title }, problems))
+			? raw.map((r, n) => ({ ...tabOf(ids[n] as string, r.title, r.segs, { title: r.title }, problems), ...unnamed(r) }))
 			: [tabOf("", "", opening, { title: t.title }, problems)];
 		// the card's blurb: the first paragraph under the activity's line, and that may stand under its first page line
 		const first = a.segments.find((s) => s.type !== "page");

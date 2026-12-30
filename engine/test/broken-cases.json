@@ -565,6 +565,88 @@
 			"absent": [
 				"Stray paragraph."
 			]
+		},
+		{
+			"name": "lint-data-id-clash",
+			"file": "test/fixtures/lint-data-id-clash.md",
+			"refused": "id",
+			"line": 19,
+			"questions": [],
+			"notDrawn": []
+		},
+		{
+			"name": "lint-data-module-dup",
+			"file": "test/fixtures/lint-data-module-dup.md",
+			"refused": "id",
+			"line": 22,
+			"questions": [],
+			"notDrawn": []
+		},
+		{
+			"name": "lint-dup-block-id",
+			"file": "test/fixtures/lint-dup-block-id.md",
+			"refused": "id",
+			"line": 23,
+			"questions": [],
+			"notDrawn": []
+		},
+		{
+			"name": "data-id-in-a-note",
+			"refused": "id",
+			"line": 17,
+			"linted": [20],
+			"questions": [],
+			"notDrawn": [],
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!module|m] M",
+				"",
+				"> [!activity|a] A",
+				"",
+				"```booklet data",
+				"{\"rows\":[{\"a\":1}]}",
+				"```",
+				"^x",
+				"",
+				"> [!note] N",
+				"> ```booklet data",
+				"> {\"rows\":[{\"a\":1}]}",
+				"> ```",
+				"> ^x",
+				"",
+				"> [!module|m end]"
+			]
+		},
+		{
+			"name": "question-id-in-a-tip",
+			"refused": "id",
+			"line": 14,
+			"linted": [14],
+			"questions": [],
+			"notDrawn": [],
+			"text": [
+				"---",
+				"booklet: \"0.21\"",
+				"title: Cases",
+				"lang: en",
+				"---",
+				"",
+				"> [!module|m] M",
+				"",
+				"> [!activity|a] A",
+				"",
+				"> [!text|x] First?",
+				"",
+				"> [!tip] T",
+				"> > [!text|x] Again?",
+				"",
+				"> [!module|m end]"
+			]
 		}
 	]
 }

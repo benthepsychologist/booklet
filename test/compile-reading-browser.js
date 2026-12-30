@@ -38,11 +38,11 @@ const script=require('../compile/script.js').assemble().text;
 /* a tiny booklet with none of the markup a part works on: a title and a paragraph */
 const PLAIN_DIR=path.join(OUT,'src');fs.mkdirSync(PLAIN_DIR,{recursive:true});
 const plainFile=path.join(PLAIN_DIR,'plain.booklet.md');
-const run0=C.compile([{file:path.join(FIX,'compile-reading.booklet.md')}],{form:'standalone',renderer:HTML});
+const run0=C.compile([{file:path.join(FIX,'compile-reading.booklet.md')}],{form:'standalone'});
 fs.writeFileSync(plainFile,'---\nbooklet: "'+run0.format+'"\nid: test/plain\ntitle: A plain page\nlang: en\n---\n\n# A plain page\n\nOne made-up paragraph and nothing else.\n');
 /* one page of tabs, notes and folds (compile-reading-one), the same made-up walk as a booklet of several pages (compile-reading), the compiler's own
    fixtures for data views and for many pages, an article with a fold outside any activity, and the plain page */
-const run=C.compile(['compile-reading-one','compile-reading','compile-article','compile-views','compile-pages'].map(n=>({file:path.join(FIX,n+'.booklet.md')})).concat([{file:plainFile}]),{form:'standalone',renderer:HTML});
+const run=C.compile(['compile-reading-one','compile-reading','compile-article','compile-views','compile-pages'].map(n=>({file:path.join(FIX,n+'.booklet.md')})).concat([{file:plainFile}]),{form:'standalone'});
 C.write(run,OUT,{force:true});
 ok(run.results.every(r=>r.rep.ok),'the fixtures and the plain page compile with '+path.basename(HTML));
 fs.writeFileSync(path.join(OUT,'booklet','booklet.js'),script);

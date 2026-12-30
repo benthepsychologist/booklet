@@ -341,3 +341,10 @@ export function uniqueIds(ids: string[]): string[] {
 		return n === 1 ? id : `${id}-${n}`;
 	});
 }
+
+/** A language tag as it is written everywhere (`fr`, `fr-CA`): the language in lower case, a region in capitals; "" for what is no tag. */
+export function languageTag(value: string): string {
+	const [language = "", ...rest] = value.trim().split("-");
+	if (!/^[A-Za-z]{2,3}$/.test(language)) return "";
+	return [language.toLowerCase(), ...rest.map((part) => (part.length === 2 ? part.toUpperCase() : part))].join("-");
+}

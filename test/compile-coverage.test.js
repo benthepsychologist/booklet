@@ -14,18 +14,22 @@
 // Run: node test/compile-coverage.test.js      (Needs node; nothing to install.)
 const path=require("path");
 process.env.PLAYWRIGHT="/nonexistent/playwright-core";
-const C=require("../compile/compile.js"),D=require("../compile/draw.js"),E=require("../compile/engine.js"),STUB=require("./diagram-stub.js");
+const C=require("../compile/compile.js"),D=require("../compile/draw.js"),E=require("../compile/renderer.js"),STUB=require("./diagram-stub.js");
 let fails=0;const chk=(n,ok,d)=>{if(!ok)fails++;console.log((ok?"  ok    ":"  FAIL  ")+n+(d!==undefined&&!ok?"   → "+d:""));};
 const X=E.load(),R=X.R;
-/* a table from the renderer's sandbox: a Set or an array there is not one here (another realm), so it is told by its shape */
+/* the renderer's own tables, read from booklet.html: what the compiler must have an answer for */
+const PAGE=require("./page-context.js").load();
+const tableOf=name=>JSON.parse(PAGE.run("JSON.stringify(typeof "+name+"[Symbol.iterator]===\"function\"?[..."+name+"]:Object.keys("+name+"))"));
 const keys=x=>x&&typeof x[Symbol.iterator]==="function"?[...x]:Object.keys(x);
 const COV=D.COVERAGE,handled=v=>v==="drawn"||/^drawn: |^marked/.test(String(v));
 
 /* ---- the table ---- */
-const blocks=keys(R.DRAW_BLOCK),kinds=keys(R.QUESTION_KINDS).filter(k=>k!=="widget"),engines=keys(R.ENGINES),views=keys(R.QUERY_VIEWS);
+const blocks=tableOf("DRAW_BLOCK"),kinds=tableOf("QUESTION_KINDS").filter(k=>k!=="widget"),engines=tableOf("ENGINES"),views=tableOf("QUERY_VIEWS");
 chk("every block type the renderer draws is in COVERAGE.blocks",blocks.every(b=>b in COV.blocks),blocks.filter(b=>!(b in COV.blocks)).join(", "));
 chk("every question kind is in COVERAGE.blocks",kinds.every(k=>k in COV.blocks),kinds.filter(k=>!(k in COV.blocks)).join(", "));
-chk("COVERAGE.blocks names nothing the renderer does not draw",Object.keys(COV.blocks).every(b=>blocks.includes(b)),Object.keys(COV.blocks).filter(b=>!blocks.includes(b)).join(", "));
+/* `listen` is a question kind of the format (SPEC.md section 5) that booklet.html does not know yet */
+const extra=Object.keys(COV.blocks).filter(b=>!blocks.includes(b));
+chk("COVERAGE.blocks names nothing the renderer does not draw but `listen`",extra.join()==="listen",extra.join(", "));
 chk("every engine is in COVERAGE.engines, and nothing else",engines.every(e=>e in COV.engines)&&Object.keys(COV.engines).every(e=>engines.includes(e)),Object.keys(COV.engines).join(", "));
 chk("every query view is in COVERAGE.views, and nothing else",views.every(v=>v in COV.views)&&Object.keys(COV.views).every(v=>views.includes(v)),Object.keys(COV.views).join(", "));
 chk("each entry says drawn, or marked with its reason",[COV.blocks,COV.engines,COV.views].every(t=>Object.values(t).every(handled)));

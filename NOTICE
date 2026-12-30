@@ -12,7 +12,9 @@ The renderer uses two libraries, run only when a booklet has a diagram or a
 formula to draw: Temml is stored inside booklet.html, and mermaid is the file
 parts/mermaid.js beside it (the one-file build, made by test/one-file.js, stores
 both inside one file). Both are MIT licensed, and their copyright notices are kept
-in the comments above their places in booklet.html.
+in the comments above their places in booklet.html. web/lib/temml.min.js is the
+same Temml, unmodified, with its licence beside it in web/lib/temml.LICENSE.txt:
+the compiler draws formulas with it.
 
 - mermaid (@mermaid-js/tiny 12.1.0), https://github.com/mermaid-js/mermaid
   The MIT License (MIT). Copyright (c) 2014 - 2022 Knut Sveidqvist.
@@ -23,7 +25,8 @@ in the comments above their places in booklet.html.
 
 booklet.html also carries pictures and fonts, as data inside the file (renderer
 0.11.8). Nothing is fetched; their notices are kept in the comments beside them
-in booklet.html and in art/.
+in booklet.html and in art/. web/fonts/ holds the same font files, unmodified, with
+their licence in web/fonts/LICENSE.txt: the compiler writes them beside its pages.
 
 - Lucide icons (lucide-static 1.48.0), https://lucide.dev, a subset of its
   icons in art/icons/, unmodified. ISC License. Copyright (c) 2026 Lucide

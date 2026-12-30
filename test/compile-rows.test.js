@@ -11,7 +11,7 @@
 // The comparison against the renderer's own drawing, in a browser, with scripting off and on, is test/compile-rows-browser.js.
 // Run: node test/compile-rows.test.js      (Needs node; nothing to install.)
 const fs=require("fs"),path=require("path");
-const C=require("../compile/compile.js"),E=require("../compile/engine.js");
+const C=require("../compile/compile.js"),E=require("../compile/renderer.js");
 let fails=0;const chk=(n,ok,d)=>{if(!ok)fails++;console.log((ok?"  ok    ":"  FAIL  ")+n+(d!==undefined&&!ok?"   → "+d:""));};
 const X=E.load();
 const FIX=path.join(__dirname,"compile-assets","compile-rows.booklet.md");

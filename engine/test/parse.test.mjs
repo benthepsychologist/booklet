@@ -25,10 +25,10 @@ const MARKED = [
 	"```js", "```", "~~~", "~~~~ js", "```booklet query", "```booklet answers", "``` query", "```booklet-query",
 	"> [!tip] T", ">[!tip]", "> [!tip]- T", "> [!tip|wide] T", "> [!group]", "> [!choice|c] C", "> [!text|t] T", "> [!hint] H", "> [!page] P", "> [!row|end]",
 	"> [!module|m] M", "> [!module|m end]", "> [!activity|a] A", "> [!tab|t] T", "> [!data|d] D", "> [!records]", "> [!records|m] M", "> > [!tip] T", "> quoted",
-	"- item", "* item", "+ item", "  - item", "- [ ] task", "- [x] task", "1. item", "2) item", "---", "%%",
+	"- item", "* item", "+ item", "  - item", "- [ ] task", "- [x] task", "1. item", "2) item", "---", "---\nbooklet: x", "---\r\nbooklet: x", "%%",
 ];
 /** Lines that say nothing of the kind: a pattern that takes one of these too asks something else. */
-const PLAIN = ["", " ", "  indented words", "Words here.", "See [this] and [that](x).", "Words with `code`, **bold**, 50%% - a dash, a > b and 1.5.", "12", "2026-01-02", "a-b", "a--b-", "(x)", '"q"', "#x", "/a/b", "a: b"];
+const PLAIN = ["", " ", "  indented words", "Words here.", "See [this] and [that](x).", "Words with `code`, **bold**, 50%% - a dash, a > b and 1.5.", "12", "2026-01-02", "a-b", "a--b-", "(x)", '"q"', "#x", "/a/b", "a: b", "Two lines\nof words", "Two lines\r\nof words"];
 /** A mark that a line may be asked for as a plain string: one of these, or a string that begins with a longer one. */
 const MARKS = new Set([">", "> ", "- ", "* ", "+ ", "[!", "%%"]);
 const isMark = (text) => MARKS.has(text) || /^(?:```|~~~|> ?\[!|\[![a-z]|---$|- \[)/.test(text);
@@ -71,12 +71,15 @@ function isAskedFirst(n) {
 	return /(?:\[0\]|\.(?:charAt|at)\(0\))$/.test((p.left === n ? p.right : p.left).getText());
 }
 
-/** What in a source file reads a line's mark for itself, as it is written there: a pattern of the parse by name, a pattern that takes a marked line and no plain one, a mark asked for as a string. */
+/** Does a pattern take a marked line and no plain one, or, from a line's start, each of a quote, a list item and a fence and not just any words? */
+const takesMarks = (re) => (MARKED.some((l) => re.test(l)) && !PLAIN.some((l) => re.test(l))) || (re.source.startsWith("^") && ["> quoted", "- item", "```js"].every((l) => re.test(l)) && !re.test("Words here."));
+
+/** What in a source file reads a line's mark for itself, as it is written there: a pattern of the parse by name, a pattern that takes marked lines, a mark asked for as a string. */
 function readsMarks(name, source) {
 	const found = [];
 	const visit = (n) => {
 		const re = patternOf(n);
-		if (re ? MARKED.some((l) => re.test(l)) && !PLAIN.some((l) => re.test(l)) : ts.isStringLiteralLike(n) && ((isMark(n.text) && isAsked(n)) || (FIRST.has(n.text) && isAskedFirst(n)))) found.push(n.getText());
+		if (re ? takesMarks(re) : ts.isStringLiteralLike(n) && ((isMark(n.text) && isAsked(n)) || (FIRST.has(n.text) && isAskedFirst(n)))) found.push(n.getText());
 		else if (ts.isIdentifier(n) && PATTERN_NAMES.has(n.text) && !ts.isImportSpecifier(n.parent)) found.push(n.text);
 		ts.forEachChild(n, visit);
 	};
@@ -136,7 +139,7 @@ const MAY = {
 	},
 	"nav.ts": {
 		why: "reads the prose the parse gave: its words for a list of contents, its folded callouts and links, and its pages at the breaks the parse knows",
-		holds: [String.raw`/^ {0,3}(=+|-+)[ \t]*$/`, String.raw`/^(\d{1,9})([.)])(?=\s|$)/`, "\">\"", String.raw`/^(?:>[ \t]?)+/`, String.raw`/^\s*(?:[-*+]|\d+[.)])\s/`],
+		holds: [String.raw`/^ {0,3}(=+|-+)[ \t]*$/`, "/^\\s*(#|>|[-*+] |\\d+[.)] |`{3}|~{3})/", "/^([#>]|[-+*](?=\\s|$)|`{3,}|~{3,}|([-*_=])\\2{2,}\\s*$)/", String.raw`/^(\d{1,9})([.)])(?=\s|$)/`, String.raw`/^(?:>[ \t]?)+/`, String.raw`/^\s*(?:[-*+]|\d+[.)])\s/`],
 	},
 	"reader.ts": {
 		why: "keeps the `>` of a callout's line when a link definition is taken out of it",
@@ -163,7 +166,7 @@ test("a file that reads one for itself is found, however it is written", () => {
 		"/^(`{3,}|~{3,})/", "/^([`~]{3,})/", "/^(```|~~~)/", "/^ {0,3}(`+)/", 'l.startsWith("```")',
 		"/^> \\[!/", "/^>\\s*\\[!(\\w+)/", "/^>\\s?\\[!records/", 'l.startsWith("> [!")', 'l.startsWith(">")', 'new RegExp("^> ?\\\\[!")',
 		"/^[-*+] /", "/^\\s*[-*]\\s+/", "/^\\s*[-+] /", "/^\\s*(-|\\*|\\+)\\s/", "/^\\s*\\d+\\.\\s/", "/^\\s*[0-9]+\\. /", "/^(\\d+)[.)] /", 'l.startsWith("- ")',
-		'l === "---"', "l === '---'", "l.trimEnd() === `---`", "/^---\\s*$/", "/^-{3}\\s*$/", "/^-{3,}$/",
+		'l === "---"', "l === '---'", "l.trimEnd() === `---`", "/^---\\s*$/", "/^---\\r?\\n/", "/^-{3}\\s*$/", "/^-{3,}$/",
 		'l.trim() === "%%"', "/^%%\\s*$/", "/^\\s*%%/",
 		"/^> \\[!activity\\b/", "/\\[!(\\w+)(?:\\|([^\\]]*))?\\]/", 'l.startsWith("> [!module")', 'l.includes("[!records")', "/^> \\[!\\w+\\|(\\w+) end\\]/",
 		'l.startsWith("```booklet")', "/^```\\s*query/", "/^```booklet[ \\t]+answers/",
@@ -173,6 +176,43 @@ test("a file that reads one for itself is found, however it is written", () => {
 	];
 	for (const p of planted) assert.equal(readsMarks("planted.ts", `const x = (l) => ${p};`).length, 1, p);
 	for (const p of ['l === ""', "/^\\s*$/", "/^\\d+$/", 'l.includes("a")', '"> [!tip] " + l', "/-+$/"]) assert.deepEqual(readsMarks("plain.ts", `const x = (l) => ${p};`), [], p);
+});
+
+/** What the drawing (web/) and the compiler (compile/) may hold of that, each with why it is no second reading of a note. */
+const DRAWING_MAY = {
+	"web/markdown.ts": {
+		why: "draws one piece of Markdown the parse gave, block by block; it is handed words, never a note",
+		holds: ["/^ {0,3}(`{3,}|~{3,})(.*)$/", String.raw`/^ {0,3}([-*_])[ \t]*(?:\1[ \t]*){2,}$/`, String.raw`/^ {0,3}(=+|-+)[ \t]*$/`, String.raw`/^ {0,3}(?:([-*+])|(\d{1,9})[.)])[ \t]+(.*)$/`, String.raw`/^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/`, String.raw`/^ {0,3}>/`, String.raw`/^ {0,3}>/`, String.raw`/^ {0,3}>/`, String.raw`/^ {0,3}>[ \t]?/`],
+	},
+	"web/safety.ts": {
+		why: "looks at a diagram's or a drawing's own source, inside its fence, before a library is given it",
+		holds: [String.raw`/^\s*-{3,}\s*$/`, "\">\"", "\">\"", "\">\""],
+	},
+	"compile/compile.js": {
+		why: "asks whether a file's name begins with a dash, and keeps two dashes out of an HTML comment",
+		holds: ["\"-\"", "/^--/"],
+	},
+	"compile/design.js": {
+		why: "takes the first paragraph of a piece of prose for a description, past its headings, quotes, lists and fences",
+		holds: [String.raw`/^\s*(#|>|[-*+] |\d+[.)] |`+"`"+String.raw`{3})/`],
+	},
+	"compile/draw.js": {
+		why: "cuts a description at the end of a sentence",
+		holds: ["/[.!?…](?=\\s)/g"],
+	},
+};
+/** The folders that draw a page, without the library carried unmodified (web/lib/). */
+const DRAWING = ["web", "compile", "compile/script"];
+
+test("no file that draws a page reads a fence, a callout, a list, front matter or a records mark of a note for itself", () => {
+	const held = {};
+	for (const dir of DRAWING)
+		for (const name of readdirSync(join(BOOKLET, dir)).filter((n) => /\.(?:ts|js|mjs)$/.test(n))) {
+			const found = readsMarks(name, readFileSync(join(BOOKLET, dir, name), "utf8"));
+			if (found.length) held[`${dir}/${name}`] = found.sort();
+		}
+	const may = Object.fromEntries(Object.entries(DRAWING_MAY).map(([name, { holds }]) => [name, [...holds].sort()]));
+	assert.deepEqual(held, may);
 });
 
 /* ---- the texts ---- */

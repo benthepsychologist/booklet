@@ -28,7 +28,7 @@ const SRC='---\nbooklet: "0.21"\nid: test/quiet\ntitle: A quiet page\nlang: en\n
  +'> [!hint]- Hint\n> Think of the morning, qzone-hint.\n\n> [!solution]- Solution\n> There is none, qzone-solution.\n\n'
  +'## Numbers\n\n```booklet query\nfrom: one\nas: table\nlabel: what\n```\n\n```booklet data\n{ "rows": [ { "what": "Plums", "n": 3 } ] }\n```\n^one\n\n'
  +'```booklet query\nfrom: days\nas: line\nlabel: day\nfields: oven\n```\n\n```booklet data\n{ "rows": [ { "day": "Mon", "oven": 220 }, { "day": "Tue", "oven": 230 }, { "day": "Wed", "oven": 210 } ] }\n```\n^days\n';
-const run=C.compile([{text:SRC,name:'quiet',dir:OUT,}],{form:'standalone',renderer:HTML});
+const run=C.compile([{text:SRC,name:'quiet',dir:OUT,}],{form:'standalone'});
 ok(run.results.every(r=>r.rep.ok),'the quiet page compiles with '+path.basename(HTML));
 C.write(run,OUT,{force:true});
 const file=path.join(OUT,'quiet','index.html'),html=fs.readFileSync(file,'utf8');

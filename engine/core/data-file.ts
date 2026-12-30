@@ -74,8 +74,11 @@ export const DATA_WORDS = {
 /** Why a file was not read, as a key of the words above. */
 export type DataFileError = "missing" | "big" | "wrong" | "failed";
 
-/** What the file holds at a block's key path: the words for the quiet box, or the rows (readDataRows) the file holds there. */
-export type DataFound = { note: string } | { d: DataRows };
+/**
+ * What the file holds at a block's key path: the rows (readDataRows) the file holds there, or the words for the quiet box with
+ * what they rest on (`nopath`: nothing at the path; `bad`: what is there is not rows), for a renderer that says it in its own.
+ */
+export type DataFound = { note: string; nopath?: true; bad?: string } | { d: DataRows };
 
 const own = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -84,11 +87,11 @@ export function dataRead(file: DataFileRef, json: unknown): DataFound {
 	let at: unknown = json;
 	const path = file.path === "" ? [] : file.path.split(".");
 	for (const k of path) {
-		if (!isRowObj(at) || !own(at, k)) return { note: DATA_WORDS.nopath(file.name, file.path) };
+		if (!isRowObj(at) || !own(at, k)) return { note: DATA_WORDS.nopath(file.name, file.path), nopath: true };
 		at = at[k];
 	}
 	const d = readDataRows(at);
-	if ("bad" in d) return { note: DATA_WORDS.bad(file.name, d.bad) };
+	if ("bad" in d) return { note: DATA_WORDS.bad(file.name, d.bad), bad: d.bad };
 	return { d };
 }
 

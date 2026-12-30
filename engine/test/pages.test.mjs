@@ -108,7 +108,7 @@ test("an id that is not letters, digits and dashes is said and the page's id is 
 
 /* ---- a page line out of place ---- */
 
-test("a page line outside every activity, or in a module's opening, is ignored and said; its quote lines are text", () => {
+test("a page line outside every activity, or in a module's opening, is ignored and said, with its quote lines", () => {
 	const t = `${head()}\n> [!page|early] Before anything\n> Hello.\n\n> [!module|m] M\n\n> [!page|inopening] In the module's opening\n\n> [!activity|a] A\n\nWords.\n\n> [!module|m end] E\n`;
 	const { book, nav } = build(t);
 	assert.deepEqual(book.problems, ["Line 6: a page line belongs in an activity, so it was ignored.", "Line 11: a page line belongs in an activity, so it was ignored."]);
@@ -221,6 +221,12 @@ test("ids: written, else made from the title; a title that leaves nothing is pag
 	const tab = nav.byKey.get("/notes").tabs[0];
 	assert.deepEqual(outline(tab), ["thoughts-as-headlines", "ecrire-ca", "page-3", "grid", "  kid", "grid-2", "  grid2"]);
 	assert.deepEqual(norm(nav.problems), ['Line 24: the page id "grid" is used twice in this tab, so this page is "grid-2" (a parent: of "grid" is the first page).']);
+});
+
+test("a page that writes an id keeps it before one whose title makes it, and a parent: names the page that keeps it", () => {
+	const { nav } = build(note("> [!page] Map\n\nOne.\n\n> [!page|map] Other\n\nTwo.\n\n> [!page|kid parent:map] Kid\n\nThree.\n"));
+	assert.deepEqual(outline(nav.byKey.get("/notes").tabs[0]), ["map-2", "map", "  kid"]);
+	assert.deepEqual(norm(nav.problems), ['Line 8: the page id "map" is used twice in this tab, so this page is "map-2" (a parent: of "map" is the page on line 12, which writes it).']);
 });
 
 test("a page's id is its own: it may be a question's id, and two tabs may each have a page of one id", () => {

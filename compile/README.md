@@ -8,11 +8,14 @@ own, where people can read it, link to a section of it and share it. Its pick-on
 quiz does ("that's right, and here is why") and forget: nothing is saved, so a reader who wants their answers kept opens
 the booklet itself in `booklet.html`. The one optional script **keeps nothing and sends nothing** (below).
 
-It needs Node (CI runs it on Node 20) and installs and fetches nothing: no `package.json`. Drawing a mermaid diagram at build time is the one
+It needs Node (CI runs it on Node 20) and the build of this repo's TypeScript: `npm ci`, then `npm run build` at the
+top of the repo, and `npm run build` again after a pull. With no build, or one older than its source, the compiler says
+so, names the command and writes nothing; it never builds, installs or fetches anything itself. Drawing a mermaid diagram at build time is the one
 thing that also needs a browser, a Playwright package you already have (below); without one every diagram stays as its source in a code block, and
 every other part of a page is made as before.
 
 ```
+npm ci && npm run build
 node compile/compile.js examples/how-tides-work.booklet.md
 node compile/compile.js --form site --out site-build/ article.booklet.md other.booklet.md
 node compile/compile.js --help
@@ -25,9 +28,8 @@ node compile/compile.js --help
 | `--base-url <url>` | the address the pages are served under; a standalone page then carries its canonical address |
 | `--report <file>` | also write the build report to a file (it is always printed); never a `.md` file |
 | `--force` | overwrite a page or a stylesheet that was changed by hand since it was compiled, or one the compiler did not write |
-| `--renderer <file>` | the `booklet.html` to read the format with (default: the one beside `compile/`); it is run as code, so name only a file you trust (below) |
 | `--no-browser` | draw no diagram: each stays as its source, with the reason in the report (the same as `PLAYWRIGHT` set to nothing) |
-| `--version` | the compiler's version, and the renderer's and format's it reads |
+| `--version` | the compiler's version, and the format's it reads |
 
 Each file becomes one page, at an address made from its name: `how-tides-work.booklet.md` becomes
 `how-tides-work/index.html`; a booklet that shows two or more activities becomes a contents page and a page for each
@@ -47,8 +49,8 @@ sentence's end, with no image's alt text or address in it), its language, Open G
 `og:title` and the JSON-LD is the title's words, never its Markdown. Open the page from the disk, or serve the folder as
 it is (a booklet of many pages is better served: see below).
 
-**The page's language** is the booklet's own: its front matter's `lang:`, read with the renderer's own front-matter
-reader and written as the renderer writes a tag (`PT-br` is `pt-BR`). It is the page's `<html lang>` and the article's
+**The page's language** is the booklet's own: its front matter's `lang:`, read by the engine
+and written as the renderer writes a tag (`PT-br` is `pt-BR`). It is the page's `<html lang>` and the article's
 `lang`, its `og:locale` (`pt_BR`) and the JSON-LD's `inLanguage`. A booklet with none is `en`.
 
 **Site** (`--form site`) writes the same article as an HTML fragment under YAML front matter (`title`, `description`, each
@@ -106,7 +108,7 @@ each activity**, each a page of its own, with its own title, description, "On th
   each activity, drawn from the file's parts (SPEC.md, "A card's parts"): its title, its picture (the line's `icon:`
   when the picture sprite has it, else an emoji the title begins with, which then leaves the title, else its number in
   its list), its blurb (the first paragraph, as the renderer's own card has it: plain words, so a picture in it is its alt text and a formula its TeX; the page's description leaves both out) and its status line (the `>` lines under the activity line; with none, how
-  many questions it holds; `status:off` hides it). A module of one activity, or a bare activity, is a single card, taking the module's title, blurb and
+  many questions it holds; `status:off` hides it). A module of one activity, or a bare activity, is a single card, taking the module's title (the booklet's when the module's line has none), blurb and
   picture first (as the renderer does), and its page is that activity's page, with the module's opening above it. There
   is no page for a module of several activities: its section of the contents page is its page.
 - **An activity's page** holds the activity (its tabs one after another, as in 0.1.0), a line above it linking to the
@@ -198,7 +200,7 @@ it settles nothing itself. In the markup:
 - **A page line the format ignores** is drawn as the SPEC says, and the report's problem list says so in the renderer's words: a page
   line in an activity's opening (before the first tab line of an activity with tabs) is not a page and its words stay in the
   opening; one outside every activity is dropped; of two pages with one id both are drawn and the second is numbered; a page
-  with a missing parent, a page that is its own ancestor and the page where a cycle is cut are drawn at the top of their tab.
+  with a missing parent and every page that is its own ancestor (a cycle) are drawn at the top of their tab.
 - **A link by a page's words** (`[[#Spring tides]]`, `[Spring tides](#spring-tides)`) reaches the page's heading, in the same page
   or, in a booklet of many pages, on the activity's page, as a link by a heading's words does; nothing is reported for it.
 - **The front matter's `description:`** (format 0.17) is the description of the booklet's own page, the one page or the contents
@@ -351,10 +353,9 @@ host that changes the root font size (`html { font-size: 62.5% }`), since the st
 `test/compile-host-browser.js` holds the page to its plain look on a hostile host, `!important` rules of one and two ids
 included.
 
-**The fonts** are the two families the renderer bundles, under the SIL Open Font License. The compiler extracts them from
-`booklet.html` on each run and writes them as `.woff2` files in `<out>/booklet/fonts/`, with the licence text beside them
-(`OFL.txt`). Nothing binary is committed here, so they cannot drift from the renderer's; `test/compile-guard.test.js`
-checks the faces and the licence are found. A browser fetches a face only if the page uses it, so a host that sets its
+**The fonts** are the two families the renderer bundles, under the SIL Open Font License. The compiler takes them from
+`web/fonts/` and writes them as `.woff2` files in `<out>/booklet/fonts/`, with the licence text beside them
+(`OFL.txt`). `test/web-page.test.js` holds those files to the faces `booklet.html` carries. A browser fetches a face only if the page uses it, so a host that sets its
 own `--bk-font-text` and `--bk-font-head` never loads them.
 
 ## What a page holds
@@ -365,8 +366,10 @@ own `--bk-font-text` and `--bk-font-head` never loads them.
   order, each under its title (a booklet of two or more shown activities draws them on pages of their own, above);
 - an activity's tabs one after another, each under its name, and its pages run on with a quiet divider (a named page is a titled section, above);
 - rows, callouts of every kind in their own colour and icon, groups, and folds as `<details>` that open with no script;
-- footnotes and citations as numbered marks, with the notes at the page's foot (source, edition, page, quote, verified);
-- formulas as MathML, made at build time by the Temml copy inside `booklet.html`, so the browser draws them itself;
+- footnotes and citations as numbered marks, with the notes at the page's foot (source, edition, page, quote, verified). The
+  booklet's opening numbers its own from 1 and has a list of its own. A mark in a title is left out, and one in an option is its
+  number with no link, since pressing an option picks it;
+- formulas as MathML, made at build time by the Temml copy in `web/lib/`, so the browser draws them itself;
 - images (below), each written with the width and height read from its file; diagrams and the body map's figure, drawn
   at build time as inline SVG (below); tables, code, quotes, highlights, and links to headings on the same page;
 - an "On this page" list when the page has two or more top headings (a plain list: the headings carry any numbers they
@@ -374,11 +377,16 @@ own `--bk-font-text` and `--bk-font-head` never loads them.
   The ids the page fixes for itself start with `bk-` (`bk-top`, `bk-toc-h`, `bk-notes-h`, `bk-note-1`), and a heading
   whose own id would take one is given the next free name, with every link and `aria-labelledby` following it. Temml's
   `\label` ids and `\ref` / `\eqref` links take the `bk-tml-` prefix the same way;
-- a module's notice (licence, copyright, source, version) at the foot, in a plain box (not a `<footer>`, so a host's
-  own footer styles do not reach it);
+- a module's notice (licence, copyright, source, version), a fold that starts closed: at the end of the module's part of a
+  contents page, else at the page's foot (in no `<footer>`, so a host's own footer styles do not reach it). An activity's own page
+  carries its module's notice too, since a reader may land there from a search;
+- an image's title under it, as its caption;
 - pick-one and pick-any questions as a quiz (below); every other kind of question read-only: it shows what it asks and
   offers (a scale's anchors, a matrix's items) with nothing to press, and the build report lists it under "Read-only
-  here"; a question's hint and solution are folds;
+  here"; a question's hint and solution are folds. A matrix is a grid where its column has the room, and in a narrower one each
+  item with the anchors under it;
+- a question asked for each row of a data block, in the row's open part or, when `fields:` names it, as a column, a list's extra
+  or a card's line, with the answer the row itself carries;
 - both widget engines: the grid by its axes and cells, in their colour names, with its items; the body map by its places,
   figure by figure, with the author's figure drawn above them. Each word can be pressed (below), unless the widget line says `readonly`.
 - a query over a data block, as the view it asks for: a table, a list (nested when the rows name their parents), cards or
@@ -389,17 +397,20 @@ own `--bk-font-text` and `--bk-font-head` never loads them.
 list. These are:
 
 - a query over kept entries or answers, which the compiler never reads (it is drawn empty: its `empty:` line if the
-  author wrote one, and nothing otherwise, and a `summary: on` query never has rows);
+  author wrote one, else a line saying there is nothing to show);
 - a diagram the compiler could not draw (no browser, or the drawing was refused): shown as its mermaid source in a code
   block, with the reason in the comment and the report line;
 - a body map's figure that failed the build-time check: its places are still listed, and the comment and the report line
   say what the check refused;
-- a link to a booklet that is not compiled in the same run (drawn as its words; one that is, links to its page by its
-  title);
+- a link to a booklet that is not compiled in the same run (drawn as its words and that it is not in this booklet; one that is,
+  links to its page by its title);
 - a question asked for each pick in another (`each:`): the reference renderer does not draw it either, and a page keeps no
-  picks to draw it from;
-- an unknown callout kind (drawn as a note, with the renderer's line saying the kind is not known; a callout of a kind
-  the page has no look for takes the note's look folded or not), a widget engine the compiler does not draw, a widget
+  picks to draw it from; and a question asked for each row that no view in its activity draws;
+- an embed of a block that its module does not hold (nothing is drawn), and a figure embedded in a title, an option or other
+  words of one line (a question's help text draws it);
+- an unknown callout kind that has an id or a setting after its bar (drawn as a note, with the renderer's line saying the kind is
+  not known; one with neither is the author's own kind of callout, drawn as a note and not marked), a widget engine the compiler
+  does not draw (its title is drawn, and a line saying so), a widget
   that is missing, a broken citation mark;
 - an image that is not drawn: its alt text and address are shown in its place.
 
@@ -411,12 +422,12 @@ compiler leaves each one off the page. No HTML comment stands in its place, and 
 its words ("Author comments left off the page: line 10, lines 12–15"). A comment may sit inside a line or run over
 several; one that never closes hides everything to the end of the text, as Obsidian does, and the report says so. A `%%`
 inside fenced code is code, and is drawn; one inside inline code (`` `%%` ``) is still read as a comment mark, since
-the compiler finds fenced code with the renderer's own reading and has no inline-code reading of its own.
+the engine finds comments by the lines of fenced code and has no inline-code reading of its own.
 
-**Never read: the records region.** The compiler is handed the booklet's design and nothing else. It reads the file
-through the renderer's own parse, then reads the design's own text again with the records region left out (the same
-text the renderer keeps as the file's design), and takes the design and every problem it reports from that second
-reading. So no answer, kept entry, draft or sync note can reach a page, its head, its front matter or the report, and the
+**Never read: the records region.** The compiler is handed the booklet's design and nothing else. It has the engine
+read the file with the records region taken out first (`parseBooklet(text, {answers: false})`), and takes the design and
+every problem it reports from that reading. What stands in the region and is no record, and any text after it, is reported by its
+line number and never quoted. So no answer, kept entry, draft or sync note can reach a page, its head, its front matter or the report, and the
 report cannot even say whether the file keeps any. A source file that keeps records is not for a public site; publish
 the compiled page, not the file.
 
@@ -425,22 +436,22 @@ of the file, so a records region after one is read as text, and an app that save
 when a body ends in an open fence. The compiler refuses such a file, writes nothing for it and exits 1, saying why in
 words and never quoting the file:
 
-- its text ends inside a code fence that never closes (the report gives the line it opens on): close it with a line of
-  the same marks;
+- its text ends inside a code fence that never closes (the report gives the line it opens on), which a comment that hides
+  the fence's opening line also causes: close it with a line of the same marks;
 - a records line (`> [!records…]`) stands in the booklet's own text: inside a code block (an example of the format is
   refused too), or after something that swallowed the region's start;
-- the renderer reports a record block (`booklet answers`, `entries`, `draft`) outside the region.
+- a record block (`booklet answers`, `entries`, `draft`) stands outside the region, wherever its line is: indented, quoted, in a list, under a
+  footnote or inside a comment. An example of one is fine inside a longer fence, or a fence of the other mark.
 
-The checks use the renderer's own fences (`codeFences`), its callout line (`CALLOUT_LINE`) and its problem for a record
-block out of place, and they run on the file's design text before anything is drawn. `test/compile-content.test.js` compiles a fixture whose records hold unique words and
+The checks are the engine's (`publishHazards`, `engine/core/parse.ts`), and they run before anything is read or drawn. `test/compile-content.test.js` compiles a fixture whose records hold unique words and
 fails if any reaches anything written.
 
 ## Queries and themes
 
-**A query over a data block** is drawn from the rows the file holds, by the renderer's own query engine at build time:
+**A query over a data block** is drawn from the rows the file holds, by the query pipeline in `web/query.ts` at build time:
 the compiler has no reader of its own for a data block or its `booklet query` lines. The engine works out the roles
 (`label`, `value`, `note`, `badge`, `tone`, `link`, `icon`), the columns, the groups, the `limit:`, the nested list's tree
-and the `empty:` line; `engine.js` takes those from it, and `views.js` writes the HTML. Nothing is read at run time: a
+and the `empty:` line; `views.js` writes the HTML. Nothing is read at run time: a
 page with a table, a chart or a nested list reads fully with no script, and a fold opens by pressing it.
 
 The markup each view carries, for a script that sorts or filters it (and for a host's own styles):
@@ -470,22 +481,18 @@ once, when it builds (`data.js`), by the rules images are read by: a name of let
 200 characters, no part empty or starting with a dot, ending `.json`), a real path that stays inside the booklet's own folder
 (a link out of it is not followed), a plain file of at most 5 MB, and JSON. What it finds at the key path (keys of letters,
 digits, `_` and `-`, joined by dots; a key names a member of an object and never an item of a list) is a list of rows or an
-object with `rows` and, optionally, `fields`, and it must be rows and labels by the renderer's own rules (`readData` and
-`readFields`: a row is an object, a list is all values or all rows, a label is text or an object with a text `label`); a fence's
+object with `rows` and, optionally, `fields`, and it must be rows and labels by the engine's rules (`engine/core/data.ts`: a row is an object, a list is all values or all rows, a label is text or an object with a text `label`); a fence's
 `fields` give the labels, which win, and are held to the same rule; any other key in a fence is ignored, and `rows` in it are not
-read and are said in the report, with the renderer's own words, as the renderer says them. It then writes the rows into the fence, so the renderer's own parse reads the booklet as though
-they had been there from the start: the page of such a booklet is the page of the same booklet with the rows in its fences
-(`test/compile-dashboard.test.js` checks it). A line number the renderer reports after such a fence counts the rows as one line.
+read and are said in the report. The engine then lays the file's rows into the block, so the page of such a booklet is the page
+of the same booklet with the rows in its fences (`test/compile-dashboard.test.js` checks it).
 A file that cannot be read (missing, not JSON, nothing at the path, a refused name, a link out of the folder, too big) gives
-its block no rows: its fence is left as written, so the parse reads a block that names a file, in the module whose block it is
-(two modules may use one block id, and one module's failure is not the other's). The page says "The data file “x.json” could not be read." where a query over the block would have been
-(English, French or Spanish), and the report says why; the rest of the page is drawn. The same goes for a file whose rows or labels
-are not rows or labels (the report gives the renderer's own words for what is wrong), and for rows nested too deeply to be written
-into the fence (about two thousand levels of rows): a block that is not handed over is a quiet box, never a gap and never a
-refused booklet. A fence whose own body is not JSON, not an object or has bad `fields` is left as written too, and the renderer's
-own problem for it is in the report (the parse refuses the block, and the query over it, as the renderer does). A booklet given to the compiler as text with no folder (`compile([{text}])` with no `dir` and no `file`) reads
-no data file at all, and its quiet boxes say in the report that no folder was given: the process's own folder is not the
-booklet's. The note where a file could not be read is the page's words and not the author's: it is never the lede, nor the
+its block no rows (two modules may use one block id, and one module's failure is not the other's). The page says
+"The data file “x.json” could not be read." where a query over the block would have been (English, French or Spanish), and
+the report says why; the rest of the page is drawn. The same goes for a file whose rows or labels are not rows or labels: a
+block that has no rows is a quiet box, never a gap and never a refused booklet. A fence whose own body is not JSON, not an
+object or has bad `fields` has its own problem in the report, and the query over it is not drawn. A booklet given to the
+compiler as text with no folder (`compile([{text}])` with no `dir` and no `file`) reads no data file at all, and its quiet
+boxes say in the report that no folder was given: the process's own folder is not the booklet's. The note where a file could not be read is the page's words and not the author's: it is never the lede, nor the
 page's description. Records are never read: only the design's own text is rewritten.
 
 A table, a list and cards draw a nested view when the renderer's pipeline hands over a tree: a row that has more to show
@@ -501,14 +508,15 @@ cell is indented by depth, and on a phone each row is a line of its values. Sort
 it as on a nested list (siblings sort among themselves, a match keeps its rows above it). Editable fields, placed questions and
 `readonly` are drawn read-only: the compiler draws no control and keeps nothing.
 
-**A booklet's `booklet theme` block** is the booklet's own look for that page: the renderer reads it key by key (a value
+**A booklet's `booklet theme` block** is the booklet's own look for that page: the engine reads it key by key (a value
 that is not exactly `#rrggbb` or one of the listed words is dropped and said so in the report), works every other colour
 out from the few the booklet names, and holds each pair to the 4.5 to 1 contrast the format asks for. A colour that would
 not be is left out, the base theme's own is used, and the build report says which, at what ratio and against what. The
 compiler turns the rest into attributes and nothing more: `data-bk-base` (the base theme the booklet names, or Paper), one
 `style` attribute of `--bk-*` variables the stylesheet reads, each set to a `#rrggbb` the compiler has checked again, a
 length, a number or a `var()` of its own, `font:` and `density:` as the renderer's own two tables (kept equal to them by
-`test/compile-views.test.js`), and `style: briefing` as its corners. They go on the `<article>` and, on a standalone page,
+`test/compile-views.test.js`), and `style:` as its corners and `data-bk-style`, which gives `briefing` its solid tiles and
+its pictures and figures first. They go on the `<article>` and, on a standalone page,
 on the `<body class="bk-page">` too, so the paper under the article is the booklet's. A theme cannot write a declaration
 of its own, load anything or leave the article's box. A page whose theme names a base or a colour keeps that base whatever the device's
 colour scheme says; a page with no theme, or one that sets only a face, spacing or corners, follows the device.
@@ -519,7 +527,7 @@ sideways in its own box and never the page. The renderer draws at the page's wid
 A drawing with a number in it that no picture can use (1e300, or a scale that is not finite) is not drawn at all: its numbers
 table stays. A bar for such a number is left out and its row, value and table stay.
 
-Not done, and said here so nobody looks for it: `style: briefing`'s solid tiles and spot drawings (a compiled page draws no
+Not done, and said here so nobody looks for it: `style: briefing`'s spot drawings (a compiled page draws no
 pictures of its own); a query has no sort key, so rows stand in the order the file wrote them, and a reader's sorting
 belongs to the optional script. **A host whose Content-Security-Policy refuses inline styles** shows a themed page with the
 stylesheet's own look (the page reads the same, in the booklet's default colours): the theme is a `style` attribute, and a
@@ -569,7 +577,7 @@ refused, and the page still compiles with the figure's places listed, when any o
 
 - the image rules above fail on what would be written (the check runs on the markup, with the words of labels set
   aside, so a label such as "Profile:" is not read as an address);
-- the renderer's own sanitizer rule would have changed it: the compiler reads the renderer's lists of kept elements,
+- the renderer's own sanitizer rule would have changed it: the compiler reads the drawing's lists of kept elements,
   attributes and style properties (`SVG_KEEP`, `svgNameOk`, `svgValueOk`, `svgFamily`, `SVG_STYLE_PROPS`) and refuses where
   the renderer drops or rewrites. That includes a value that holds `url(` under any name (`data-*` and `aria-*` too), which the
   renderer drops when it holds a character its value rule does not keep, and a `#name` in such a value that is not one of the figure's
@@ -593,8 +601,7 @@ diagrams, so two figures, a figure and a footnote, or two pages put into one hos
 character an id cannot hold has it written as `-` in the prefix and a short hash of the name follows in a figure's or diagram's, so `a.b` and `a-b` stay two. Each place with a `data-r` mark gets `role="img"` and its label.
 
 **A diagram** (a mermaid fence, or a `![[#^id]]` figure) is drawn at build time in headless Chromium by the renderer's
-own `parts/mermaid.js` (the file the renderer pins by hash; the compiler checks the pin before it runs the part, and
-reads the part from beside the renderer, or from a one-file build's `lib-mermaid` block). The browser page is empty, its
+own `parts/mermaid.js` (the file pinned by hash; the compiler checks the pin before it runs the part). The browser page is empty, its
 policy allows no script but the part, no connection and no image or font but `data:`, the context is offline with every
 request refused, and a diagram's source goes in as data. The page the compiler writes carries no mermaid script.
 
@@ -703,27 +710,31 @@ writes to a `.booklet.md` file.
 
 ## How it reads the format
 
-There is no second reader. `engine.js` evaluates the main script of the `booklet.html` beside it (or the one named with
-`--renderer`) in a Node `vm` context, with a stand-in page and no network, timers or modules handed to it, and calls the
-renderer's own parse, its Markdown engine and its Temml copy by name. **The `vm` context is not a security boundary**:
-code run in it can reach the Node process. `booklet.html` is trusted because it comes from the same commit as the
-compiler, and `--renderer` must name a file you trust as much. A file the renderer refuses is refused here with the renderer's words; a problem it
-reports is in the report. Every renderer name the compiler uses is listed in `engine.js` (`NAMES`, `MD_NAMES`), and
-`test/compile-guard.test.js` fails, in this repository's CI, when one is renamed or gone, so a change to the renderer
-that would break the compiler is caught here and never on a host's build.
+There is no second reader. The engine (`engine/core/`, the TypeScript the Obsidian plugin reads with) says what a booklet
+holds, and `web/` turns it into what a page shows: the Markdown drawing, the themes, the figure rules, the query views,
+the words of each language, the fonts and the formulas. `npm run build` writes both, and the formula library, into
+`build/`. The compiler opens no part of `booklet.html`, evaluates no page's script and keeps no reading of its own: a
+booklet the engine refuses is refused here, and what the engine finds wrong is in the report. `web/` draws through an
+element builder its caller hands it and touches no browser global, and `test/web-page.test.js` holds it to
+`booklet.html`: the words, the theme tables, the fonts, the icons, the formula library, the Markdown of every prose piece,
+the looks, the query views and the safety screens. Where the text above says "the renderer's own" rule or reading, the
+compiler's is that code's equal, held by these checks.
 
 | File | What it holds |
 | --- | --- |
 | `compile.js` | the command, the two forms, images and the SVG check, the stamp, the pages of a booklet and its translations, writing, the report |
-| `data.js` | the data files a booklet's fences name, read at build time and written into the fences (format 0.19) |
+| `built.js` | whether `build/` is there and newer than its source |
+| `renderer.js` | what the drawing takes from the engine, `web/` and `design.js`, in one object |
+| `read.js` | a booklet's text read through the engine: the refusals that keep records out, author comments, the report's problems |
+| `design.js` | the engine's model as the pages, tabs and blocks that are drawn |
+| `data.js` | the data files a booklet's fences name, read at build time (format 0.19) |
 | `diagrams.js` | the strict SVG reader and writer, the figure and diagram rules, finding Playwright, the one browser run |
 | `diagrams-run.js` | the child process `diagrams.js` starts: draws the diagrams in an offline Chromium page and answers on standard output |
-| `engine.js` | the renderer, loaded in a `vm` context (not a security boundary): the parse, the Markdown engine, Temml, icons and fonts; the records checks; author comments |
 | `draw.js` | a design drawn as a page's markup (the plan for a many-page booklet, its cards and way on); what is drawn and what is marked (`COVERAGE`, `MARKED`) |
 | `script.js` | the assembler and the scan for `booklet.js` (below) |
 | `script/` | the script's parts, one file each |
-| `views.js` | a query's rows, as the renderer's engine works them out, drawn as the six views (HTML for four, a drawing and a table of numbers for the two charts) |
-| `theme.js` | a booklet's theme, as the renderer's reading of it turned into the article's attributes (`--bk-*` variables only) and the report's words |
+| `views.js` | a query's rows, as `web/query.ts` works them out, drawn as the six views (HTML for four, a drawing and a table of numbers for the two charts) |
+| `theme.js` | a booklet's theme, as the engine reads it, turned into the article's attributes (`--bk-*` variables only) and the report's words |
 | `html.js` | the markup as nodes, written out as indented HTML a person can tidy |
 | `booklet.css` | the stylesheet |
 | `script/reading-*.js` | the optional script's reading helpers: a tab bar, citation previews, Open all, sort and filter, a heading's copied link |
@@ -734,7 +745,10 @@ All in `test/`, run by `test/run.sh` and CI:
 
 | Test | What it checks |
 | --- | --- |
-| `compile-guard.test.js` | no second reader (no callout, fence, link, heading or other Markdown pattern of its own, as a pattern or a string test; tried first on made-up re-readings); the author-comment mark in one region only; every renderer name it uses exists; no code reaches the records; installs nothing, fetches nothing, and starts one process only (the name `child_process` is written once, `spawnSync` once, no `exec`, `spawn` or `fork`); writes only its pages |
+| `web-page.test.js` | `web/` says and does what `booklet.html` does: the words of each language, the theme tables, the fonts, the icons and formula library, every prose piece of every booklet through both Markdown drawings, every theme block, every query view, and both safety screens |
+| `compile-cases.test.js` | the shared cases of broken notes (`engine/test/broken-cases.json`) through the compiler: what is drawn, what is not, the lines the report names, a refused note writing no page; text out of bounds, and what a callout in an activity holds. Two cases differ by the comment rule and are named there |
+| `compile-build.test.js` | with no build, or one older than its source, the compiler names `npm run build` and writes nothing |
+| `compile-guard.test.js` | one way to the text (no callout, fence, link, heading or other Markdown pattern of its own; tried first on made-up re-readings); no name is used that the engine or `web/` does not export; nothing opens `booklet.html`, runs a page's script or loads the test harness; no code reaches the records; installs nothing, fetches nothing, and starts one process only (the name `child_process` is written once, `spawnSync` once, no `exec`, `spawn` or `fork`); writes only its pages |
 | `compile-coverage.test.js` | every block type, question kind, widget engine and query view the renderer has is drawn or marked, from the very tables `draw.js` dispatches from; every callout kind in its look; every mark both a comment and a report line |
 | `compile-script.test.js` | the script's scan names every banned word and route (an element made to load, an address given to one, `window.open`, a change of location, a ping), each alternative tried on a made-up part and shown needed; the report names the pages that need the script; the assembler's order, shape and refusals; a page links the script only when it needs it (the five-part rule, each part tried on a page that has it and one that lacks it, and on trees for the edges), a site fragment never; the stamp guard; a banned word stops the build and writes nothing |
 | `compile-script-browser.js` | in Chromium over http with scripting on: answers every kind of question and presses every widget, then asserts no localStorage, sessionStorage, cookie, IndexedDB or cache, only GET requests for the page's own files, and a clean reload; the detector is proved by serving the page with its script swapped for ones that break the pledge; with scripting off every question reads as in 0.1.0 and a press still shows its reply, verdict and note |
@@ -746,6 +760,7 @@ All in `test/`, run by `test/run.sh` and CI:
 | `compile-rows-browser.js` | in Chromium: the words of each of the `compile-rows` booklet's eighteen queries on the compiled page (scripting off, every row opened by pressing it) equal the renderer's, in order, and equal the same page with scripting on; nothing stored, no error, no sideways scroll at 360 px |
 | `compile-inherited.test.js` | fields named `constructor`, `toString`, `valueOf`, `hasOwnProperty` and `__proto__`, over the made-up `compile-inherited` booklet: a row without one has an empty cell at every depth (a child row too), never a function's text, and a row with one shows its value |
 | `compile-inherited-browser.js` | in Chromium: the words of each of that booklet's nine queries on the compiled page equal the renderer's, in order, and neither draws a function or an object as a value |
+| `compile-shapes.test.js` | less common shapes: a question, a row or a `listen` line in a module's opening, empty screens, lines of hyphens under text, link definitions, repeated ids, a hidden activity's headings, and comments beside fences in a file with saved answers |
 | `compile-views.test.js` | the six views, grouped and not, an empty one, a nested list, a limit, links and icons and hostile values; the markup contract (`data-bk-view`, `data-bk-row`, `data-bk-col`); a query over kept entries drawn empty with a summary never having rows, and a records fixture whose markers reach no file; the theme (its variables only, a colour under 4.5 to 1 left out and reported, hostile values written nowhere, the density and font tables the renderer's own); a list 3000 levels deep |
 | `compile-views-browser.js` | in Chromium with scripting off, at 1280 and 390 px: no sideways scroll, every row visible, every chart's numbers table closed and opened by pressing, a nested list's branches open, marks painted; a themed page keeps the booklet's paper and ink |
 | `compile-css.test.js` | every colour and shared value is the renderer's; the fonts are booklet.html's faces; every class written has a rule |

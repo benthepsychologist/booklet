@@ -24,7 +24,7 @@
 const fs=require("fs"),path=require("path"),os=require("os"),crypto=require("crypto"),cp=require("child_process");
 process.env.PLAYWRIGHT="/nonexistent/playwright-core";
 const ROOT=path.join(__dirname,".."),FIX=path.join(__dirname,"fixtures"),CLI=path.join(ROOT,"compile","compile.js");
-const C=require("../compile/compile.js"),VER=C.VERSION.replace(/\./g,"\\."),D=require("../compile/draw.js"),E=require("../compile/engine.js"),H=require("../compile/html.js");
+const C=require("../compile/compile.js"),VER=C.VERSION.replace(/\./g,"\\."),D=require("../compile/draw.js"),E=require("../compile/renderer.js"),H=require("../compile/html.js");
 let fails=0;const chk=(n,ok,d)=>{if(!ok)fails++;console.log((ok?"  ok    ":"  FAIL  ")+n+(d!==undefined&&!ok?"   → "+d:""));};
 const X=E.load(),R=X.R,M=X.M;
 const TMP=fs.mkdtempSync(path.join(os.tmpdir(),"booklet-compile-"));
@@ -190,13 +190,10 @@ const LOST_SET=[...fs.readdirSync(path.join(ROOT,"examples")).filter(f=>f.endsWi
    file (so a region after it is text), and a records line can stand in the text itself. Each case is made-up text with
    its own marker words; a file in one of these shapes is refused, with the reason in words and no quote of the file, and
    no marker reaches any file written, the report or what is printed, refused or not. */
-const WRITER=(()=>{const page=fs.readFileSync(path.join(ROOT,"booklet.html"),"utf8"),main=page.split("<script>\n")[1].split("\n</script>")[0];
-  const body=page.slice(page.indexOf("<body>"),page.indexOf("<script>\n"));
-  const ctx=require("vm").createContext(E.pageStub(new Set([...body.matchAll(/id="([^"]+)"/g)].map(m=>m[1]))));ctx.globalThis=ctx;ctx.self=ctx;
-  require("vm").runInContext(main,ctx);
+const WRITER=(()=>{const P=require("./page-context.js").load();
   /* the renderer's own writer, as the app saves a file: the design with one answer kept */
-  return (text,answer)=>{ctx.__t=text;ctx.__a=answer;
-    return require("vm").runInContext("(()=>{const P=parseFile(__t);const S=emptyState();S.answers['']={seen:__a};return fileText(P.template,S,emptyDrafts());})()",ctx);};})();
+  return (text,answer)=>{P.set("__t",text);P.set("__a",answer);
+    return P.run("(()=>{const P=parseFile(__t);const S=emptyState();S.answers['']={seen:__a};return fileText(P.template,S,emptyDrafts());})()");};})();
 {const body=(extra)=>booklet("Moss","# Moss\n\nA made-up page about moss on a wall.\n\n> [!text|seen] What did you see?\n\n"+extra);
   const region=(m)=>"%%\n> [!records] App record — do not edit below this line\n\n```booklet answers\n{ \"seen\": \""+m+" a made-up answer\" }\n```\n\n"+m+"prose a line kept in the region\n%%\n";
   const cases=[
@@ -422,12 +419,12 @@ const WRITER=(()=>{const page=fs.readFileSync(path.join(ROOT,"booklet.html"),"ut
   chk("…the report names the kind of error and where it was raised, never its message",/REFUSED, nothing written:\n\s+- the compiler failed on it \(TypeError in compile-content\.test\.js at line \d+\)/.test(rep)&&!/qzxthrow|could not read/.test(rep),rep.split("\n").filter(l=>/failed/.test(l)).join(""));}
 {const bad=path.join(TMP,"refused.booklet.md");fs.writeFileSync(bad,"# Not a booklet\n\nNo front matter.\n");
   const out=path.join(TMP,"refused"),r=cli(["--out",out,bad]);
-  chk("a file the renderer refuses is refused: exit 1, REFUSED with the renderer's words, no page written",r.status===1&&/REFUSED, nothing written:\n\s+- Not a booklet file/.test(r.stdout)&&!fs.existsSync(path.join(out,"refused")),r.stdout);}
+  chk("a file that is no booklet is refused: exit 1, REFUSED with the reason, no page written",r.status===1&&/REFUSED, nothing written:\n\s+- This note has no booklet: marker in its front matter/.test(r.stdout)&&!fs.existsSync(path.join(out,"refused")),r.stdout);}
 for(const [args,what] of [[["--help"],0],[["--version"],0],[["--frobnicate","x.booklet.md"],2],[["--form","pdf","x.booklet.md"],2],[[],2],
   [["--report","notes.md","x.booklet.md"],2],[["page.html"],2],[["--out"],2],[["--base-url","ftp://example.org/","x.booklet.md"],2]]){
   const r=cli(args);chk("compile "+(args.join(" ")||"(nothing)")+" exits "+what,r.status===what,r.status+" "+r.stderr.trim());}
 chk("the compiler's version is one plain number, which the three stamp checks above read (they follow it)",/^\d+\.\d+\.\d+$/.test(C.VERSION),C.VERSION);
-chk("--version names the compiler and the renderer it reads",new RegExp("^compile "+VER+" \\(renderer "+String(R.RENDERER_VERSION).replace(/\./g,"\\.")+", format ").test(cli(["--version"]).stdout));
+chk("--version names the compiler and the format it reads",cli(["--version"]).stdout==="compile "+C.VERSION+" (format "+R.FORMAT_VERSION+")\n",cli(["--version"]).stdout);
 chk("the report is never a .md file: nothing is written for --report notes.md",!fs.existsSync(path.join(TMP,"notes.md")));
 
 fs.rmSync(TMP,{recursive:true,force:true});

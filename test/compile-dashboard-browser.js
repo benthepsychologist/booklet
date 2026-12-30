@@ -17,7 +17,7 @@ const K=require('./compile-browser-kit.js');
 const fails=[];const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails.push(m);};
 
 fs.rmSync(OUT,{recursive:true,force:true});
-const run=C.compile([{file:path.join(__dirname,'compile-assets','compile-dashboard.booklet.md')}],{form:'standalone',renderer:HTML,browser:false});
+const run=C.compile([{file:path.join(__dirname,'compile-assets','compile-dashboard.booklet.md')}],{form:'standalone',browser:false});
 C.write(run,OUT,{force:true});
 const {BASE,serve}=K.server(OUT);
 const URL_=BASE+'compile-dashboard/index.html';

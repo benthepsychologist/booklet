@@ -1,10 +1,10 @@
 "use strict";
 /* compile/theme.js: a booklet's own look (a `booklet theme` block, SPEC.md section 7), as attributes of its page.
 
-   The renderer does the work: it reads the block key by key (readTheme: a value that is not exactly a hex colour or one of
+   The engine reads the block key by key (readThemeBlock: a value that is not exactly a hex colour or one of
    the listed words is dropped, and said so among the file's problems) and works every other colour out from the few the
    booklet names (themeDerive), holding each pair that is read to 4.5 to 1: a colour that would not be is left out, and the
-   base theme's own is used. engine.js hands that over as plain data (themeOf). This file turns it into the page's
+   base theme's own is used. renderer.js hands that over as plain data (themeOf). This file turns it into the page's
    --bk-* variables and writes nothing else:
 
      - the base theme the booklet names (or Paper, when it names only colours) is the article's data-bk-base;
@@ -35,8 +35,8 @@ const FONTS={serif:"var(--bk-fam-serif)",sans:"var(--bk-fam-sans)",mono:"var(--b
 const DENSITY={
   compact:{"--bk-line":"1.45","--bk-pgap":".7rem","--bk-v-fs":".88rem","--bk-v-pad":".3rem","--bk-gap":".5rem","--bk-tile-v":"1.45rem"},
   roomy:{"--bk-line":"1.75","--bk-pgap":"1.3rem","--bk-v-fs":"1rem","--bk-v-pad":".7rem","--bk-gap":"1rem","--bk-tile-v":"2.3rem"}};
-/* `style:` changes shapes and never colours: here, the corners (the renderer's --r-md and --r-sm). Its solid tiles and its
-   spot drawings are not drawn (a compiled page draws no pictures of its own). `teaching` is the stylesheet's default. */
+/* `style:` changes shapes and where colour goes, never the colours: here, the corners. The article also names its style
+   (data-bk-style), by which the stylesheet makes a card's picture and a view's tiles solid. `teaching` is the stylesheet's default. */
 const STYLES={briefing:{"--bk-radius":"6px","--bk-radius-small":"4px"}};
 const STYLE_BASES={paper:1,daylight:1,night:1,contrast:1};
 const COLOUR_KEYS=["paper","ink","accent","good","warn","bad"];
@@ -44,7 +44,7 @@ const HEX=/^[#][0-9a-f]{6}$/;
 const hasOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 
 /* theme(spec, derived): {attrs, report}. `spec` is the design's theme (what the renderer kept of the block), `derived` the
-   renderer's themeDerive of it (engine.js's themeOf). attrs: the attributes for the article (and a standalone page's body),
+   drawing's themeDerive of it (renderer.js's themeOf). attrs: the attributes for the article (and a standalone page's body),
    or null when the booklet's look changes nothing. report: what the build report says, in the compiler's words. */
 function theme(spec,derived){
   if(!spec||typeof spec!=="object"||!Object.keys(spec).length||!derived) return {attrs:null,report:null};
@@ -56,7 +56,7 @@ function theme(spec,derived){
       decl.push(VAR_OF[k]+":"+v);}}
   if(hasOwn(FONTS,derived.font)) decl.push("--bk-font-text:"+FONTS[derived.font],"--bk-font-head:"+FONTS[derived.font]);
   if(hasOwn(DENSITY,derived.density)) for(const [k,v] of Object.entries(DENSITY[derived.density])) decl.push(k+":"+v);
-  if(hasOwn(STYLES,derived.style)) for(const [k,v] of Object.entries(STYLES[derived.style])) decl.push(k+":"+v);
+  if(hasOwn(STYLES,derived.style)){attrs["data-bk-style"]=derived.style;for(const [k,v] of Object.entries(STYLES[derived.style])) decl.push(k+":"+v);}
   if(decl.length) attrs.style=decl.join(";");
   const dropped=(derived.dropped||[]).filter(d=>d&&COLOUR_KEYS.includes(d.key)).map(d=>({key:d.key,pair:String(d.pair).replace(/[^a-z -]/g,""),ratio:Number(d.ratio)}));
   /* the colours the page uses: those the booklet named, less those left out for their contrast */
