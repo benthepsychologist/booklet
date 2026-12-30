@@ -188,6 +188,8 @@ for(const [md,html] of [["***both***","<em><strong>both</strong></em>"],["*a **b
   chk("a web address with no extension written as a picture is a link",/<a href="https:\/\/v\.example\.org\/watch"[^>]*>Talk</.test(t));
   chk("a picture's title is its caption",/<span class="bk-caption">Its title</.test(t));
   chk("an embed of a block that is not there draws nothing and is reported",!/nope\]\]<|!\[\[/.test(t.replace(/<!--[\s\S]*?-->/g,""))&&r.rep.marked.some(m=>m.kind==="figure"));}
+{const r=make("> [!activity|k] K\n\n![[#^nope]]\n\nSee [Week two](week-2.booklet.md) now.\n\n> [!activity|l] L\n\nX.\n"),t=all(r);
+  chk("an embed that draws nothing leaves no empty paragraph, and a description has the booklet's own words only",!/<p[^>]*>\s*(?:<!--[^>]*-->)?\s*<\/p>/.test(t)&&/description: "See Week two now\."/.test(t),t.match(/description: .*/)?.[0]);}
 {const r=make(ACT+"> [!zzz] Own kind\n> Body.\n");chk("a callout of the author's own kind is a plain callout, and nothing is reported",/Own kind/.test(all(r))&&r.rep.problems.length===0,r.rep.problems.join("|"));}
 {const r=make(ACT+"> [!note] N\n> before\n> > [!tab|t] TABLINE\n>\n> after\n");chk("a line of structure inside a callout is ignored and reported",/before/.test(all(r))&&/after/.test(all(r))&&!/TABLINE/.test(all(r))&&/a tab line cannot go inside a callout/.test(r.rep.problems.join("\n")));}
 

@@ -182,8 +182,11 @@ function drawPage(X,P,o){
           if(k.some(x=>typeof x!=="string"||x.trim())) out.push(cur);cur=el("p",{});};
         for(const k of n.kids){if(blockish(k)){flush();out.push(k);}else cur.kids.push(k);}
         flush();}
+      /* a paragraph of nothing but what was left off is no paragraph: only the marks stay */
+      else if(n instanceof H.Node&&n.tag==="p"&&n.kids.some(k=>typeof k!=="string")&&nothing(n)) out.push(...n.kids.filter(k=>typeof k!=="string"));
       else out.push(n);}
     return out;}
+  const nothing=x=>typeof x==="string"?!x.trim():x instanceof H.Comment||x instanceof H.Node&&(x.tag===""||x.tag==="p")&&x.kids.every(nothing);
 
   /* ---- images: a relative path by the renderer's rule, the file checked by compile.js; anything else as words ---- */
   /* an image, or what stands for it, with its title under it as its caption (SPEC.md section 6) */
@@ -845,7 +848,7 @@ function firstPara(article){let t="";H.walk(article,x=>{if(t) return false;
   if(x instanceof H.Node&&x.tag==="p"&&!x.attrs.class) {t=descText(x);return false;}});return t;}
 /* a paragraph's words for the description: no image box (its note and address), no citation number, no share link */
 const descText=x=>Array.isArray(x)?x.map(descText).join(""):typeof x==="string"?x
-  :x instanceof H.Node?(/\bbk-(imgbox|mark|anchor)\b/.test(String(x.attrs.class||""))?"":descText(x.kids)):"";
+  :x instanceof H.Node?(/\bbk-(imgbox|mark|anchor|away-n)\b/.test(String(x.attrs.class||""))?"":descText(x.kids)):"";
 /* the description: the first paragraph as plain text, cut at a sentence's end near 160 characters */
 function describe(text){const t=String(text||"").replace(/\s+/g," ").trim();
   if(t.length<=160) return t;
