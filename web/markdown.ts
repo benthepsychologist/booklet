@@ -21,7 +21,7 @@ export interface MdOptions {
   image?: (alt: string,src: string,title?: string)=>unknown; mark?: (id: string)=>unknown; embed?: (target: string)=>unknown;
   link?: (target: string,label?: string)=>unknown; moduleLink?: (target: string,kids: unknown)=>unknown;
   anchor?: (slug: string,kids: unknown)=>unknown; math?: (tex: string,display: boolean)=>unknown;
-  fence?: (lang: string,code: string)=>unknown; flat?: boolean; idPrefix?: string;
+  fence?: (lang: string,code: string)=>unknown; flat?: boolean; keepDrawn?: boolean; idPrefix?: string;
   /* the link and image addresses defined elsewhere in the file; one the text defines itself comes first */
   refs?: Refs;
 }
@@ -62,10 +62,12 @@ export const WEB_ADDRESS=/^https?:\/\/\S+$/i;
 /* a link to a whole module (SPEC.md section 3): `x.booklet`, `x.booklet.md`, with or without a folder. The page that draws the prose says how (opts.moduleLink: see moduleLinkNode); a reader of Markdown with no page around it shows the words. */
 export const isModuleLink=(t: unknown)=>cleanScheme(t).scheme===null&&/^[^#?]*\.booklet(?:\.md)?(?:[#?].*)?$/i.test(String(t==null?"":t).trim());
 export const mkLink=(label: unknown,url: string,title: string|undefined,ctx: Ctx): unknown=>{const kids=typeof label==="string"?renderInline(label,ctx):label;
-  if(ctx.opts.flat) return textOf(kids);
-  if(isModuleLink(url)) return typeof ctx.opts.moduleLink==="function"?ctx.opts.moduleLink(url,kids):textOf(kids);
-  if(!urlOk(url,true)) return textOf(kids);
-  {const sc=cleanScheme(url).scheme;if((sc==="http"||sc==="https")&&!WEB_ADDRESS.test(String(url).trim())) return textOf(kids);}
+  /* a link that leads nowhere is its words; `keepDrawn` keeps the pictures and formulas among them as they are drawn */
+  const bare=()=>ctx.opts.keepDrawn?kids:textOf(kids);
+  if(ctx.opts.flat) return bare();
+  if(isModuleLink(url)) return typeof ctx.opts.moduleLink==="function"?ctx.opts.moduleLink(url,kids):bare();
+  if(!urlOk(url,true)) return bare();
+  {const sc=cleanScheme(url).scheme;if((sc==="http"||sc==="https")&&!WEB_ADDRESS.test(String(url).trim())) return bare();}
   const E=ctx.el||el;
   /* a link to a heading in the same document: the page decides where that leads */
   if(typeof url==="string"&&url.startsWith("#")&&typeof ctx.opts.anchor==="function"){
@@ -122,6 +124,7 @@ export function renderInline(src: string,ctx: Ctx): unknown[]{
   // to 0 under the outer loop's feet, matching the same span forever.
   const re=new RegExp(INLINE_RE.source,"g"),E=ctx.el||el;
   const out: unknown[]=[];let last=0,runs=false;let m: RegExpExecArray|null;
+  const put=(x: unknown)=>{if(Array.isArray(x)) out.push(...x);else out.push(x);};
   while((m=re.exec(src))){
     if(m.index>last) out.push(src.slice(last,m.index));
     const g=m.groups||{};
@@ -145,15 +148,15 @@ export function renderInline(src: string,ctx: Ctx): unknown[]{
         out.push(n!=null?n:("[^"+id+"]"));}
       else out.push("[^"+id+"]");}
     else if(g.linklabel!==undefined){const u=(g.linkurl||"").replace(/^<|>$/g,"");
-      out.push(mkLink(g.linklabel,u,g.linktitle!==undefined?g.linktitle:g.linktitle2,ctx));}
+      put(mkLink(g.linklabel,u,g.linktitle!==undefined?g.linktitle:g.linktitle2,ctx));}
     else if(g.linkreflabel!==undefined){const key=g.linkrefid||g.linkreflabel;const ref=resolveRef(ctx,key);
-      out.push(ref?mkLink(g.linkreflabel,ref.url,ref.title,ctx):("["+g.linkreflabel+"]["+g.linkrefid+"]"));}
+      put(ref?mkLink(g.linkreflabel,ref.url,ref.title,ctx):("["+g.linkreflabel+"]["+g.linkrefid+"]"));}
     else if(g.shortlabel!==undefined){const ref=resolveRef(ctx,g.shortlabel);
-      out.push(ref?mkLink(g.shortlabel,ref.url,ref.title,ctx):m[0]);}
-    else if(g.autourl!==undefined) out.push(mkLink([g.autourl],g.autourl,undefined,ctx));
+      put(ref?mkLink(g.shortlabel,ref.url,ref.title,ctx):m[0]);}
+    else if(g.autourl!==undefined) put(mkLink([g.autourl],g.autourl,undefined,ctx));
     else if(g.bareurl!==undefined){const raw=g.bareurl;const trimmed=raw.replace(/[.,;:!?]+$/,"");
       if(trimmed.length<raw.length) re.lastIndex=m.index+trimmed.length;
-      out.push(mkLink([trimmed],trimmed,undefined,ctx));}
+      put(mkLink([trimmed],trimmed,undefined,ctx));}
     else if(g.run!==undefined){const r=new Run(g.run,src[m.index-1]||" ",src[re.lastIndex]||" ");runs=runs||r.closes;out.push(r);}
     else if(g.strike!==undefined) out.push(E("del",{},...renderInline(g.strike,ctx)));
     else if(g.mark!==undefined) out.push(E("mark",{},...renderInline(g.mark,ctx)));

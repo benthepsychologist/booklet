@@ -211,6 +211,26 @@ for(const [md,html] of [["***both***","<em><strong>both</strong></em>"],["*a **b
   chk("a right option that is a picture alone is named by its file",/The answer is d\.png\./.test(t));
   const h=make(ACT+"> [!text|h] ![[#^fig]] Asked\n> Before ![[#^fig]] after"+FIG),u=all(h);
   chk("a figure in help is drawn, and one in a title is left off and reported",count(u,/class="bk-figure-src"/g)===1&&count(u,/<p class="bk-q-help">(?:Before|after)<\/p>/g)===2&&h.rep.marked.some(m=>m.kind==="figureInWords"),u.match(/<fieldset[\s\S]*?<\/fieldset>/)?.[0]);}
+/* a picture and a formula inside a link, where a line's words hold no link; the picture's file is there */
+{const os=require("os"),fs=require("fs"),path=require("path"),dir=fs.mkdtempSync(path.join(os.tmpdir(),"bk-shapes-"));
+  try{fs.writeFileSync(path.join(dir,"p.svg"),'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"></svg>');
+    const pic=w=>"[![P"+w+"](p.svg)](https://example.org/x)",tex="[$x$](https://example.org/x)";
+    const of=body=>all(C.compile([{text:HEAD+body,name:"s.booklet.md",dir}],{form:"standalone",engine:X}).results[0]);
+    const t=of("> [!activity|a] "+pic("act")+"\n\n> [!tab|t] "+pic("tab")+"\n\n[[#Ptab]] and [![Pbad](p.svg)](javascript:x)\n\n> [!choice|c] Which?\n- [x] "+pic("right")+"\n- [ ] LEFT "+pic("wrong")+" RIGHT\n- [ ] "+tex
+      +"\n\n> [!note]- "+pic("fold")+"\n> body\n\n> [!note]- "+tex+"\n> body\n\n> [!page|p] "+pic("page")+"\n\nWords.\n\n> [!tab|u] Second\n\nMore.\n\n> [!activity|b] ![[p.svg]]\n\nEnd.\n");
+    const has=w=>new RegExp('<img src="[^"]*p\\.svg" alt="P'+w+'"').test(t);
+    chk("a picture in a link is drawn in an option, a fold's title and the title of an activity, a tab and a page",["act","tab","right","wrong","fold","page"].every(has),["act","tab","right","wrong","fold","page"].filter(w=>!has(w)).join(" "));
+    chk("a picture in a link that leads nowhere is drawn",has("bad"));
+    chk("the words beside it stay, with no link in an option or a fold's title",/<label[^>]*>LEFT <img[^>]*> RIGHT<\/label>/.test(t)&&!/<(label|summary)\b(?:(?!<\/\1>)[\s\S])*<a\b/.test(t));
+    chk("a formula in a link is drawn in an option and a fold's title",/<label[^>]*><span class="bk-math"><math>/.test(t)&&/bk-ftitle"><span class="bk-math"><math>/.test(t));
+    chk("a tab whose name is a picture has its alt text in the contents and in its address, and a link finds it",/<a href="#ptab">Ptab<\/a>/.test(t)&&/<a class="bk-link" href="#ptab">Ptab<\/a>/.test(t));
+    chk("the right answer is named by its picture's alt text",/The answer is Pright\./.test(t));
+    chk("an activity whose title is a picture's file is named by the file on its card",/<a class="bk-card-title" href="b\/">p\.svg<\/a>/.test(t)&&/aria-label="Next: p\.svg">p\.svg /.test(t));
+    const u=of("> [!activity|a] [![Pone](p.svg)][ref]\n\nOne.\n\n[ref]: https://example.org/ref\n\n> [!activity|b] Two\n\nWords.\n");
+    chk("a reference link in an activity's title is read wherever the title is drawn",!/\]\[ref\]/.test(u)&&/<h1[^>]*><a href="https:\/\/example\.org\/ref"[^>]*><img/.test(u)&&/<a class="bk-card-title" href="a\/">Pone<\/a>/.test(u)&&/← Pone</.test(u));
+    const v=of("> [!activity|a] A\n\n> [!text|q] [![Talk](https://v.example.org/watch)](https://example.org/p)\n");
+    chk("a link inside a question's link is its words",/<p class="bk-q-ask"[^>]*><a href="https:\/\/example\.org\/p"[^>]*>Talk<\/a><\/p>/.test(v));
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}}
 for(const kind of ["tip","note","group","hint"]){const t=all(make(ACT+"> [!"+kind+"] OUTER\n> before\n>\n> > [!law]- INNER\n> > held\n>\n> after\n"));
   chk("a callout in a "+kind+" is drawn as a callout",/OUTER[\s\S]*before[\s\S]*<details[^>]*bk-k-law[\s\S]*INNER[\s\S]*held[\s\S]*<\/details>[\s\S]*after/.test(t)&&!/\[!law/.test(t),t.match(/OUTER[\s\S]{0,300}/)?.[0]);}
 {const t=all(make(ACT+"> [!tab|only] Lone tab\n\nSee [[#Lone tab]].\n"));chk("a link to the name of an activity's only tab goes to the activity",/<a class="bk-link" href="#[^"]+">Lone tab</.test(t),t.match(/See[\s\S]{0,90}/)?.[0]);}

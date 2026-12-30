@@ -35,6 +35,9 @@ class Comment{constructor(text){this.text=String(text);}get textContent(){return
 
 const textOf=x=>Array.isArray(x)?x.map(textOf).join(""):typeof x==="string"?x:x&&typeof x.textContent==="string"?x.textContent:"";
 
+/* the words a reader has for `x`: its text, with a picture's alt text (or its file) and a formula's TeX, which the drawing keeps in `said` */
+const nameOf=x=>Array.isArray(x)?x.map(nameOf).join(""):x instanceof Node?(typeof x.said==="string"?x.said:nameOf(x.kids)):textOf(x);
+
 /* el(tag, attrs, ...kids): attrs that are null, undefined or false are left out, true is written as an empty value, and a
    function is never written. A child that is an array is flattened; null and undefined children are skipped. */
 function el(tag,attrs,...kids){
@@ -101,4 +104,4 @@ function removeFirst(x,test){let done=false;
   if(Array.isArray(x)){for(let i=0;i<x.length&&!done;i++){if(test(x[i])){x.splice(i,1);done=true;}else go(x[i]);}}else go(x);
   return done;}
 
-module.exports={el,frag,trusted,comment,html,textOf,walk,removeFirst,escText,escAttr,openTag,Node,Trusted,Comment};
+module.exports={el,frag,trusted,comment,html,textOf,nameOf,walk,removeFirst,escText,escAttr,openTag,Node,Trusted,Comment};

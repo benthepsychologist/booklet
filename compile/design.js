@@ -126,6 +126,10 @@ const isGroup=b=>!!b&&b.type==="callout"&&String(b.kind).toLowerCase()==="group"
    its prose or the title of one of its questions. A link opens the activity
    holding the heading, on the tab and page holding it. Text and slugs are compared the
    way Obsidian and GitHub do: case and spacing never matter. */
+/* the file `![[name.ext]]` names: what stands for the picture where only words can */
+const fileOf=t=>{const f=String(t).split("|")[0].trim();return E.mediaClass(f)?f:"";};
+/* a line's Markdown as bare words: a picture is its alt text or its file, a formula its TeX */
+const plainText=(s,refs)=>W.textOf(W.renderInline(String(s==null?"":s).replace(/\s*\n\s*/g," ").trim(),{opts:{...W.PLAIN_OPTS,embed:fileOf},refs:refs||{},el:W.TEXT_EL})).replace(/\s+/g," ").trim();
 const linkNorm=s=>String(s==null?"":s).replace(/\s+/g," ").trim().toLowerCase();
 const regList=v=>Array.isArray(v)?v.filter(x=>x&&typeof x==="object"):[];
 /* a module's sources and citations, by key and by id, read out of its footnotes
@@ -165,14 +169,14 @@ function headingsOf(markdown){const out=[];let fence=null;
   return out;}
 /* every heading an activity holds, with the screen it is on (its title and its tabs' names marked so) */
 function activityHeadings(a){const ps=a.pages,out=[];
-  const t=W.plainText(tx(a.title,null));if(t) out.push({text:t,page:ps[0].id,title:true});
-  (tabsIn(a)||[]).forEach(tb=>{const p=ps.find(x=>x.tab===tb.id),n=W.plainText(tx(tb.title,null));if(p&&n) out.push({text:n,page:p.id,tab:true});});
+  const t=plainText(tx(a.title,null));if(t) out.push({text:t,page:ps[0].id,title:true});
+  (tabsIn(a)||[]).forEach(tb=>{const p=ps.find(x=>x.tab===tb.id),n=plainText(tx(tb.title,null));if(p&&n) out.push({text:n,page:p.id,tab:true});});
   ps.forEach(p=>{
-    const q=p.np?pageTree(a,p.tab||null).of.get(p):null,named=q&&q.named&&q.parts[0]===p?W.plainText(tx(q.title,null)):"";
+    const q=p.np?pageTree(a,p.tab||null).of.get(p):null,named=q&&q.named&&q.parts[0]===p?plainText(tx(q.title,null)):"";
     if(named) out.push({text:named,page:p.id});
     eachBlock(blocksIn(p),b=>{if(b.type==="markdown"){headingsOf(b.text).forEach(h=>out.push({text:h,page:p.id}));return false;}
       if(b.type==="row"||b.type==="cell") return true;
-      const l=W.plainText(tx(b.label,null));if(l) out.push({text:l,page:p.id});
+      const l=plainText(tx(b.label,null));if(l) out.push({text:l,page:p.id});
       return QUESTION_KINDS.has(b.type);});});
   return out;}
 function findHeading(mods,target,bySlug){
@@ -181,7 +185,7 @@ function findHeading(mods,target,bySlug){
   /* a title's leading emoji is its picture: a link finds the title with it or without it */
   const is=text=>[text,text.replace(W.LEAD_EMOJI,"")].some(t=>(bySlug?linkSlug(t):linkNorm(t))===want);
   for(const m of mods){
-    for(const t of isMulti(m)&&tabsIn(m)||[]){const n=W.plainText(tx(t.title,null));if(n&&is(n)) return {mod:m.id,mtab:t.id,heading:n};}
+    for(const t of isMulti(m)&&tabsIn(m)||[]){const n=plainText(tx(t.title,null));if(n&&is(n)) return {mod:m.id,mtab:t.id,heading:n};}
     for(const a of m.activities) for(const h of activityHeadings(a))
       if(is(h.text)) return {act:a.id,page:h.page,heading:h.text,title:!!h.title,tab:!!h.tab};}
   return null;}
@@ -196,7 +200,7 @@ const linkHooks=(design,scope)=>{const mods=()=>scope===null?design.modules:desi
       const h=target.slice(1).trim(),text=label!==undefined?label:h,hit=findHeading(mods(),h,false);
       return hit?heading(hit,[text]):text;},
     anchor:(slug,kids)=>{const hit=findHeading(mods(),slug,true);
-      return hit?heading(hit,kids):W.textOf(kids);}};};
+      return hit?heading(hit,kids):kids;}};};
 /* the figure a prose embed (`![[#^id]]`) names, the module's own first, else the booklet's */
 function figureNamed(design,scope,target){const m=/^[^#|]*#\^([A-Za-z0-9-]+)\s*(?:\|.*)?$/.exec(target);
   if(!m) return null;
@@ -452,4 +456,4 @@ function endRows(book){
 const ENGINES=Object.fromEntries(E.ENGINES.map(n=>[n,true]));
 
 module.exports={ENGINES,endRows,design,linkHooks,figureNamed,findHeading,registries,QUESTION_KINDS,isShown,isMulti,tabsIn,tabPages,tabOpening,pageTree,blocksIn,blocksAll,qParts,isGroup,hintKind,isQuestion,
-  placeOf,foldName,widgetIn,wordsOf,scopeOfModule,engOpts,moduleTabOf,fencedModule,linkNorm,moduleLinkId,addrOf,shortId,sameWords,NOTICE_KEYS};
+  placeOf,foldName,widgetIn,wordsOf,scopeOfModule,engOpts,moduleTabOf,fencedModule,linkNorm,moduleLinkId,addrOf,shortId,sameWords,plainText,fileOf,NOTICE_KEYS};
